@@ -2,3 +2,15 @@ node_modules/
 dist/
 .DS_Store
 .env*
+
+# Personal data never belongs here
+private/
+paystubs/
+offers/
+*.pdf
+*.csv
+*.xls
+*.xlsx
+*.doc
+*.docx
+*.eml
