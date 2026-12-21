@@ -7,7 +7,8 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 ## Five principles
 
 1. **The flow is the product.** Everything else feeds the money flow diagram or explains it.
-2. **Clear first, detailed on request.** Every detail is available. None is forced on anyone.
+2. **Drill down.** Open with a quick, useful picture. Make it easy and obvious to add information and see more
+   detail, one step at a time. Never show all the detail at once.
 3. **Earn your place.** Finish "Without this, the user can't ___", or leave it out.
 4. **Trust is the feature.** Exact math, visible assumptions and no tricks.
 5. **Calm, firm, smooth.** This is people's pay. It should feel reliable, not exciting.

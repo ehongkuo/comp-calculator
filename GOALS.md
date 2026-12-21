@@ -9,6 +9,16 @@ and stock, through taxes and savings, to where it ends up. The money flow diagra
 
 **Why they'd come back:** their share price moves, and they can see how that changes their whole picture.
 
+## How it unfolds
+
+People start with a quick picture and drill down only as far as they want.
+
+1. **Quick picture.** The home page is useful right away: a few answers show where the money goes.
+2. **More detail.** Clear, easy ways to add information, each making the picture more complete or more accurate.
+3. **An account, later and optional.** For people who want to save their picture and return to it.
+
+Each level is useful by itself. Going deeper is always a choice, never a requirement.
+
 ## Stages, in order
 
 Finish one before working on the next.
@@ -26,13 +36,7 @@ We're on stage 1. We polish it locally before publishing a link.
 These don't bend for any feature or deadline.
 
 1. **Show, never advise.** No "best offer", "you should" or "recommended".
-2. **Correct before clever.** A wrong number is the worst bug we can ship.
-3. **Honest about guesses.** Anything we assumed is labeled where it's used.
-4. **Pay data stays on the device.** We never send it anywhere, including in analytics or error reports.
-5. **Useful without an upload or an account.**
-
-## Not now
-
-- Startup stock options. Company stock (RSUs) only.
-- Accounts, syncing and bank connections.
-- Budgeting, retirement planning and investment picks.
+2. **Numbers people can trust.** The math is right, and anything we assumed is labeled where it's used.
+3. **Pay data stays on the device** unless the person chooses to save it to an account. It never goes into analytics
+   or error reports.
+4. **Useful without an upload or an account.**
