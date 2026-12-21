@@ -60,6 +60,19 @@ Every piece turns into dated payments. A month, a year of the job and a tax year
 - **A real tax year is a detail view.** It needs a start date and pay already earned this year.
 - **On a work anniversary,** stock that vests belongs to the year just finished, and pay belongs to the new year.
 
+## How it's stored
+
+**Inputs → logic → outputs.** Only inputs are saved. Outputs are recalculated every time, so they can't go stale.
+
+- **Where:** in the person's own browser (`localStorage`). No server, database or account.
+- **What:** one small record holding the person, their jobs and a version number.
+- **Version number:** when this shape changes, the app upgrades older saved records instead of losing them.
+- **One place:** every screen reads and changes the same record. No screen keeps its own copy.
+- **Clearing it:** a "Clear my data" button removes everything, for people on shared computers.
+
+Browser storage isn't permanent. It stays on one device, and a browser may delete it after a period without visits. If
+people want to keep their picture for longer, that's the reason to add a file download or an optional account.
+
 ## What we ask, and when
 
 | Level | Details | If they don't say |
