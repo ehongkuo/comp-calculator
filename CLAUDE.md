@@ -2,7 +2,22 @@
 
 1. Read [GOALS.md](GOALS.md) before proposing work, and [DESIGN.md](DESIGN.md) before changing anything people see.
 2. If a request conflicts with a promise in GOALS.md, stop and ask the owner.
-3. This repo is public. Never commit anyone's real pay, paystubs or offer letters. Use made-up numbers in tests,
-   examples and screenshots.
+3. Keep personal data out. See below.
 4. Every tax rule needs an official source, the tax year it covers and a hand-checked example in the tests.
 5. The owner approves changes to GOALS.md and DESIGN.md. Don't edit them to make a change pass.
+
+## Personal data
+
+This repo is public, and anything pushed stays public even if it's deleted later.
+
+- **Never commit anything real about a person,** including the owner: pay, grants, share prices tied to them, employer,
+  paystubs, offer letters, account details, emails or folder paths. This covers code, tests, screenshots, commit
+  messages, issues and pull requests.
+- **Make numbers up from scratch.** Don't round or adjust real ones. Example: $180,000 salary, 10% bonus, $200,000 grant.
+- **Copying from another project?** Assume its tests and defaults hold real data, and replace them before the first commit.
+- **Look at every screenshot** before committing it. The check can't read images.
+- **Never skip or weaken the check** (`--no-verify`, or editing the script to pass). If it seems wrong, ask the owner.
+
+After cloning, turn the check on with `git config core.hooksPath .githooks`. It runs on every commit and reads extra
+names and figures from `~/.config/comp-calculator/private-terms.txt`, which stays on the owner's computer. Issues and
+pull request text aren't checked automatically, so read them before posting.
