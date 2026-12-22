@@ -412,6 +412,28 @@ describe("a move", () => {
     expect(taxing.map((p) => p.state.value)).toEqual(["CA"]);
     expect(result.taxes.state).toBeCloseTo(california(180000), 1);
   });
+  test("no date means from the start of the job, even after an earlier place", () => {
+    const places = [place("CA"), place("WA", "2025-01-01")];
+    const what = job("CA", [salary(180000)], { start: typed("2026-09-01"), places });
+    for (const result of [inYear(what, 1), inTaxYear(what, 2026), inTaxYear(what, 2027)])
+      expect(result.places.map((p) => p.state.value)).toEqual(["CA"]);
+  });
+  test("a stay too short to count needs no tax rate", () => {
+    const stay = (from: string, to: string) =>
+      job("CA", [salary(180000)], {
+        start,
+        places: [place("CA"), place("NY", from), place("CA", to)],
+      });
+    // Both dates round up to July in a year of the job. In a real one, 10 days of pay were taxed there.
+    const short = stay("2026-06-10", "2026-06-20");
+    expect(inYear(short, 1).assumptions).toEqual(
+      inYear(job("CA", [salary(180000)]), 1).assumptions,
+    );
+    expect(fromPayTaxYear(person(), short, 2026).ok).toBe(false);
+    const none = stay("2026-06-10", "2026-06-10");
+    expect(inTaxYear(none, 2026).places).toHaveLength(1);
+    expect(inYear(stay("2026-01-01", "2026-01-01"), 1).places).toHaveLength(1);
+  });
   test("with a raise on the same day, in the middle of a month", () => {
     const pay = [salary(100000), salary(300000, "2027-09-16")];
     const places = [place("TX"), place("CA", "2027-09-16")];

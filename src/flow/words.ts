@@ -1,4 +1,4 @@
-import { type Assumption, type Problem, TAX_YEAR } from "../math/fromPay";
+import { type Assumption, type EarnedPay, type Problem, TAX_YEAR } from "../math/fromPay";
 import type { Job, Person, Place, Step } from "../model/pay";
 import { STATES } from "../model/states";
 import {
@@ -40,13 +40,12 @@ export const percent = (value: number, flow: Flow) =>
 
 export const stateName = (code: string) => STATES[code] ?? code;
 const isIn = (state: string) => (place: Place) => place.state.value === state;
-/** Pay that can be earned in one state and paid in another. */
-const partlyEarned: [PartId, string][] = [
-  ["vesting", "stock"],
-  ["purchasePlan", "stock discounts"],
-  ["bonus", "bonuses"],
-  ["oneTimeCash", "sign-on cash"],
-];
+const earnedPay: Record<EarnedPay, string> = {
+  stock: "stock",
+  stockDiscount: "stock discounts",
+  bonus: "bonuses",
+  oneTimeCash: "sign-on cash",
+};
 /** The places taxed at a rate the person typed. */
 const typedRates = (year: Year) =>
   year.places.flatMap((p) =>
@@ -118,6 +117,8 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     guess(`an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`, "hsa");
 
   const rates = typedRates(year);
+  /** Other income is split between states, by when they moved. */
+  const moves = year.places.length > 1 && has("otherIncome") && has("state");
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
@@ -130,31 +131,26 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
         "stock",
         ...TAXES,
       ),
-    otherIncomeIsSpousePay: () => guess("your other income is a spouse’s pay", "payroll"),
+    otherIncomeIsSpousePay: () =>
+      moves
+        ? guess("your other income is from a spouse who moves too", "state", "payroll")
+        : guess("your other income is a spouse’s pay", "payroll"),
     purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
-    splitBetweenStates: () => {
-      if (!has("otherIncome") || !has("state")) return;
-      const joint = person.filing.value === "marriedJointly";
-      // A spouse's pay owes California's payroll tax while they live there.
-      const payroll: PartId[] = joint && year.places.some(isIn("CA")) ? ["payroll"] : [];
+    splitBetweenStates: () =>
+      moves &&
+      person.filing.value === "single" &&
+      guess("your other income moves with you", "state"),
+    // How much is withheld from stock decides how many shares are sold.
+    earnedInCalifornia: () =>
       guess(
-        joint ? "your spouse moves too" : "your other income moves with you",
+        "pay earned in two states built up evenly",
         "state",
-        ...payroll,
-      );
-    },
-    earnedInCalifornia: () => {
-      const paid = partlyEarned.filter(([id]) => has(id)).map(([, name]) => name);
-      // How much is withheld from stock decides how many shares are sold.
-      const kept = has("vesting") && choices.whenSharesVest.value === "sellForTax";
-      if (paid.length)
-        guess(
-          `${joined(paid)} built up evenly until paid`,
-          "state",
-          ...(kept ? (["stock"] as const) : []),
-        );
-    },
+        ...(year.earnedInCalifornia.includes("stock") &&
+        choices.whenSharesVest.value === "sellForTax"
+          ? (["stock"] as const)
+          : []),
+      ),
     leftStateStopsTaxing: () =>
       guess("a state with a flat rate taxes nothing after a move away", "state"),
     statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
@@ -302,11 +298,11 @@ export function notes(job: Job, year: Year): string[] {
   if (year.assumptions.includes("earnedInCalifornia")) {
     const next = typedRates(year).map((r) => r.name);
     list.push(
-      `California also taxes its part of what’s paid after someone leaves, by the months worked there.${next.length ? ` ${joined(next)} may tax that part too, which isn’t included.` : ""}`,
+      `California also taxes its part of ${joined(year.earnedInCalifornia.map((kind) => earnedPay[kind]))} paid after someone leaves, by the months worked there.${next.length ? ` ${joined(next)} may tax that part too, which isn’t included.` : ""}`,
     );
-    if (has("oneTimeCash"))
+    if (year.earnedInCalifornia.includes("oneTimeCash"))
       list.push(
-        "California doesn’t tax cash for moving away once someone has left. We count it like sign-on cash, so that tax may be too high.",
+        "California may not tax cash for moving away. We count it like sign-on cash, so that tax may be too high.",
       );
   }
   if (year.assumptions.includes("leftStateStopsTaxing"))
