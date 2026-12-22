@@ -3,6 +3,7 @@ import { sellLot } from "./espp";
 import { applyWithholding, buildCalendar, sum as centSum } from "./payrollCalendar";
 import {
   calculateTax,
+  caSdiRate,
   federalWithholding,
   funding,
   type Income,
@@ -320,8 +321,7 @@ export function calculatePay(
       income.longGain;
     // Direct Roth contributions shrink to nothing over this income range.
     const width = married ? 10000 : 15000;
-    const phaseStart =
-      (married ? 242000 : 153000) * (1 + c.tax.bracketGrowth) ** Math.max(0, year - 2026);
+    const phaseStart = l.rothIraPhaseoutStart[married ? "married" : "single"];
     const most = Math.min(salary + bonus + spouse, l.ira + (age >= 50 ? l.iraCatchup : 0));
     const share = clamp((phaseStart + width - magi) / width, 0, 1);
     // Rounded up to $10, and never below $200 until it reaches zero (Publication 590-A).
@@ -377,7 +377,8 @@ export function calculatePay(
     const federal = paid("federal") + vest("federal") + spouseFederal;
     const state = paid("state") + paid("local") + vest("state");
     const fica = paid("ss") + paid("medicare") + vest("ss") + vest("medicare") + spouseFica;
-    const sdi = paid("sdi") + vest("sdi") + (c.tax.state === "CA" ? spouseMonth * c.tax.caSdi : 0);
+    const sdi =
+      paid("sdi") + vest("sdi") + (c.tax.state === "CA" ? spouseMonth * caSdiRate(c.tax, year) : 0);
     const withholding = federal + state + fica + sdi;
     const rsuPayrollTax = vest("ss") + vest("medicare") + vest("sdi");
     const rsuWithholding = vest("federal") + vest("state") + rsuPayrollTax;

@@ -1,6 +1,7 @@
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
 import {
   calculateTax,
+  caSdiRate,
   federalWithholding,
   type Limits,
   limits,
@@ -513,6 +514,7 @@ export function applyWithholding(
   const l = limits(year, c.tax);
   const t = c.tax;
   const isCa = t.state === "CA";
+  const sdiRate = caSdiRate(t, year);
   const localRate = positive(t.localRate);
   const count = schedule.rows.filter((x) => x.kind === "regular").length || 1;
   let ssWages = 0;
@@ -557,7 +559,7 @@ export function applyWithholding(
         state: value * (supplementalStateRate(t, t.rsuStateRate) + localRate),
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi: isCa ? value * t.caSdi : 0,
+        sdi: isCa ? value * sdiRate : 0,
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
@@ -573,7 +575,7 @@ export function applyWithholding(
       row.ss = toCents(ssOn(payrollBase));
       row.medicare = toCents(medicareOn(payrollBase));
       row.sdi = isCa
-        ? toCents(Math.max(0, beforeBenefits - row.health + row.hsaEmployer) * t.caSdi)
+        ? toCents(Math.max(0, beforeBenefits - row.health + row.hsaEmployer) * sdiRate)
         : 0;
       row.local = 0;
       withholdIncomeTax(row, federalBase, payrollHsa);
