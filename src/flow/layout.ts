@@ -1,0 +1,91 @@
+import { type Flow, INS, isShown, type Kind, OUTS, PARTS, type PartId, shown, TAXES } from "./flow";
+
+// Places the parts of a flow, and the ribbons between them, inside a given width.
+
+export type Box = { id: PartId; x: number; y: number; height: number; slotY: number; slot: number };
+export type Ribbon = { from: PartId; to: PartId; kind: Kind; path: string };
+export type Layout = { boxes: Box[]; ribbons: Ribbon[]; height: number };
+
+export const BAR = 12;
+/** Room for the end labels, to the right of their bars. */
+const END_LABEL = 190;
+const LABEL = 52;
+const GAP = 8;
+const GROUP = 20;
+/** How tall the largest total is drawn. */
+const TALLEST = 300;
+
+/** `most` is the total that fills the height. `text` is how much larger than normal the person's text is. */
+export function layout(flow: Flow, width: number, most: number, text = 1): Layout {
+  const [label, gap, group] = [LABEL * text, GAP * text, GROUP * text];
+  const px = (value: number) => (value / Math.max(1, most)) * TALLEST;
+  const x = { in: 0, pay: width * 0.25, taxes: width * 0.5, out: width - END_LABEL * text };
+  const boxes = new Map<PartId, Box>();
+  const place = (id: PartId, left: number, y: number) => {
+    const height = px(flow.parts[id]);
+    boxes.set(id, { id, x: left, y, height, slotY: y, slot: height });
+  };
+
+  // Each end gets room for its label and a 44px target, however small its bar is.
+  let y = label;
+  let previous: Kind | undefined;
+  for (const id of shown(flow, OUTS)) {
+    const { kind } = PARTS[id];
+    if (previous && previous !== kind) y += group;
+    previous = kind;
+    const height = px(flow.parts[id]);
+    const slot = Math.max(height, label - gap);
+    boxes.set(id, { id, x: x.out, y: y + (slot - height) / 2, height, slotY: y, slot });
+    y += slot + gap;
+  }
+  const endsBottom = y;
+
+  y = label;
+  for (const id of shown(flow, INS)) {
+    if (id === "vesting") continue;
+    place(id, x.in, y);
+    y += px(flow.parts[id]) + label;
+  }
+  if (isShown(flow.parts.cashPay)) place("cashPay", x.pay, label);
+  if (isShown(flow.parts.vesting)) {
+    // Level with the stock they keep, so that ribbon runs straight across.
+    const kept = boxes.get("stock");
+    const bottom = kept ? kept.y + kept.height : endsBottom;
+    place("vesting", x.in, Math.max(y + group, bottom - px(flow.parts.vesting)));
+  }
+  const taxes = TAXES.flatMap((id) => boxes.get(id) ?? []);
+  const [first, last] = [taxes[0], taxes.at(-1)];
+  if (first && last) {
+    const middle = (first.y + last.y + last.height) / 2;
+    place("taxes", x.taxes, Math.max(label, middle - px(flow.parts.taxes) / 2));
+  }
+
+  const used = { out: new Map<PartId, number>(), in: new Map<PartId, number>() };
+  const ribbons = flow.links.flatMap((link): Ribbon[] => {
+    const [a, b] = [boxes.get(link.from), boxes.get(link.to)];
+    if (!a || !b || !isShown(link.value)) return [];
+    const height = px(link.value);
+    const [left, right] = [used.out.get(a.id) ?? 0, used.in.get(b.id) ?? 0];
+    used.out.set(a.id, left + height);
+    used.in.set(b.id, right + height);
+    const kind = PARTS[b.id].kind;
+    return [
+      {
+        from: a.id,
+        to: b.id,
+        kind: kind === "taxes" || kind === "savings" ? kind : PARTS[a.id].kind,
+        path: ribbon(a.x + BAR, a.y + left, b.x, b.y + right, height),
+      },
+    ];
+  });
+  const height = Math.max(endsBottom, ...[...boxes.values()].map((b) => b.y + b.height + gap));
+  return { boxes: [...boxes.values()], ribbons, height };
+}
+
+function ribbon(x1: number, y1: number, x2: number, y2: number, height: number): string {
+  const middle = (x1 + x2) / 2;
+  const n = (v: number) => v.toFixed(2);
+  const curve = (from: number, to: number, end: number) =>
+    `C${n(middle)},${n(from)} ${n(middle)},${n(to)} ${n(end)},${n(to)}`;
+  return `M${n(x1)},${n(y1)}${curve(y1, y2, x2)}V${n(y2 + height)}${curve(y2 + height, y1 + height, x1)}Z`;
+}

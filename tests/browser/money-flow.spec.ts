@@ -1,0 +1,228 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const picture = (page: Page, name: string) =>
+  page.screenshot({
+    path: `screenshots/flow-${name}-${page.viewportSize()?.width}px.png`,
+    fullPage: true,
+  });
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+const flow = (page: Page) => page.getByRole("group", { name: "Where the money goes" });
+const part = (page: Page, name: string) => flow(page).getByRole("button", { name });
+const dollars = (text: string | null) => Number((text ?? "").replace(/[^\d]/g, ""));
+
+/** Nothing cut off, no sideways scroll, big enough targets and nothing axe can find. */
+async function expectSound(page: Page) {
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways, "pixels of sideways scroll").toBe(0);
+  const small = await page.locator(".money-flow :is(button, input, summary)").evaluateAll((all) =>
+    all.flatMap((e) => {
+      const { width, height } = e.getBoundingClientRect();
+      return width >= 43.9 && height >= 43.9 ? [] : [`${e.textContent} ${width}x${height}`];
+    }),
+  );
+  expect(small, "targets under 44px").toEqual([]);
+  const cutOff = await flow(page)
+    .locator("button")
+    .evaluateAll((all) =>
+      all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+    );
+  expect(cutOff, "labels that don't fit").toEqual([]);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+}
+
+/** What the diagram or bars show, and what the table shows. */
+async function readAmounts(page: Page) {
+  const parts = await flow(page)
+    .locator("button")
+    .evaluateAll((all) => all.map((e) => e.textContent ?? ""));
+  const drawn = Object.fromEntries(
+    parts.map((p) => {
+      const [, name = "", value = ""] = p.match(/^(.*?)((?:Under )?\$[\d,]+) a (month|year)/) ?? [];
+      return [name, value];
+    }),
+  );
+  const rows = await page
+    .locator(".money-flow tr")
+    .evaluateAll((all) => all.map((r) => [...r.children].map((c) => c.textContent ?? "")));
+  return { drawn, rows };
+}
+
+test.describe("the sample", () => {
+  test("is labeled, and never saved", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /^Sample: a \$180,000 job/ })).toBeVisible();
+    await page.getByRole("button", { name: "Yearly" }).click();
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  });
+
+  test("shows the same amounts in the picture and the table, and they add up", async ({ page }) => {
+    await page.goto("/");
+    await page.getByText("See these numbers as a table").click();
+    await page.getByText("How we worked this out").click();
+    await expect(page.getByText("Tax rules are for 2026, last checked")).toBeVisible();
+    await picture(page, "details");
+    for (const period of ["Monthly", "Yearly"]) {
+      await page.getByRole("button", { name: period }).click();
+      const { drawn, rows } = await readAmounts(page);
+      let running = 0;
+      const totals: number[] = [];
+      for (const [name = "", value = ""] of rows) {
+        if (name.startsWith("Total")) {
+          expect(running, name).toBe(dollars(value));
+          totals.push(running);
+          running = 0;
+        } else {
+          expect(drawn[name], name).toBe(value);
+          running += dollars(value);
+        }
+      }
+      expect(totals).toHaveLength(2);
+      expect(totals[0]).toBe(totals[1]);
+    }
+  });
+
+  test("traces a part, by mouse and by keyboard", async ({ page }) => {
+    await page.goto("/");
+    await part(page, "Stock you keep").click();
+    await expect(part(page, "Stock you keep")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("What’s left after some shares are sold.").first()).toBeVisible();
+    await expect(part(page, "Salary")).toHaveAttribute("data-off", "true");
+    if (!isPhone(page))
+      await expect(part(page, "Stock vesting")).not.toHaveAttribute("data-off", "true");
+    await picture(page, "traced");
+    await expectSound(page);
+    await page.keyboard.press("Escape");
+    await expect(part(page, "Salary")).not.toHaveAttribute("data-off", "true");
+
+    await part(page, "Federal income tax").focus();
+    await page.keyboard.press("Enter");
+    await expect(part(page, "Federal income tax")).toBeFocused();
+    await expect(page.getByText("Based on 2026 tax brackets.").first()).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(part(page, "Federal income tax")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("a lower share price shrinks stock and its taxes, and nothing else moves", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const size = (name: string) =>
+      isPhone(page)
+        ? part(page, name)
+            .locator("i")
+            .evaluate((e) => e.getBoundingClientRect().width)
+        : page.evaluate((label) => {
+            const button = [...document.querySelectorAll(".flow-diagram button")];
+            const at = button.find((b) => b.textContent?.startsWith(label));
+            return Number.parseFloat((at as HTMLElement).style.height);
+          }, name);
+    const before = [await size("Salary"), await size("Stock vesting")] as const;
+    const slider = page.getByRole("slider", { name: "Share price" });
+    await slider.focus();
+    for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowLeft");
+    await expect(slider).toHaveAttribute("aria-valuetext", "$30, 40% lower");
+    await expect(page.getByText(/With the share price 40% lower, stock is worth \$/)).toBeVisible();
+    expect(await size("Salary")).toBeCloseTo(before[0], 1);
+    expect(await size("Stock vesting")).toBeLessThan(before[1] * 0.8);
+    await picture(page, "price-down");
+    await expectSound(page);
+  });
+
+  test("moves between years by keyboard", async ({ page }) => {
+    await page.goto("/");
+    const before = await part(page, "Stock vesting").textContent();
+    const next = page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 4" });
+    await next.focus();
+    for (let i = 0; i < (isPhone(page) ? 5 : 1); i++) await page.keyboard.press("Enter");
+    await expect(next).toBeFocused();
+    await expect(part(page, "Stock vesting")).not.toHaveText(before ?? "");
+    await picture(page, "year-4");
+  });
+
+  test("the switches share one row above the bars", async ({ page }) => {
+    await page.goto("/");
+    const top = async (name: string) =>
+      (await page.getByRole("group", { name }).boundingBox())?.y ?? -1;
+    expect(await top("Year on the job")).toBe(await top("Show amounts"));
+  });
+});
+
+test("motion between years always ends on the right numbers", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const still = await readAmounts(page);
+  const go = (name: string) => page.getByRole("button", { name }).click();
+  await go(isPhone(page) ? "Next year" : "Year 2");
+  await go(isPhone(page) ? "Previous year" : "Year 1");
+  await expect(async () => expect(await readAmounts(page)).toEqual(still)).toPass();
+});
+
+test("still fits with text twice the size", async ({ page }) => {
+  // Before the page loads, as a browser's own text size setting is.
+  await page.route("/", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("<html", '<html style="font-size: 200%"');
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/");
+  await expect(flow(page)).toBeVisible();
+  expect(await flow(page).evaluate((e) => getComputedStyle(e).fontSize)).toBe("32px");
+  await picture(page, "large-text");
+  await expectSound(page);
+});
+
+test("at 200% zoom", async ({ page }) => {
+  test.skip(isPhone(page), "Zooming a 1280px window gives 640px");
+  await page.setViewportSize({ width: 640, height: 400 });
+  await page.goto("/");
+  await picture(page, "zoomed");
+  await expectSound(page);
+});
+
+test.describe("hard cases", () => {
+  // The unbuilt app, which can show jobs no one can type in yet.
+  test.use({ baseURL: "http://127.0.0.1:4318" });
+  const open = (page: Page, name: string) => page.goto(`/tests/browser/money-flow.html#${name}`);
+
+  for (const name of [
+    "no-stock-or-bonus",
+    "huge-grant",
+    "more-out-than-in",
+    "everything",
+    "all-shares-sold",
+  ])
+    test(name, async ({ page }) => {
+      await open(page, name);
+      await expect(page.getByRole("heading", { level: 2 })).toContainText("goes to taxes");
+      await expect(flow(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await picture(page, name);
+      await expectSound(page);
+    });
+
+  test("guesses are marked beside their amounts and listed", async ({ page }) => {
+    await open(page, "huge-grant");
+    await expect(part(page, "Federal income tax")).toContainText("guess");
+    await expect(part(page, "Stock vesting")).toContainText("guess");
+    await expect(part(page, "Salary")).not.toContainText("guess");
+    await expect(
+      page.getByText(/^We assumed you file as single, stock arrives over 4/),
+    ).toBeVisible();
+  });
+
+  test("says what's missing instead of showing numbers", async ({ page }) => {
+    await open(page, "no-salary");
+    await expect(page.getByText("Enter a yearly salary above $0.")).toBeVisible();
+    await expect(flow(page)).toHaveCount(0);
+    await picture(page, "no-salary");
+    await open(page, "unsupported-state");
+    await page.reload();
+    await expect(page.getByText("We don’t have New York’s tax rules yet.")).toBeVisible();
+    await picture(page, "unsupported-state");
+    await expectSound(page);
+  });
+});

@@ -1,0 +1,222 @@
+import { type Assumption, type Problem, TAX_YEAR } from "../math/fromPay";
+import type { Job, Person, Step } from "../model/pay";
+import { STATES } from "../model/states";
+import {
+  type Amounts,
+  type Flow,
+  income,
+  isShown,
+  PARTS,
+  type PartId,
+  type Period,
+  type Year,
+} from "./flow";
+
+// Everything the money flow says. Plain words, at most two sentences at a time.
+
+/** When someone last compared src/math with the official sources in its README. */
+const RULES_CHECKED = "December 21, 2026";
+
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const dollars = (value: number) =>
+  `${value < 0 ? "−" : ""}$${number.format(Math.abs(value))}`;
+export const per = (period: Period) => (period === "month" ? "a month" : "a year");
+/** A rounded amount. One too small to round up to anything still says it's there. */
+export const amount = (value: number, period: Period) =>
+  value === 0 ? `Under ${period === "month" ? "$10" : "$100"}` : dollars(value);
+/** With spending entered, what's left is no longer all of the take-home cash. */
+export const label = (id: PartId, flow: Flow) =>
+  id === "cash" && isShown(flow.parts.spending) ? "Cash left over" : PARTS[id].label;
+export const percent = (value: number, flow: Flow) =>
+  `${Math.round((value / Math.max(1, income(flow))) * 100)}%`;
+
+const firstState = (job: Job) => job.places[0]?.state.value ?? "";
+export const stateName = (code: string) => STATES[code] ?? code;
+
+export function sampleTitle(job: Job) {
+  const salary = job.pay.find((p) => p.kind === "salary")?.yearly.value ?? 0;
+  return `Sample: a ${dollars(salary)} job in ${stateName(firstState(job))}`;
+}
+
+export function problemText(problem: Problem, job: Job): string {
+  if (problem.kind === "unsupportedState")
+    return `We don’t have ${stateName(problem.state)}’s tax rules yet. Enter its tax rate to see your numbers.`;
+  if (problem.kind === "not100Percent") {
+    const isStock = job.pay.some((p) => p.id === problem.pieceId && p.kind === "stockGrant");
+    return `The ${isStock ? "stock" : "sign-on cash"} schedule doesn’t add up to 100%. Change its amounts until it does.`;
+  }
+  return {
+    salary: "Enter a yearly salary above $0. We can’t show a job without one yet.",
+    state: "Choose the state you work in, so we can work out taxes.",
+    sharePrice: "Enter a share price, so we can turn shares into dollars.",
+    jobStart: "Enter the date the job starts. Other dates in this pay count from it.",
+  }[problem.what];
+}
+
+/** One thing we assumed: how to say it after "We assumed", and the amounts it makes a guess. */
+export type Guess = { text: string; marks: PartId[] };
+
+export function guesses(person: Person, job: Job, year: Year): Guess[] {
+  const { choices } = person;
+  const { parts } = year.flow;
+  const has = (id: PartId) => isShown(parts[id]);
+  const incomeTaxes: PartId[] = firstState(job) === "CA" ? ["federal", "state"] : ["federal"];
+  const list: Guess[] = [];
+  const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
+  const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
+  const over = (n: number) => (n > 1 ? `over ${Math.ceil(n)} years` : "within a year");
+
+  if (person.filing.source === "assumed")
+    guess(
+      person.filing.value === "single" ? "you file as single" : "you file together",
+      ...incomeTaxes,
+    );
+  for (const p of job.pay) {
+    if (p.kind === "stockGrant" && p.vesting.source === "assumed")
+      guess(`stock arrives ${over(years(p.vesting.value))}`, "vesting", "stock");
+    if (p.kind === "oneTimeCash" && p.payments.source === "assumed")
+      guess(`sign-on cash is paid ${over(years(p.payments.value))}`, "oneTimeCash");
+  }
+  if (has("vesting") && choices.whenSharesVest.source === "assumed")
+    guess(
+      {
+        sellForTax: "some shares are sold to cover tax",
+        sellAll: "all shares are sold as they arrive",
+        keepAll: "no shares are sold",
+      }[choices.whenSharesVest.value],
+      "stock",
+    );
+  if (choices.percent401k.source === "assumed" && !has("k401")) guess("no 401(k)");
+  if (choices.type401k.source === "assumed" && has("k401"))
+    guess(`a ${choices.type401k.value} 401(k)`, ...incomeTaxes);
+  if (choices.hsaCoverage.source === "assumed" && has("hsa"))
+    guess(`an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`, "hsa");
+
+  const rate = job.places.find((p) => p.taxRatePercent)?.taxRatePercent;
+  const fromMath: Record<Assumption, () => void> = {
+    // Age only changes how much someone is allowed to save.
+    age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
+    vestsAtGrantPrice: () => guess("shares are worth their grant price", "vesting", "stock"),
+    otherIncomeIsSpousePay: () => guess("your other income is a spouse’s pay", "payroll"),
+    purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
+    onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
+    firstStateAllYear: () => guess("no move during this year", "state"),
+    statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
+    typedStateRate: () =>
+      guess(
+        `a flat ${rate?.value}% state tax`,
+        ...(rate?.source === "assumed" ? (["state"] as const) : []),
+      ),
+    onlyFirstMatchCounted: () => guess("one employer 401(k) match"),
+    payElsewhereLeftOut: () => guess("no pay from another job this year", "federal", "payroll"),
+  };
+  for (const a of year.assumptions) fromMath[a]();
+  guess(`${TAX_YEAR} taxes for a full year`);
+  return list;
+}
+
+/** What a part is, and how much of the pay it is. */
+export function explain(
+  id: PartId,
+  { flow, shown, period, person, job, whose }: Explained,
+): string {
+  const { parts, links } = flow;
+  const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
+  const unit = period === "month" ? 10 : 100;
+  const fromStock = Math.min(
+    shown.taxes,
+    Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
+  );
+  const state = firstState(job);
+  const why: Record<PartId, string> = {
+    salary: "Paid in cash through the year.",
+    bonus: "Paid in cash.",
+    oneTimeCash: "Paid once, not every year.",
+    otherIncome: "Income from outside this job. It changes how much tax is due.",
+    purchasePlan: "What shares sold for beyond the discounted price paid for them.",
+    fromSavings:
+      "More goes out than comes in this year, so the rest has to come from somewhere else.",
+    vesting: "Shares are taxed as pay on the day they arrive.",
+    cashPay: "All the cash, before taxes and savings.",
+    taxes:
+      fromStock > 0
+        ? `${amount(shown.taxes - fromStock, period)} comes out of cash and ${dollars(fromStock)} from selling shares.`
+        : "Taken out of cash pay.",
+    spending: "The amount entered for spending.",
+    cash: isShown(parts.spending)
+      ? "What’s left after spending."
+      : "What reaches the bank account.",
+    deductions: "Taken out of paychecks, such as health insurance.",
+    k401:
+      person.choices.type401k.value === "roth"
+        ? "Taxed now, not when it’s taken out."
+        : "Lowers income tax now, and is taxed when it’s taken out.",
+    afterTax401k: "Saved from money that’s already taxed.",
+    hsa: "A health savings account. It isn’t counted for federal income tax.",
+    federal: `Based on ${TAX_YEAR} tax brackets.`,
+    state:
+      state === "CA"
+        ? `Based on California’s ${TAX_YEAR} tax brackets.`
+        : `A flat rate, not ${stateName(state)}’s real brackets.`,
+    payroll: "Social Security, Medicare and any state insurance.",
+    waiting: "Taken from paychecks for a stock purchase that happens next year.",
+    stock: isShown(parts.vesting - parts.stock)
+      ? "What’s left after some shares are sold. Its value moves with the share price."
+      : "Its value moves with the share price.",
+  };
+  const share =
+    id === "fromSavings" ? "" : `, ${percent(parts[id], flow)} of ${whose} ${pool(flow)}`;
+  return `${amount(shown[id], period)} ${per(period)}${share}. ${why[id]}`;
+}
+export type Explained = {
+  flow: Flow;
+  shown: Amounts;
+  period: Period;
+  person: Person;
+  job: Job;
+  whose: "your" | "this";
+};
+/** Other income isn't pay from this job, so the total needs another name. */
+export const pool = (flow: Flow) => (isShown(flow.parts.otherIncome) ? "income" : "pay");
+
+/** What the share price slider changed, using the amounts on screen. */
+export function priceEffect(change: number, now: Amounts, before: Amounts, period: Period) {
+  const difference = (id: PartId) => {
+    const by = now[id] - before[id];
+    return by === 0 ? "about the same" : `${dollars(Math.abs(by))} ${by < 0 ? "less" : "more"}`;
+  };
+  return `With the share price ${change > 0 ? `${change}% higher` : `${-change}% lower`}, stock is worth ${difference("vesting")} ${per(period)} and taxes are ${difference("taxes")}.`;
+}
+
+export function priceText(price: number | undefined, change: number) {
+  const moved = change ? `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"}` : "";
+  if (price == null) return moved || "No change";
+  const now = dollars(price * (1 + change / 100));
+  return moved ? `${now}, ${moved}` : now;
+}
+
+export function notes(job: Job, year: Year): string[] {
+  const has = (id: PartId) => isShown(year.flow.parts[id]);
+  const rate = year.assumptions.includes("typedStateRate");
+  const state = stateName(firstState(job));
+  const list = [
+    `Tax rules are for ${TAX_YEAR}, last checked ${RULES_CHECKED}.`,
+    "Each year is a year on the job, taxed like a full calendar year. A real first year usually covers part of one.",
+    "Monthly amounts are the year divided by 12. Real paychecks vary, and stock and bonuses arrive on set dates.",
+  ];
+  if (rate) list.push(`${state}’s tax is one flat rate, with no brackets or deductions.`);
+  if (year.assumptions.includes("statePayrollTaxLeftOut"))
+    list.push(`${state} takes a small payroll contribution that isn’t included.`);
+  if (has("vesting"))
+    list.push(
+      "The share price stays the same all year unless you move the slider.",
+      "If selling shares doesn’t cover all the tax on them, the rest comes out of cash.",
+    );
+  if (year.assumptions.includes("age30"))
+    list.push("Savings limits are the ones for a 30-year-old, since no age was entered.");
+  const employer = job.pay.some((p) => p.kind === "employerSavings");
+  list.push(
+    `Money an employer puts straight into a 401(k) or HSA ${employer ? "is left out here, but any tax on it is counted" : "isn’t included"}.`,
+  );
+  return list;
+}
