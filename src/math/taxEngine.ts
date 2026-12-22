@@ -61,6 +61,15 @@ export type Income = {
   stateItemized: number;
   mortgageInterest: number;
   propertyTaxes: number;
+  /** The part each state taxes, in a year with more than one. Used instead of the state in the settings. */
+  states?: StatePart[];
+};
+
+/** What one state taxes in a year split between states. */
+export type StatePart = Pick<TaxSettings, "state" | "customStateRate"> & {
+  income: Partial<Omit<Income, "states">>;
+  /** Pay that owes this state's employee payroll tax. */
+  payrollWages: number;
 };
 
 export type BracketRow = {
@@ -130,7 +139,7 @@ function federalFor(year: number) {
     ? { published: federal2027, yearsPast: year - 2027 }
     : { published: federal2026, yearsPast: 0 };
 }
-const isFederalEstimate = (year: number) => year !== 2026 && year !== 2027;
+export const isFederalEstimate = (year: number) => year !== 2026 && year !== 2027;
 
 /** California's 2027 tax tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
 export const isCaliforniaEstimate = (year: number) => year !== 2026;
@@ -238,6 +247,76 @@ function brackets(income: number, ends: number[], rates: number[], mult = 1): nu
   });
   return total;
 }
+/** Income as a state counts it, before its deduction. California doesn't leave out HSA money. */
+function stateAgi(state: TaxSettings["state"], income: Partial<Income>): number {
+  const short = Number(income.shortGain) || 0,
+    long = Number(income.longGain) || 0;
+  return (
+    positive(income.stateBenefitAddback) +
+    positive(income.wages) +
+    positive(income.spouse) +
+    (Number(income.ordinary) || 0) -
+    positive(income.pretax) -
+    positive(income.payrollDeduction) +
+    (state === "CA" ? positive(income.employerHsa) : -positive(income.hsa)) +
+    Math.max(-3000, short + long)
+  );
+}
+
+/**
+ * One state's income tax for the year. Each state's own rules go here. With `part`, the state taxes only that much:
+ * its tax on the whole year's income, times its part of that income (Form 540NR).
+ */
+function stateYear(
+  t: TaxSettings,
+  income: Partial<Income>,
+  year: number,
+  federalIncome: number,
+  part?: StatePart,
+) {
+  const isCa = t.state === "CA";
+  const status = t.filing === "married" ? "married" : "single";
+  const people = status === "married" ? 2 : 1;
+  // California's latest tables are for 2026.
+  const growth = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
+  const whole = stateAgi(t.state, income);
+  const own = part ? Math.max(0, stateAgi(t.state, part.income)) : whole;
+  const share = part ? (whole > 0 ? Math.min(1, own / whole) : 0) : 1;
+  const deduction = Math.max(
+    isCa ? caStandardDeduction * people * growth : 0,
+    positive(t.stateDeduction),
+    positive(income.stateItemized),
+  );
+  const wholeTaxable = Math.max(0, whole - deduction);
+  const taxable = wholeTaxable * share;
+  const rate = clamp(t.customStateRate, 0, 1);
+  const ends = caBracketEnds.map((v) => v * people);
+  let tax = 0;
+  if (t.state === "custom") tax = taxable * rate;
+  if (isCa) {
+    // Each person's credit shrinks by $6 for every $2,500, or part of it, of federal income past the start.
+    const over = Math.max(0, federalIncome - caCreditPhaseoutStart[status] * growth);
+    const credit = Math.max(0, caExemptionCredit * growth - 6 * Math.ceil(over / 2500)) * people;
+    tax =
+      (brackets(wholeTaxable, ends, caRates, growth) - credit) * share +
+      Math.max(0, taxable - 1000000) * 0.01;
+  }
+  return {
+    state: t.state,
+    // A credit one state doesn't use can't lower another state's tax.
+    tax: part ? Math.max(0, tax) : tax,
+    share,
+    agi: own,
+    taxable,
+    deduction: deduction * share,
+    brackets: isCa
+      ? bracketRows(taxable, ends, caRates, growth)
+      : t.state === "custom"
+        ? bracketRows(taxable, [], [rate])
+        : [],
+  };
+}
+
 export function calculateTax(income: Partial<Income>, year: number, settings: Settings = {}) {
   const t = merge(taxDefaults(), settings),
     l = limits(year, t);
@@ -245,8 +324,6 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     status = married ? "married" : "single";
   const { published, yearsPast } = federalFor(year);
   const f = (1 + t.bracketGrowth) ** yearsPast;
-  // California's latest tables are for 2026.
-  const caGrowth = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
   const wages = positive(income.wages),
     spouse = positive(income.spouse);
   const payrollDed = positive(income.payrollDeduction);
@@ -270,37 +347,12 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     hsa +
     shortGain +
     loss;
-  const caAgi =
-    positive(income.stateBenefitAddback) +
-    wages +
-    spouse +
-    ordinary -
-    pretax -
-    payrollDed +
-    (t.state === "CA" ? employerHsa : -hsa) +
-    shortGain +
-    loss;
-  const isCa = t.state === "CA";
-  const people = married ? 2 : 1;
+  const isCa = income.states ? income.states.some((p) => p.state === "CA") : t.state === "CA";
   const magi = fedAgi + longGain;
-  const caEnds = caBracketEnds.map((v) => v * people);
-  const stateDed = Math.max(
-    isCa ? caStandardDeduction * people * caGrowth : 0,
-    positive(t.stateDeduction),
-    positive(income.stateItemized),
-  );
-  const stateTaxable = Math.max(0, caAgi + longGain - stateDed);
-  let state = 0;
-  if (t.state === "custom") state = stateTaxable * clamp(t.customStateRate, 0, 1);
-  if (isCa) {
-    // Each person's credit shrinks by $6 for every $2,500, or part of it, of federal income past the start.
-    const steps = Math.ceil(Math.max(0, magi - caCreditPhaseoutStart[status] * caGrowth) / 2500);
-    const credit = Math.max(0, caExemptionCredit * caGrowth - 6 * steps) * people;
-    state =
-      brackets(stateTaxable, caEnds, caRates, caGrowth) +
-      Math.max(0, stateTaxable - 1000000) * 0.01 -
-      credit;
-  }
+  const byState = income.states
+    ? income.states.map((part) => stateYear({ ...t, ...part }, income, year, magi, part))
+    : [stateYear(t, income, year, magi)];
+  let state = byState.reduce((n, s) => n + s.tax, 0);
   state = Math.max(0, state - positive(t.stateCredits) + (Number(t.stateAdjustment) || 0));
   // City, local and school income tax: an effective rate on wages (the
   // basis the paystub inference uses), reported within state tax.
@@ -311,10 +363,12 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const saltBase = year <= 2029 ? 40400 * 1.01 ** (year - 2026) : 10000;
   const saltThreshold = year <= 2029 ? 505000 * 1.01 ** (year - 2026) : Infinity;
   const salt = Math.max(10000, saltBase - 0.3 * Math.max(0, magi - saltThreshold));
-  const statePayrollTax =
-    t.state === "CA"
-      ? (Math.max(0, wages - payrollDed) + spouse + employerHsa) * caSdiRate(t, year)
+  const insured = income.states
+    ? income.states.reduce((n, p) => n + (p.state === "CA" ? p.payrollWages : 0), 0)
+    : isCa
+      ? Math.max(0, wages - payrollDed) + spouse + employerHsa
       : 0;
+  const statePayrollTax = insured * caSdiRate(t, year);
   const itemized =
     positive(income.mortgageInterest) +
     Math.min(
@@ -364,18 +418,13 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const sdi = statePayrollTax;
   const federalBrackets = bracketRows(taxable, fedEnds, federalRates, f);
   const capitalBrackets = bracketRows(taxableLong, cgEnds, [0, 0.15, 0.2], f, taxable);
-  const stateBrackets =
-    t.state === "CA"
-      ? bracketRows(stateTaxable, caEnds, caRates, caGrowth)
-      : t.state === "custom"
-        ? bracketRows(stateTaxable, [], [clamp(t.customStateRate, 0, 1)])
-        : [];
+  const stateBrackets = income.states ? [] : (byState[0]?.brackets ?? []);
   const audit = {
     year,
     settings: t,
     income: { ...income },
     federalAgi: magi,
-    stateAgi: caAgi + longGain,
+    stateAgi: byState.reduce((n, s) => n + s.agi, 0),
     grossIncome: wages + spouse + ordinary + positive(income.federalOnly) + st + lt,
     pretax,
     payrollDeduction: payrollDed,
@@ -387,7 +436,9 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     deductionMethod: limitedItemized > l.federalDeduction[status] ? "Itemized" : "Standard",
     federalBrackets,
     capitalBrackets,
+    /** Empty in a year split between states, where `states` has each one's tax. */
     stateBrackets,
+    states: byState.map((s) => ({ state: s.state, share: s.share, tax: s.tax })),
     ordinaryTax: brackets(taxable, fedEnds, federalRates, f),
     capitalTax,
     regular,
@@ -418,9 +469,9 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     fica: ss + medicare + additionalMedicare,
     total: federal + state + ss + medicare + additionalMedicare + sdi,
     federalTaxable: taxable + taxableLong,
-    stateTaxable,
+    stateTaxable: byState.reduce((n, s) => n + s.taxable, 0),
     deduction,
-    stateDeduction: stateDed,
+    stateDeduction: byState.reduce((n, s) => n + s.deduction, 0),
     lossCarryforward: Math.max(0, -net - 3000),
   };
 }

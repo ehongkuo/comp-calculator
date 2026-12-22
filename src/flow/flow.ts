@@ -1,5 +1,5 @@
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
-import { type Assumption, fromPay, type Problem } from "../math/fromPay";
+import { type Assumption, type EarnedPay, fromPay, type Problem } from "../math/fromPay";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
@@ -55,8 +55,10 @@ export const income = (flow: Flow) =>
 export type Year = {
   flow: Flow;
   assumptions: Assumption[];
-  /** Where this year's taxes are worked out. */
-  place: Place | undefined;
+  /** The states that tax this year's pay, in order. More than one after a move. */
+  places: Place[];
+  /** What was partly earned in California and paid after leaving it. */
+  earnedInCalifornia: EarnedPay[];
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
@@ -75,7 +77,8 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     years.push({
       flow,
       assumptions: translated.assumptions,
-      place: placeIn(job, year),
+      places: translated.places,
+      earnedInCalifornia: translated.earnedInCalifornia,
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
@@ -150,12 +153,6 @@ const byStart = <T extends { start: Value<IsoDate> | null }>(job: Job, items: T[
     .map((item) => ({ item, from: monthOfJob(job, item.start) }))
     .sort((a, b) => a.from - b.from);
 
-/** The place they work as a year of the job begins, which is the one taxed for all of it. */
-function placeIn(job: Job, year: number): Place | undefined {
-  const places = byStart(job, job.places);
-  return (places.findLast((p) => p.from <= 12 * (year - 1)) ?? places[0])?.item;
-}
-
 const MOST_YEARS = 60;
 /** The last year of the job in which something changes. */
 export function yearCount(job: Job): number {
@@ -200,7 +197,7 @@ export function toFlow(
     salary: pay.salary,
     bonus: pay.bonus * bonusShare,
     oneTimeCash: pay.bonus * (1 - bonusShare),
-    otherIncome: pay.income.spouse + pay.otherIncome,
+    otherIncome: pay.income.spouse + pay.otherIncome + pay.earnedElsewhere,
     // What the shares sold for beyond what was paid for them. The payments themselves come straight back.
     purchasePlan: espp.proceeds + espp.refunds + waiting - espp.contributions,
     fromSavings: Math.max(0, -left),

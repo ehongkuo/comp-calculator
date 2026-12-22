@@ -110,6 +110,18 @@ test("says which California figures are estimates", () => {
   // The stock has all arrived by year 2.
   expect(estimates(job("CA", [salary(180000), stock]), 2)).toEqual(["californiaTaxEstimated"]);
   expect(estimates(job("TX", [salary(180000), bonus, stock]))).toEqual([]);
+  // Nothing is withheld from stock worth $0, or from a step where 0% vests.
+  expect(estimates(job("CA", [salary(180000), grant(0, evenly(12, 12, 12))]))).toEqual([
+    "californiaTaxEstimated",
+  ]);
+  const later = [
+    { monthsAfterStart: 12, percent: 0 },
+    { monthsAfterStart: 24, percent: 100 },
+  ];
+  expect(estimates(job("CA", [salary(180000), grant(50000, later)]))).toEqual([
+    "californiaTaxEstimated",
+  ]);
+  expect(estimates(job("CA", [salary(180000), grant(50000, later)]), 2)).toEqual(both);
 });
 
 test("a year has 26 paychecks", () => {
@@ -174,18 +186,6 @@ describe("packages from the data model", () => {
     expect(stockIn(what, 1)).toBeCloseTo(50000, 2);
     expect(stockIn(what, 2)).toBeCloseTo(70000, 2);
     expect(stockIn(what, 5)).toBeCloseTo(20000, 2);
-  });
-  test("moving states mid-year uses the first state until the next year of the job", () => {
-    const places = [
-      { state: typed("CA"), taxRatePercent: null, start: null },
-      { state: typed("WA"), taxRatePercent: null, start: typed("2026-07-01") },
-    ];
-    const what = job("CA", [salary(180000)], { start: typed("2026-01-01"), places });
-    expect(translate(person(), what)).toMatchObject({
-      input: { tax: { state: "CA" } },
-      assumptions: expect.arrayContaining(["firstStateAllYear"]),
-    });
-    expect(translate(person(), what, 2).input.tax.state).toBe("none");
   });
   test("a typed tax rate stands in for a state we don't have rules for", () => {
     const at = (state: string, rate: number) =>

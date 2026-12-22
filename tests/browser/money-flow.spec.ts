@@ -258,6 +258,7 @@ test.describe("hard cases", () => {
     "huge-grant",
     "more-out-than-in",
     "everything",
+    "moves-states",
     "all-shares-sold",
     "grant-price-only",
   ])

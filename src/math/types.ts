@@ -29,6 +29,22 @@ export type Grant = {
   /** A new grant like this one every year. */
   repeat?: boolean | undefined;
   saleMode?: SaleMode | undefined;
+  /** When the work for it began, in months after the tax year starts. For splitting it after a move. */
+  earnedFrom?: number | undefined;
+};
+
+/** Somewhere they live and work, and the months after the tax year starts when it begins. Can be negative. */
+export type WorkPlace = Pick<TaxSettings, "state" | "customStateRate"> & { from: number };
+
+/** A yearly salary, and the months after the tax year starts when it begins and ends. */
+export type SalaryPeriod = { yearly: number; from: number; to: number };
+
+/** Cash paid once, on or after a date. */
+export type CashPayment = {
+  date: string;
+  amount: number;
+  /** When the work for it began, in months after the tax year starts. For splitting it after a move. */
+  earnedFrom?: number | undefined;
 };
 
 export type Enrollment = {
@@ -226,6 +242,16 @@ export type PayInput = {
   bonusPercent: number;
   /** 1 to 12. */
   bonusMonth: number;
+  /** Bonuses and one-time cash, each on its own date in the tax year. Used instead of the two settings above. */
+  cashPayments?: CashPayment[] | undefined;
+  /** The first day of the job, when it's in the tax year. `salary` is then what's paid from that day. */
+  startDate?: string | undefined;
+  /** Wages from another employer in the tax year. */
+  earnedElsewhere: number;
+  /** Every place that matters this year, in order, when there's more than one. Used instead of `tax.state`. */
+  places?: WorkPlace[] | undefined;
+  /** Each salary and when it's paid, for splitting the year after a move. Leave out when it's the same all year. */
+  salaries?: SalaryPeriod[] | undefined;
   frequency: PayFrequency;
   /** Any one payday, for weekly and biweekly pay. */
   firstPayday: string;
@@ -256,6 +282,7 @@ export type RsuVest = {
   shares: number;
   value: number;
   mode: SaleMode;
+  earnedFrom?: number | undefined;
 };
 
 export type { Limits, TaxSettings };

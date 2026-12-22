@@ -98,7 +98,8 @@ Each was written in this shape and turned into dated payments, before tax.
 | Moves from California to Washington in July | Yes, after a change | State moved from the person to the job, as a dated list. It also lets two offers be in different states |
 | 1,800 shares over 3 years, no dollar amount | Yes | Shares alone are enough if we have a share price, and grants aren't always 4 years |
 
-The test covers what the shape can describe. It doesn't check tax amounts.
+The table covers what the shape can describe. The tax on each package is checked by hand in
+[jobYears.test.ts](../src/math/jobYears.test.ts).
 
 ## Left out for now
 

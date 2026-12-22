@@ -37,8 +37,19 @@ export type YearOptions = {
 
 const notSold = { proceeds: 0, ordinary: 0, longGain: 0, shortGain: 0, qualified: false };
 
-const paydayCache = new Map<string, string[]>();
+/** Paydays from the start of the job on. */
 export function paydays(c: PayInput, year: number): string[] {
+  const all = allPaydays(c, year);
+  const { startDate } = c;
+  if (!startDate || yearOf(startDate) < year) return all;
+  const worked = all.filter((d) => d >= startDate);
+  // Too late in the year for a payday, so it's paid on the last day.
+  return worked.length || yearOf(startDate) > year ? worked : [`${year}-12-31`];
+}
+
+const paydayCache = new Map<string, string[]>();
+/** Every payday in the year, whether or not they had started. */
+export function allPaydays(c: PayInput, year: number): string[] {
   const key = `${c.frequency}:${c.firstPayday}:${year}`;
   const known = paydayCache.get(key);
   if (known) return known;
@@ -129,6 +140,7 @@ export function equityYear(
         shares,
         value,
         mode,
+        earnedFrom: grant.earnedFrom,
       });
     }
   }
@@ -161,6 +173,8 @@ export function equityYear(
         const annualBonus = y === year ? bonus : annual * (past?.bonusPercent ?? c.bonusPercent);
         const real = y === year ? checks : undefined;
         const days = real ? real.map((x) => x.date) : paydays(c, y);
+        // Pay from the start date on is spread over the days since. An earlier year's is a full year of salary.
+        const count = y === year ? days.length : allPaydays(c, y).length;
         const bonusDays = days.filter((d) => monthOf(d) === c.bonusMonth).length;
         for (const payday of days) {
           if (payday < grantDate || payday >= next || payday > endDate || payday > purchaseDate)
@@ -174,7 +188,7 @@ export function equityYear(
             (usedFmv.get(y) ?? 0) >= esppFmvLimit(e, y) - 0.000001
           )
             continue;
-          let deduction = (annual / days.length) * rate;
+          let deduction = (annual / count) * rate;
           if (e.bonusEligible && monthOf(payday) === c.bonusMonth)
             deduction += (annualBonus / Math.max(1, bonusDays)) * rate;
           if (real)
