@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>See where your pay goes</title>
+<meta name="claude:search" content="A clickable design mockup of a pay calculator. Enter a salary and state, add bonus, stock and savings one at a time, and follow each dollar through a money flow (Sankey) diagram. Calm green, ochre and clay on white. Estimates only.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+<header><h1>See where your pay goes</h1>
+<p class="intro">Follow every dollar of a job you have or one you’re considering.</p></header>
+<div class="layout">
+  <aside id="side" aria-label="Your pay">
+    <form id="basics" autocomplete="off"></form>
+    <section id="ledger" hidden></section>
+    <section id="adds" hidden></section>
+    <section id="panel" aria-labelledby="panel-title" hidden></section>
+    <div id="foot"><p>Your numbers stay in this browser. These are estimates, not advice.</p><button type="button" class="link" id="clear" hidden></button></div>
+  </aside>
+  <section id="result" aria-labelledby="title">
+    <h2 id="title"></h2>
+    <p id="sub"></p>
+    <div id="controls">
+      <div class="seg" id="years" role="group" aria-label="Year on the job"></div>
+      <div class="seg" id="period" role="group" aria-label="Show amounts"><button type="button" data-m="12">Monthly</button><button type="button" data-m="1">Yearly</button></div>
+    </div>
+    <div id="price-part"><label for="price">Share price</label><input id="price" type="range" min="-80" max="100" step="5" value="0"><output id="price-v" for="price"></output></div>
+    <svg id="flow" role="group" aria-label="Where the money goes"></svg>
+    <p id="detail"></p>
+    <div id="assumed"></div>
+    <details id="table"><summary>See these numbers as a table</summary><div></div></details>
+    <details id="how"><summary>How we worked this out</summary><div><ul id="notes"></ul></div></details>
+  </section>
+</div>
+</main>
+<p id="live" aria-live="polite"></p>
+<script src="estimate.js"></script>
+<script src="flow.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
