@@ -14,11 +14,13 @@ import {
 } from "./newYork";
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
 import { monthsInto, paymentShares, placeAt, placesIn, vestShares } from "./places";
+import { estimatedPayrollTax, STATE_ESTIMATES } from "./stateEstimates";
 import {
   calculateTax,
   californiaWithholding,
   caSdiRate,
   federalWithholding,
+  type Income,
   type Limits,
   limits,
   supplementalStateRate,
@@ -559,7 +561,24 @@ export function applyWithholding(
   const filing = t.filing === "married" ? "married" : "single";
   /** Massachusetts withholds more once the year's pay passes its surtax threshold. */
   const massachusetts = { regular: 0, bonuses: 0 };
+  /** A state we estimate withholds what each bonus or vest adds to its tax on a year of regular pay. */
+  const estimate: { regular: Partial<Income>; bonuses: number } = {
+    regular: { wages: positive(c.salary) },
+    bonuses: 0,
+  };
+  const estimatedBonusTax = (value: number, at: TaxSettings) => {
+    const taxWith = (bonuses: number) =>
+      calculateTax(
+        { ...estimate.regular, wages: positive(estimate.regular.wages) + bonuses },
+        year,
+        { ...at, localRate: 0 },
+      ).state;
+    const before = estimate.bonuses;
+    estimate.bonuses += value;
+    return Math.max(0, taxWith(estimate.bonuses) - taxWith(before));
+  };
   const stateBonusTax = (value: number, at: TaxSettings, chosen: number | null) => {
+    if (at.state === "estimate" && chosen == null) return estimatedBonusTax(value, at);
     if (at.state !== "MA" || chosen != null) return value * supplementalStateRate(at, chosen);
     const before = massachusetts.regular + massachusetts.bonuses;
     massachusetts.bonuses += value;
@@ -581,10 +600,18 @@ export function applyWithholding(
         : stateBonusTax(value, t, chosen),
     city: chosen == null && livesInCity(settingsOn(date)) ? value * NEW_YORK_CITY_BONUS_RATE : 0,
   });
-  /** What New York and Massachusetts take for family leave and disability insurance, up to their yearly limits. */
+  /** What a state takes for family leave and disability insurance, up to its yearly limits. */
   const taken = { newYorkLeave: 0, massachusettsPay: 0 };
+  const estimatedPay: Record<string, number> = {};
   const contributions = (pay: number, date: string, isPaycheck: boolean) => {
-    const { state } = settingsOn(date);
+    const { state, estimatedState } = settingsOn(date);
+    if (state === "estimate" && estimatedState) {
+      const before = estimatedPay[estimatedState] ?? 0;
+      const upTo = (total: number) =>
+        estimatedPayrollTax(STATE_ESTIMATES[estimatedState], total, l.ssBase);
+      estimatedPay[estimatedState] = before + pay;
+      return upTo(before + pay) - upTo(before);
+    }
     if (state === "NY") {
       const { rate, most } = paidFamilyLeave(year);
       const leave = Math.min(pay * rate, most - taken.newYorkLeave);
@@ -729,6 +756,15 @@ export function applyWithholding(
       t.spouseIncome > 0,
     );
     if (at.state === "MA" && row.kind === "regular") massachusetts.regular = massachusettsNet;
+    const asYear: Partial<Income> = {
+      wages: regularPay * count,
+      pretax: row.traditional * count,
+      payrollDeduction: row.health * count,
+      hsa: row.hsa * count,
+      hsaPayroll: payrollHsa * count,
+      employerHsa: row.hsaEmployer * count,
+    };
+    if (row.kind === "regular") estimate.regular = asYear;
     if (places)
       for (const x of schedule.cash)
         if (x.row === row)
@@ -755,18 +791,7 @@ export function applyWithholding(
               ? newYorkWithholding(yearlyNet, filing) / count
               : at.state === "MA"
                 ? massachusettsWithholding(massachusettsNet, year, t.bracketGrowth) / count
-                : calculateTax(
-                    {
-                      wages: regularPay * count,
-                      pretax: row.traditional * count,
-                      payrollDeduction: row.health * count,
-                      hsa: row.hsa * count,
-                      hsaPayroll: payrollHsa * count,
-                      employerHsa: row.hsaEmployer * count,
-                    },
-                    year,
-                    { ...at, newYorkCity: false },
-                  ).state / count;
+                : calculateTax(asYear, year, { ...at, newYorkCity: false }).state / count;
       row.state = toCents(onSalary + onBonusState.state + row.bonus * localRate + t.stateExtra);
       const cityOnSalary =
         livesInCity(at) && t.salaryStateRate == null

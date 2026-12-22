@@ -1,6 +1,7 @@
 import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
+import { STATE_ESTIMATES } from "./stateEstimates";
 import { isFederalEstimate, isStateEstimate, limits } from "./taxEngine";
 import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
 import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
@@ -20,6 +21,12 @@ import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
  * tax is labeled an estimate.
  */
 export const TAX_YEAR = 2027;
+
+/**
+ * Whether a state whose rules we don't have gets an estimate from its published rates (stateEstimates.ts), instead of a
+ * problem that asks for a rate. Off until the page can say it's an estimate. This is the only switch.
+ */
+export const ESTIMATE_STATES: boolean = false;
 
 /** Something we need before we can show numbers. */
 export type Problem =
@@ -53,6 +60,8 @@ export type Assumption =
   | "californiaTaxEstimated"
   /** Massachusetts hasn't finished this year's figures, so its income tax uses a draft. */
   | "massachusettsTaxEstimated"
+  /** A state whose rules we don't have uses an estimate. STATE_ESTIMATES has its year, source and what's left out. */
+  | "stateTaxEstimated"
   /** New York's law stops before this year, so its income tax uses the last one. */
   | "newYorkTaxEstimated"
   /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
@@ -98,6 +107,7 @@ const estimated = {
   CA: "californiaTaxEstimated",
   MA: "massachusettsTaxEstimated",
   NY: "newYorkTaxEstimated",
+  estimate: "stateTaxEstimated",
 } as const;
 const noWageTax = ["AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"];
 // These take a small payroll contribution from employees that isn't in the math yet.
@@ -116,10 +126,15 @@ const addsTo100 = (steps: Step[]) =>
   Math.abs(steps.reduce((n, s) => n + s.percent, 0) - 100) < 0.01;
 
 /** One year of the job, counted from its start date. */
-export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
+export function fromPay(
+  person: Person,
+  job: Job,
+  jobYear = 1,
+  estimateStates = ESTIMATE_STATES,
+): Translation {
   const start = job.start?.value;
   const toJanuary = 12 * (jobYear - 1);
-  return translate(person, job, {
+  return translate(person, job, estimateStates, {
     taxYear: TAX_YEAR,
     isTaxYear: false,
     start: -toJanuary,
@@ -140,7 +155,12 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
  * A real calendar year: only the pay from the start date on, on its real dates, plus what they earned elsewhere that
  * year. Needs a start date.
  */
-export function fromPayTaxYear(person: Person, job: Job, taxYear: number): Translation {
+export function fromPayTaxYear(
+  person: Person,
+  job: Job,
+  taxYear: number,
+  estimateStates = ESTIMATE_STATES,
+): Translation {
   const start = job.start?.value;
   if (!start) return { ok: false, problems: [{ kind: "missing", what: "jobStart" }] };
   if (taxYear < yearOf(start))
@@ -148,7 +168,7 @@ export function fromPayTaxYear(person: Person, job: Job, taxYear: number): Trans
   if (taxYear < FIRST_RULES)
     return { ok: false, problems: [{ kind: "taxYear", why: "beforeRules" }] };
   const at = (date: IsoDate) => monthsInto(date < start ? start : date, taxYear);
-  return translate(person, job, {
+  return translate(person, job, estimateStates, {
     taxYear,
     isTaxYear: true,
     start: at(start),
@@ -182,7 +202,12 @@ type Calendar = {
 
 const firstOf = (year: number, month: number) => addMonths(`${year}-01-01`, month);
 
-function translate(person: Person, job: Job, calendar: Calendar): Translation {
+function translate(
+  person: Person,
+  job: Job,
+  estimateStates: boolean,
+  calendar: Calendar,
+): Translation {
   const { taxYear, isTaxYear, start } = calendar;
   const problems: Problem[] = [];
   const assumptions = new Set<Assumption>();
@@ -349,6 +374,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       state: home?.state ?? "none",
       customStateRate: home?.customStateRate ?? 0,
       newYorkCity: home?.newYorkCity ?? false,
+      ...(home?.estimatedState ? { estimatedState: home.estimatedState } : {}),
       spouseIncome: joint ? otherIncome : 0,
       otherIncome: joint ? 0 : otherIncome,
     },
@@ -423,8 +449,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         const inCity = state === "NY" && (place.livesInNewYorkCity?.value ?? true);
         // A state whose rules we have ignores a typed rate.
         const rate = hasRules ? null : (place.taxRatePercent?.value ?? null);
+        const isEstimated = estimateStates && !hasRules && rate == null && state in STATE_ESTIMATES;
         const work: WorkPlace = {
-          state: own ?? (hasRules ? "none" : "custom"),
+          state: own ?? (hasRules ? "none" : isEstimated ? "estimate" : "custom"),
+          ...(isEstimated ? { estimatedState: state } : {}),
           customStateRate: (rate ?? 0) / 100,
           newYorkCity: inCity,
           from,
@@ -491,11 +519,12 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     );
 
     if (!all.length) need("state");
-    all.forEach(({ place, hasRules, rate }, i) => {
+    all.forEach(({ place, hasRules, rate, work }, i) => {
       const state = place.state.value;
       if (isHere(i)) {
         if (rate != null) assumptions.add("typedStateRate");
-        else if (!hasRules) problems.push({ kind: "unsupportedState", state });
+        else if (!hasRules && work.state !== "estimate")
+          problems.push({ kind: "unsupportedState", state });
         else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
         const city = place.livesInNewYorkCity;
         if (state === "NY" && (!city || city.source === "assumed"))

@@ -29,6 +29,7 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `compensation.ts`                           | One year of pay, start to finish                                       |
 | `taxEngine.ts`                              | Yearly taxes, limits and brackets                                      |
 | `newYork.ts`, `massachusetts.ts`            | Those states' and New York City's own rules                            |
+| `stateEstimates.ts`                         | State tax estimates for 39 more places. Switched off for now           |
 | `brackets.ts`                               | Tax from a list of brackets                                            |
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
@@ -144,6 +145,99 @@ Massachusetts, losses on shares don't lower the tax on pay.
   leave doesn't.
 - **After the law runs out,** New York's brackets stay the same. Massachusetts' threshold grows from 2027.
 
+## State tax estimates
+
+For the 39 places whose full rules we don't have, `stateEstimates.ts` has one table of brackets, deductions, exemptions
+and credits. **It's switched off:** those places still ask for a rate until the page can say the tax is an estimate. To
+switch it on, set `ESTIMATE_STATES` to `true` in `fromPay.ts`. To try it, pass `true` as the last argument of `fromPay`.
+
+- **It's always flagged.** `fromPay` lists `stateTaxEstimated`. `STATE_ESTIMATES[code]` has the year, source and how sure
+  we are, the main city whose tax isn't counted, and whether a typical county's is.
+- **A rate the person types replaces it,** even 0%.
+- **The same figures serve every year.** When they come from two years, `year` is the older one.
+- **Federal tax comes first in Alabama and Oregon,** which take it off their own income. We use the federal tax of someone
+  with no state tax to deduct. That's exact unless they itemize, and then it's off by less than $100.
+- **Counties:** every county in Maryland and Indiana taxes income. We add 3.2% in Maryland, where most charge 3% to 3.2%,
+  and Indiana's middle rate, 1.95%.
+- **Withholding is simplified.** Each paycheck has its part of the tax on a year of paychecks like it. A bonus or vest has
+  what it adds to that. So what's withheld matches the tax due in a plain year. Real employers often use a flat rate.
+- **After a move,** the state taxes only what arrived while they lived there, like a state with a typed rate.
+
+The figures were gathered on December 22, 2026. "Checked" says whether the main ones were read on the state's own site.
+
+| Place and source                                                                                                                        | Tax year                         | Checked             | Sure   |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------- | ------ |
+| [Alabama](https://www.revenue.alabama.gov/wp-content/uploads/2026/01/25stddeduction40nr.pdf)                                            | 2026                             | Partly              | Medium |
+| [Arizona](https://www.azleg.gov/legtext/57leg/2R/laws/0140.pdf)                                                                         | 2026 law                         | Yes                 | Medium |
+| [Arkansas](https://help.nfc.usda.gov/bulletins/2026/1781190112.htm)                                                                     | 2026                             | Older version       | Medium |
+| [Colorado](https://tax.colorado.gov/sites/default/files/2026-11/DR_1098_2027.pdf)                                                       | 2027                             | Yes                 | Medium |
+| [Connecticut](https://portal.ct.gov/-/media/drs/forms/2026/wth/tpg-211_1226.pdf)                                                        | 2027                             | Yes                 | High   |
+| [Delaware](https://revenue.delaware.gov/software-developer/tax-rate-changes/)                                                           | 2014 and later                   | Yes                 | High   |
+| [District of Columbia](https://otr.cfo.dc.gov/page/dc-individual-and-fiduciary-income-tax-rates)                                        | 2026                             | Yes                 | High   |
+| [Georgia](https://dor.georgia.gov/document/document/2026-employers-tax-guide-updated-september-2026/download)                           | 2026                             | Yes                 | High   |
+| [Hawaii](https://files.hawaii.gov/tax/news/announce/ann26-06.pdf)                                                                       | 2027                             | Yes                 | High   |
+| [Idaho](https://tax.idaho.gov/wp-content/uploads/pubs/EPB00745/EPB00745_07-23-2026.pdf)                                                 | 2026-2027 mix                    | Partly              | Medium |
+| [Illinois](https://tax.illinois.gov/forms/withholding/currentyear/il-700-t-withholding-guide-tables.html)                               | 2027                             | Yes                 | High   |
+| [Indiana](https://www.in.gov/dA/92797e5a5f/dn01.pdf)                                                                                    | 2027                             | Yes                 | High   |
+| [Iowa](https://revenue.iowa.gov/media/61/download)                                                                                      | 2027                             | Yes                 | High   |
+| [Kansas](https://www.ksrevenue.gov/pdf/ip26.pdf)                                                                                        | 2026                             | Yes                 | High   |
+| [Kentucky](https://revenue.ky.gov/News/Pages/Kentucky-DOR-Announces-2027-Standard-Deduction.aspx)                                       | 2027                             | Partly              | High   |
+| [Louisiana](https://dam.ldr.la.gov/taxforms/1306-1-26.pdf)                                                                              | 2026                             | In a search summary | Medium |
+| [Maine](https://legislature.maine.gov/statutes/36/title36sec5124-C.html)                                                                | 2026 brackets, 2027 deduction    | Partly              | Medium |
+| [Maryland](https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/2027/mw507.pdf)                                             | 2027 deduction, 2026 brackets    | Partly              | Medium |
+| [Michigan](https://www.michigan.gov/taxes/business-taxes/withholding/calendar-year-tax-information)                                     | 2027                             | In a search summary | High   |
+| [Minnesota](https://www.revenue.state.mn.us/sites/default/files/2026-12/inflation-adjusted-amounts-2027.pdf)                            | 2027                             | Yes                 | High   |
+| [Mississippi](https://www.dor.ms.gov/node/14)                                                                                           | 2027 rate, 2026 deductions       | In a search summary | Medium |
+| [Missouri](https://dor.mo.gov/forms/4282_2027.pdf)                                                                                      | 2027                             | Yes                 | High   |
+| [Montana](https://revenue.mt.gov/news/recent-news/HB-337)                                                                               | 2027                             | Yes                 | High   |
+| [Nebraska](https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/drafts/f_1040n-es.pdf)                                        | 2027 draft                       | State draft         | High   |
+| [New Jersey](https://www.nj.gov/treasury/taxation/pdf/current/njtaxratesch.pdf)                                                         | 2020 and later                   | Yes                 | High   |
+| [New Mexico](https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/)                                                     | 2026                             | Brackets only       | Medium |
+| [North Carolina](https://www.ncdor.gov/income-tax-withholding-tables-and-instructions-employers/open)                                   | 2027                             | Yes                 | High   |
+| [North Dakota](https://www.tax.nd.gov/sites/www/files/documents/forms/individual/2025-iit/28709-form-nd-1es-2026.pdf)                   | 2026 brackets, 2027 deduction    | Yes                 | High   |
+| [Ohio](https://codes.ohio.gov/ohio-revised-code/section-5747.02)                                                                        | 2026                             | Yes                 | High   |
+| [Oklahoma](https://oklahoma.gov/content/dam/ok/en/tax/documents/resources/publications/businesses/withholding-tables/WHTables-2027.pdf) | 2027                             | Yes                 | High   |
+| [Oregon](https://www.oregon.gov/dor/forms/FormsPubs/withholding-tax-formulas_206-436_2026.pdf)                                          | 2026                             | Yes                 | Medium |
+| [Pennsylvania](https://www.pa.gov/en/agencies/revenue/resources/tax-rates.html)                                                         | current                          | Yes                 | High   |
+| [Rhode Island](https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-11/ADV_2026_24_Inflation_Adjustments.pdf)                          | 2027                             | Yes                 | High   |
+| [South Carolina](https://dor.sc.gov/sites/dor/files/policies/IL26-20.pdf)                                                               | 2026                             | Yes                 | High   |
+| [Utah](https://le.utah.gov/xcode/Title59/Chapter10/C59-10-S1018_2026050620260506.pdf)                                                   | 2026 credit line, 2027 deduction | Partly              | Medium |
+| [Vermont](https://help.nfc.usda.gov/bulletins/2026/1780320782.htm)                                                                      | 2026                             | No                  | Medium |
+| [Virginia](https://www.tax.virginia.gov/sites/default/files/taxforms/individual-income-tax/2026/income-tax-table-2026.pdf)              | 2027 deduction, 2026 rates       | Yes                 | High   |
+| [West Virginia](https://code.wvlegislature.gov/11-21-4J/)                                                                               | 2026                             | Yes                 | High   |
+| [Wisconsin](https://www.revenue.wi.gov/Pages/FAQS/pcs-taxrates.aspx)                                                                    | 2026                             | Yes                 | High   |
+
+Pennsylvania also taxes 401(k) money going in: [compensation guide](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/gross-compensation).
+
+**Extra rules** are in when leaving them out would be wrong by more than $300 at a salary from $50,000 to $300,000. These
+are left out:
+
+| Left out                                       | Most it's wrong by, $50,000 to $300,000 | Past that                                               |
+| ---------------------------------------------- | --------------------------------------- | ------------------------------------------------------- |
+| Illinois: no exemption at high incomes         | $150 too low, from $250,000 single      | $299 for a couple, from $500,000                        |
+| Minnesota: a smaller deduction at high incomes | $141 too low                            | $1,245 single, or $2,490 for a couple                   |
+| Missouri: part of the federal tax comes off    | $91 too high                            | Nothing                                                 |
+| Ohio: exemptions change with income            | $14 too high                            | $52 too low single, or $105 for a couple, from $500,000 |
+
+Arkansas takes back $287 of its lower rates past $94,700. That's a band in its table, so it needs no rule.
+
+**Employee payroll taxes** are in when they're over about $300 a year on $150,000: Colorado, Connecticut, Delaware, Hawaii,
+Maine, Maryland, Minnesota, New Jersey, Oregon and Rhode Island. Each has its own source in the file. We use the most an
+employer can take. Pennsylvania's 0.07%, $105, is left out. Delaware's and Rhode Island's are 2026's.
+
+**Known gaps:**
+
+- **Colorado's 2027 rates are being challenged in court.** They're new, from Amendment 87. The old flat rate could return.
+- **Vermont has no state source.** Its figures were worked back from a US Department of Agriculture payroll bulletin.
+- **Arkansas and New Mexico** rest on that kind of bulletin and on the Tax Foundation. We didn't find the state's own page.
+- **Idaho** may be about $255 too low, or $510 for a couple. Its untaxed first $4,811 is 2025's.
+- **Oregon's transit tax** is 0.1%. We found no 2027 notice.
+- **New Jersey** seems to tax HSA money and health premiums. We found no clear state page, so we don't. On $9,000 of HSA
+  money that's up to $573 too low.
+- **Cities aren't counted.** In Philadelphia, that's more than the state's own tax.
+- **Gains on shares are taxed like pay,** though some states tax them less.
+- **Two earners** can owe less than we show in some states, such as Arkansas, Delaware and Missouri.
+
 ## Moves, start dates and other jobs
 
 **California, New York and Massachusetts** tax everything that arrives while someone lives there. After they leave, each
@@ -202,5 +296,5 @@ state joins `withRules` in `fromPay.ts`.
 Head of household and married filing separately, California's AMT, tax on interest and dividends beyond regular rates,
 credits for children, rent and low incomes, Yonkers' tax, living in one state while working in another, states other than
 California, New York, Massachusetts and those with no tax on pay (a typed rate applies to all taxable pay, with no
-deduction or brackets), and small employee payroll taxes in Alaska
+deduction or brackets, and [estimates](#state-tax-estimates) are switched off), and small employee payroll taxes in Alaska
 and Washington.

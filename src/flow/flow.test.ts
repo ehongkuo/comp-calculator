@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { calculatePay } from "../math/compensation";
-import { fromPayTaxYear } from "../math/fromPay";
+import { fromPay, fromPayTaxYear } from "../math/fromPay";
+import { STATE_ESTIMATES } from "../math/stateEstimates";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import {
@@ -199,6 +200,27 @@ describe("every flow balances", () => {
               }
       expect(count).toBeGreaterThan(300);
     });
+  test("where state tax is an estimate", () => {
+    for (const state of Object.keys(STATE_ESTIMATES))
+      for (const extra of Object.values(extras))
+        for (const salary of [30000, 180000, 900000])
+          for (const whenSharesVest of ["sellForTax", "keepAll"] as const) {
+            const choices = { ...extra.choices, whenSharesVest: typed(whenSharesVest) };
+            const [who, job] = build({
+              ...extra,
+              choices,
+              salary,
+              state,
+              stock: 400000,
+              bonus: 12,
+            });
+            const places = job.places.map((p) => ({ ...p, taxRatePercent: null }));
+            const t = fromPay(who, { ...job, places }, 1, true);
+            if (!t.ok) throw new Error(JSON.stringify(t.problems));
+            const flow = toFlow(calculatePay(t.input), t.cash, t.yearlySpending ?? 0);
+            expectBalanced(flow, JSON.stringify({ state, salary, whenSharesVest }));
+          }
+  }, 60000);
   test("in a year with a move, and the years after it", () => {
     for (const [from, to] of [
       ["CA", "WA"],

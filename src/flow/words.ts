@@ -245,6 +245,8 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       guess(`California’s ${TAX_YEAR} tax brackets rise with inflation`, "state"),
     massachusettsTaxEstimated: () =>
       guess(`Massachusetts’ draft ${TAX_YEAR} tax figures don’t change`, "state"),
+    stateTaxEstimated: () =>
+      guess("state tax follows each state’s published rates", "state", "payroll"),
     newYorkTaxEstimated: () => guess("New York’s tax brackets stay the same", "state", "city"),
     // Only decides how many shares are sold for tax. The tax due, and so what a bonus leaves, is the same.
     californiaWithholdingRateEstimated: () =>

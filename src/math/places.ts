@@ -5,8 +5,8 @@ import { utcDate, yearOf } from "./util";
 //
 // Everywhere: pay is taxed where the person lives and works when it's paid.
 // After leaving a state that also taxes pay earned there, it still taxes its part of stock and bonuses, by the time
-// worked there while earning them. A new state with no tax, or with a typed rate, gets only the rest. California, New York
-// and Massachusetts tax all of what arrives while someone lives there, and give a credit for the other state's tax.
+// worked there while earning them. A new state with no tax, a typed rate or an estimate gets only the rest. California,
+// New York and Massachusetts tax all of what arrives while someone lives there, and give a credit for the other state's tax.
 //
 // Time is in months after January 1 of the tax year, and can be negative: -3 is October 1 of the year before.
 
@@ -67,10 +67,10 @@ export function payShares(places: WorkPlace[], paidAt: number, earned?: Earned):
 export function statesAmong(places: WorkPlace[]): WorkPlace[] {
   return places.filter((p, i) => places.findIndex((q) => isSameState(p, q)) === i);
 }
-export const isSameState = (
-  a: Pick<WorkPlace, "state" | "customStateRate">,
-  b: Pick<WorkPlace, "state" | "customStateRate">,
-) => a.state === b.state && a.customStateRate === b.customStateRate;
+export const isSameState = (a: Omit<WorkPlace, "from">, b: Omit<WorkPlace, "from">) =>
+  a.state === b.state &&
+  a.customStateRate === b.customStateRate &&
+  a.estimatedState === b.estimatedState;
 /** Adds up amounts by place into amounts by state, in the order of `statesAmong`. */
 const byState = (places: WorkPlace[], amounts: number[]) =>
   statesAmong(places).map((s) =>
