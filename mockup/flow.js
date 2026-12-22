@@ -20,15 +20,16 @@
     const link = (a, b, value) => {
       const s = at[a], t = at[b], h = value * o.scale;
       if (!s || !t || !(value > 0.5)) return;
-      links.push({ a, b, value, h, kind: t.kind === "tax" || t.kind === "save" ? t.kind : s.kind, x1: s.x + o.bar, x2: t.x, y1: s.y + s.out, y2: t.y + t.in });
+      links.push({ a, b, value, h, flat: t.end ? o.flat || 0 : 0, kind: t.kind === "tax" || t.kind === "save" ? t.kind : s.kind, x1: s.x + o.bar, x2: t.x, y1: s.y + s.out, y2: t.y + t.in });
       s.out += h; t.in += h;
     };
     const ends = g.ends.filter(live), place = {};
     let y = o.top;
     ends.forEach((r, i) => {
       if (i && r[3] !== ends[i - 1][3]) y += o.group;
-      const h = r[2] * o.scale, slot = Math.max(h, o.slot - o.gap);
-      place[r[0]] = { y: y + (slot - h) / 2, h, slotY: y, slotH: slot };
+      const h = r[2] * o.scale, over = o.flat && h < 44; // On phones a thin ribbon's label sits above it, not beside it.
+      const slot = over ? h + 40 : Math.max(h, o.slot - o.gap);
+      place[r[0]] = { y: over ? y + 40 : y + (slot - h) / 2, h, slotY: y, slotH: slot, over };
       y += slot + o.gap;
     });
     let height = y, sy = o.top;
@@ -53,9 +54,9 @@
     for (const n of nodes) height = Math.max(height, n.y + n.h);
     return { nodes, links, height: height + 8, rest: g.rest };
   }
-  function ribbon({ x1, x2, y1, y2, h }) {
-    const d = (x2 - x1) / 2;
-    return `M${x1},${y1}C${x1 + d},${y1} ${x2 - d},${y2} ${x2},${y2}V${y2 + h}C${x2 - d},${y2 + h} ${x1 + d},${y1 + h} ${x1},${y1 + h}Z`;
+  function ribbon({ x1, x2, y1, y2, h, flat = 0 }) {
+    const e = x2 - flat, d = (e - x1) / 2; // flat: a straight last stretch, which leaves room for the label.
+    return `M${x1},${y1}C${x1 + d},${y1} ${e - d},${y2} ${e},${y2}H${x2}V${y2 + h}H${e}C${e - d},${y2 + h} ${x1 + d},${y1 + h} ${x1},${y1 + h}Z`;
   }
   // Everything before and after a part, so selecting it traces it from start to finish.
   function trace(s, id) {

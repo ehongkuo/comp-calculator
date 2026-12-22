@@ -148,16 +148,16 @@ const guesses = (j) => ({ federal: !j.filing || (PIECES.k401.has(j) && !j.k401.t
 
 function paint(y, spend, top) {
   const W = $("flow").clientWidth || 800, phone = W < 560, bar = phone ? 8 : 12, g = Flow.graph(y, spend * 12), mark = own ? guesses(job) : {};
-  const o = phone ? { x: [0, W * 0.2, W * 0.37, W - 138], top: 48, gap: 6, slot: 51, group: 10, srcGap: 48, bar } : { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar };
-  o.scale = (phone ? 240 : 300) / Math.max(top, 1);
+  const o = phone ? { x: [0, W * 0.21, W * 0.41, W - bar], top: 48, gap: 6, slot: 51, group: 10, srcGap: 48, bar, flat: 122 } : { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar };
+  o.scale = 300 / Math.max(top, 1);
   scene = Flow.layout(g, o); lab = Flow.amounts(scene, per);
   const on = sel && nodeOf(sel) ? Flow.trace(scene, sel) : null, svg = $("flow"), focus = document.activeElement?.dataset?.n;
   svg.setAttribute("viewBox", `0 0 ${W} ${scene.height}`); svg.style.height = scene.height + "px";
   svg.innerHTML = scene.links.map((l) => `<path d="${Flow.ribbon(l)}" fill="${Flow.COLOR[l.kind]}" data-n="${l.b === "pay" || l.b === "taxes" ? l.a === "pay" || l.a === "vest" ? "taxes" : l.a : l.b}"${on && !(on.has(l.a) && on.has(l.b)) ? ' class="off"' : ""}/>`).join("") +
     scene.nodes.map((n) => {
-      const x = n.end ? n.x + bar + 12 : n.x, ty = n.end ? n.slotY + n.slotH / 2 - 3 : n.y - 26, bare = phone && n.id === "pay", name = phone ? { vest: "Stock", signOn: "Sign-on" }[n.id] || n.label : n.label;
-      const hit = n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, phone ? 64 : 132, Math.max(44, n.h + 44)];
-      return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}"${on && !on.has(n.id) ? ' class="off"' : ""}><rect class="hit" x="${hit[0]}" y="${hit[1]}" width="${hit[2]}" height="${hit[3]}" rx="6"/><rect x="${n.x}" y="${n.y}" width="${bar}" height="${Math.max(n.h, 2)}" rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"/>${bare ? "" : `<text x="${x}" y="${ty}" pointer-events="none">${name}<tspan class="v" x="${x}" dy="18">${exact(lab[n.id])}${mark[n.id] ? " · guess" : ""}</tspan></text>`}</g>`;
+      const inside = phone && n.end, x = inside ? n.x - 8 : n.end ? n.x + bar + 12 : n.x, ty = n.end ? (n.over ? n.slotY + 16 : n.slotY + n.slotH / 2 - 3) : n.y - 26, bare = phone && n.id === "pay", name = phone ? { vest: "Stock", signOn: "Sign-on" }[n.id] || n.label : n.label;
+      const hit = inside ? [W - 130, n.slotY, 130, Math.max(44, n.slotH)] : n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, phone ? 64 : 132, Math.max(44, n.h + 44)];
+      return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}"${on && !on.has(n.id) ? ' class="off"' : ""}><rect class="hit" x="${hit[0]}" y="${hit[1]}" width="${hit[2]}" height="${hit[3]}" rx="6"/><rect x="${n.x}" y="${n.y}" width="${bar}" height="${Math.max(n.h, 2)}" rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"/>${bare ? "" : `<text x="${x}" y="${ty}"${inside ? ` text-anchor="end"${n.over ? "" : ' class="on"'}` : ""} pointer-events="none">${name}<tspan class="v" x="${x}" dy="18">${exact(lab[n.id])}${mark[n.id] ? " · guess" : ""}</tspan></text>`}</g>`;
     }).join("");
   if (focus) svg.querySelector(`g[data-n="${focus}"]`)?.focus({ preventScroll: true });
 }
@@ -196,9 +196,11 @@ function draw(jump) {
 }
 function assumptions(j, e, y, empty) {
   if (!own || empty) return ($("assumed").innerHTML = "");
-  const list = [!j.filing && ["filing", "you file as single"], guessState() && j.rate == null && ["state", `${GUESS_RATE}% state tax`], e.stock && !j.stock.vest && ["stock", "stock arrives evenly"],
-    PIECES.signOn.has(j) && !j.signOn.when && ["signOn", "sign-on cash in year 1"], PIECES.k401.has(j) ? !j.k401.type && ["k401", "traditional 401(k)"] : ["k401", "no 401(k)"], PIECES.hsa.has(j) && !j.hsa.cover && ["hsa", "HSA for one person"]].filter(Boolean);
-  $("assumed").innerHTML = `<span>We assumed:</span>${list.map(([k, t]) => `<button type="button" class="link" data-edit="${k}">${t}</button>`).join("")}<button type="button" class="link" data-how>2026 taxes, full years</button>`;
+  // Each guess as a phrase for wide screens, and as a name and value for the phone's list.
+  const list = [!j.filing && ["filing", "you file as single", "Filing status", "Single"], guessState() && j.rate == null && ["state", `${GUESS_RATE}% state tax`, "State tax rate", `${GUESS_RATE}%`],
+    e.stock && !j.stock.vest && ["stock", "stock arrives evenly", "Stock arrives", "Evenly"], PIECES.signOn.has(j) && !j.signOn.when && ["signOn", "sign-on cash in year 1", "Sign-on cash paid", "Year 1"],
+    PIECES.k401.has(j) ? !j.k401.type && ["k401", "traditional 401(k)", "401(k) type", "Traditional"] : ["k401", "no 401(k)", "401(k)", "None"], PIECES.hsa.has(j) && !j.hsa.cover && ["hsa", "HSA for one person", "HSA covers", "Just you"], ["", "2026 taxes, full years", "Tax rules", "2026, full years"]].filter(Boolean);
+  $("assumed").innerHTML = `<span class="lead">We assumed</span>${list.map(([k, t, name, value]) => `<button type="button" ${k ? `data-edit="${k}"` : "data-how"} aria-label="Assumed: ${t}. ${k ? "Change" : "See how"}"><span class="phrase">${t}</span><span class="name">${name}</span><b>${value}</b></button>`).join("")}`;
 }
 function table() {
   const row = (n) => `<tr><th scope="row">${n.label}</th><td>${exact(lab[n.id])}</td></tr>`, total = (t) => `<tr class="sum"><th scope="row">${t}</th><td>${exact(lab.total)}</td></tr>`;

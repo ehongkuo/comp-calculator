@@ -49,6 +49,7 @@ async function look(name, full) {
     labels.forEach(([a, r], i) => labels.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3 && q.top < r.bottom - 3) hit.push(a + " / " + b); }));
     return { wide: document.documentElement.scrollWidth - innerWidth, small, cut, hit, questions: [...document.querySelectorAll(".field")].filter(seen).length }; })()`);
   assert(c.wide <= 0, `${size} ${name} scrolls sideways by ${c.wide}`); assert(c.questions <= 4, `${name}: ${c.questions} questions`);
+  if (phone) assert(await js("(() => { const f = document.querySelector('#flow'), r = f.getBoundingClientRect(); return !f.clientWidth || (r.width >= innerWidth - 32 && [...f.querySelectorAll('path')].every((p) => p.getBoundingClientRect().right <= r.right + 1) && Math.max(...[...f.querySelectorAll('path')].map((p) => p.getBoundingClientRect().right)) > r.right - 12); })()"), `${name}: the flow fills the phone's width`);
   for (const k of ["small", "cut", "hit"]) assert.deepEqual(c[k], [], `${size} ${name} ${k}`);
   if (shots) { const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: !!full, ...(full ? { clip: { x: 0, y: 0, ...(await js("({ width: innerWidth, height: document.documentElement.scrollHeight })")), scale: 1 } } : {}) }); writeFileSync(join(shots, `${size}-${name}.png`), Buffer.from(r.data, "base64")); }
 }
