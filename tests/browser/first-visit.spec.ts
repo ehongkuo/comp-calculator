@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // Hard limits on a first visit, from landing to a first result of their own. /first-visit covers what can't be counted.
 // Where a limit has no source beside it, it's what the app did when this was written, with a little room for wording.
@@ -22,6 +22,23 @@ const takeHome = (page: Page) =>
     name: "Take-home cash",
   });
 const state = (page: Page) => page.getByLabel("State you work in");
+
+/** On screen without scrolling, solid enough to see, and with nothing on top of it. */
+async function expectSeen(...parts: Locator[]) {
+  for (const part of parts) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+    const seen = await part.evaluate((e) => {
+      let opacity = 1;
+      for (let at: Element | null = e; at; at = at.parentElement)
+        opacity *= Number(getComputedStyle(at).opacity);
+      const { left, top, width, height } = e.getBoundingClientRect();
+      const front = document.elementFromPoint(left + width / 2, top + height / 2);
+      const isInFront = !!front && (e.contains(front) || front.contains(e));
+      return { isShown: e.checkVisibility({ visibilityProperty: true }), opacity, isInFront };
+    });
+    expect(seen, `${part} can be seen`).toEqual({ isShown: true, opacity: 1, isInFront: true });
+  }
+}
 
 /** Words and controls on screen without scrolling. A list counts as one control, and its options aren't words. */
 const onScreen = (page: Page) =>
@@ -52,10 +69,8 @@ test("the first screen says what it does, shows a sample and stays short", async
   expect(Date.now() - began, "milliseconds to the sample").toBeLessThan(LOAD_MS);
   await page.evaluate(() => document.fonts.ready);
 
-  for (const seen of [page.getByRole("heading", { level: 1 }), sample(page), takeHome(page)])
-    await expect(seen).toBeInViewport({ ratio: 1 });
-  await expect(page.getByLabel("Yearly salary")).toBeInViewport({ ratio: 1 });
-  await expect(state(page)).toBeInViewport({ ratio: 1 });
+  await expectSeen(page.getByRole("heading", { level: 1 }), sample(page), takeHome(page));
+  await expectSeen(page.getByLabel("Yearly salary"), state(page));
 
   const { words, controls } = await onScreen(page);
   expect(words, "words on the first screen").toBeLessThanOrEqual(limits(page).words);
@@ -80,15 +95,14 @@ test("two answers show a first result, at once and without scrolling", async ({ 
   expect(took, "milliseconds to the result").toBeLessThan(RESULT_MS);
 
   expect(await page.evaluate(() => scrollY), "pixels scrolled").toBe(0);
-  await expect(result(page)).toBeInViewport({ ratio: 1 });
-  await expect(takeHome(page)).toBeInViewport({ ratio: 1 });
+  await expectSeen(result(page), takeHome(page));
   const { controls } = await onScreen(page);
   expect(controls, "controls beside the result").toBeLessThanOrEqual(limits(page).controlsAfter);
 });
 
 // A goal the app misses today: the first result should take two answers wherever someone works. These places ask for a
 // tax rate first, and show nothing without it. The goal is 0. Lower this as places are added, and never raise it.
-const PLACES_WITHOUT_A_RESULT = 41;
+const PLACES_WITHOUT_A_RESULT = 39;
 
 test("no more places than today need a tax rate before the first result", async ({ page }) => {
   await page.goto("/");

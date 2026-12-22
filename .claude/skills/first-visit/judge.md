@@ -22,6 +22,9 @@ Then compare the pair of visits by each person, and the two versions as a whole.
 
 ## Hand it in
 
+Running the command below is expected, even if the rest of your work is read-only. It only saves your scores, and they
+don't count until you run it.
+
 Every score needs evidence: a step number and what was on screen or a few of their words. Send this JSON, with all
 five people under both X and Y:
 

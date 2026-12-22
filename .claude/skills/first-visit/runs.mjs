@@ -30,7 +30,8 @@ const newFolder = () => {
 };
 /** The command they run. It hides where the page is and where these files are. */
 const writeGo = (path, line) => writeFileSync(path, `#!/bin/sh\n${line} "$@"\n`, { mode: 0o755 });
-const keys = join(root, "keys");
+/** Beside the visits, not among them. It says which version is which, so no brief points to it. */
+const keys = `${root}-keys`;
 const total = (visits) =>
   (100 * PEOPLE.flatMap((p) => ASPECTS.map((a) => visits[p.id][a])).reduce((n, s) => n + s, 0)) /
   (4 * ASPECTS.length * PEOPLE.length);
