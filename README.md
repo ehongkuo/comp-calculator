@@ -28,6 +28,9 @@ npm run dev                                          # opens the app at the addr
 | Build | `npm run build` |
 | Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
 
+The browser tests include hard limits on a first visit. To test one with AI visitors, run `/first-visit` in Claude Code.
+Its [baseline](.claude/skills/first-visit/baseline.md) has today's score.
+
 Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
 "App checks" run and find them under Artifacts at the bottom of its summary.
 

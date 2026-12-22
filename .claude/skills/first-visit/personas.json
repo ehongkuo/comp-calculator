@@ -1,0 +1,32 @@
+[
+  {
+    "id": "offer",
+    "screen": { "width": 1280, "height": 800 },
+    "who": "You're 31 and have just been sent a job offer: $130,000 salary, a 12% yearly bonus and $90,000 of company stock over 4 years, working in Washington state. You've never been paid in stock. You have several tabs open and are skimming all of them.",
+    "question": "What would I really have each month, and is that stock worth anything to me?"
+  },
+  {
+    "id": "stock-fell",
+    "screen": { "width": 1280, "height": 800 },
+    "who": "You're 38 and work at a tech company in California: $190,000 salary, no bonus, and a $300,000 stock grant over 4 years, given when a share cost $80. A share is now $45. You're annoyed about it and have already closed two calculators that told you nothing new.",
+    "question": "How much less am I really making now that the stock has dropped?"
+  },
+  {
+    "id": "hurry",
+    "screen": { "width": 375, "height": 812 },
+    "who": "You're 27, on your phone in a checkout line, with about a minute. A friend sent you this link with no explanation. You earn $140,000 in Texas, with a $15,000 bonus and $100,000 of stock over 4 years.",
+    "question": "Is this worth my minute, or should I close it?"
+  },
+  {
+    "id": "doubter",
+    "screen": { "width": 1280, "height": 800 },
+    "who": "You're 45, earn $210,000 in California with a 15% bonus, and put 10% of salary in your 401(k). You've been burned by sites that collect your details and by calculators that were plain wrong. You look for the catch first.",
+    "question": "Can I trust these numbers, and where does what I type go?"
+  },
+  {
+    "id": "newcomer",
+    "screen": { "width": 375, "height": 812 },
+    "who": "You're 23, on your phone, starting your first full-time job in New York: $120,000 salary and $80,000 of stock over 4 years. You don't know what vesting, RSU, 401(k) or withholding mean, and you feel a bit silly about it. You don't know any tax rates.",
+    "question": "What will actually land in my bank account?"
+  }
+]

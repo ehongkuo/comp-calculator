@@ -4,7 +4,10 @@
 2. If a request conflicts with a promise in GOALS.md, stop and ask the owner.
 3. Keep personal data out. See below.
 4. Every tax rule needs an official source, the tax year it covers and a hand-checked example in the tests.
-5. The owner approves changes to GOALS.md and DESIGN.md. Don't edit them to make a change pass.
+5. Before merging a change to what visitors see, run [`/first-visit`](.claude/skills/first-visit/SKILL.md) against main.
+   Don't merge if a score drops, as that page defines it. Identical runs vary too, and
+   [the baseline](.claude/skills/first-visit/baseline.md) says how much.
+6. The owner approves changes to GOALS.md and DESIGN.md. Don't edit them to make a change pass.
 
 ## Personal data
 
