@@ -3,7 +3,8 @@
 ## What this is
 
 Someone enters their current pay or a job offer and sees where the money goes: every dollar of salary, bonus
-and stock, through taxes and savings, to where it ends up. The money flow diagram is the main view.
+and stock, through taxes and savings, to where it ends up. The money flow diagram is the main view on larger
+screens. Phones show the same numbers as bars.
 
 **For:** tech employees paid in salary and stock, whether they're weighing an offer or already in the job.
 

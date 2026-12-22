@@ -6,7 +6,8 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 
 ## Five principles
 
-1. **The flow is the product.** Everything else feeds the money flow diagram or explains it.
+1. **The flow is the product.** Everything else feeds the money flow diagram or explains it. On phones, bars take
+   its place.
 2. **Drill down.** Open with a quick, useful picture. Make it easy and obvious to add information and see more
    detail, one step at a time. Never show all the detail at once.
 3. **Earn your place.** Finish "Without this, the user can't ___", or leave it out.
@@ -16,7 +17,7 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 ## Rules
 
 ### First look
-1. The first screen shows what the page does and a sample flow, on a 375px phone and on desktop.
+1. The first screen shows what the page does and a sample: the money flow on desktop, bars on a 375px phone.
 2. Nothing comes before the first result: no sign-up, pop-up or tour.
 3. The sample is labeled as a sample, and its numbers never mix with the person's own.
 
@@ -30,10 +31,11 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 
 ### The money flow
 10. Every dollar in is a dollar out, and the amounts on screen add up to their totals.
-11. Pay enters on the left. Every endpoint on the right is somewhere money really ends up.
+11. On desktop, pay enters on the left, and every endpoint on the right is somewhere money really ends up. On phones,
+    bars show where it goes, then what comes in.
 12. Order and colors stay the same across years, share prices and offers.
 13. When the share price falls, the scale holds still, so stock and its taxes visibly shrink.
-14. Selecting a part traces it from start to finish.
+14. Selecting a part of the flow traces it from start to finish. On phones, it highlights that bar.
 15. The same numbers are available as text.
 
 ### Trust
@@ -79,7 +81,7 @@ Chosen by the owner. Agents don't change it. Use shared tokens, never one-off va
 all-caps labels above headings. Emoji as icons. Badges that show no real status. Sections added only because
 landing pages usually have them.
 
-**Reference:** the approved mockup sets the look and the main view. Its input form is still being redesigned.
+**Reference:** the approved mockup sets the look and the main view.
 
 ![Mockup on desktop, with made-up numbers](docs/images/mockup-desktop.jpg)
 
