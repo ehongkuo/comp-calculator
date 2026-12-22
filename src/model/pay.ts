@@ -39,6 +39,8 @@ export type Job = {
 export type Place = {
   /** Two-letter code, such as "CA". Includes states whose tax rules we don't have yet. */
   state: Value<string>;
+  /** Their own rate, for a state whose tax rules we don't have. null means they haven't given one. */
+  taxRatePercent: Value<number> | null;
   /** null means from the start of the job. */
   start: Value<IsoDate> | null;
 };

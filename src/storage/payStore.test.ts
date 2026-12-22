@@ -15,8 +15,8 @@ const job: Job = {
   type: typed("offer"),
   start: typed("2026-09-01"),
   places: [
-    { state: typed("CA"), start: null },
-    { state: typed("WA"), start: typed("2027-07-01") },
+    { state: typed("CA"), taxRatePercent: null, start: null },
+    { state: typed("OR"), taxRatePercent: typed(8), start: typed("2027-07-01") },
   ],
   sharePrice: typed(50),
   pay: [
