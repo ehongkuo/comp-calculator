@@ -11,7 +11,8 @@ if (translated.ok) {
 }
 ```
 
-`fromPay` returns problems instead of numbers when something needed is missing or a state isn't supported. Otherwise it
+`fromPay` returns problems instead of numbers when something needed is missing, including a tax rate for a state
+whose rules we don't have. Otherwise it
 lists what it assumed, so screens can label it.
 
 | File                                        | Does                                                                   |
@@ -72,5 +73,6 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
 ## Not covered
 
 Head of household and married filing separately, California's AMT, tax on interest and dividends beyond regular rates,
-children's credits, states other than California and those with no tax on pay, and small employee payroll taxes in Alaska
+children's credits, states other than California and those with no tax on pay (a typed rate applies to all taxable pay,
+with no deduction or brackets), and small employee payroll taxes in Alaska
 and Washington.

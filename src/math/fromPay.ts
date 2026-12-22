@@ -16,6 +16,7 @@ export const TAX_YEAR = 2026;
 /** Something we need before we can show numbers. */
 export type Problem =
   | { kind: "missing"; what: "salary" | "state" | "sharePrice" | "jobStart" }
+  /** We don't have this state's tax rules, and they haven't given a rate of their own. */
   | { kind: "unsupportedState"; state: string }
   | { kind: "not100Percent"; pieceId: string };
 
@@ -28,6 +29,7 @@ export type Assumption =
   | "onePurchaseAYear"
   | "firstStateAllYear"
   | "statePayrollTaxLeftOut"
+  | "typedStateRate"
   | "onlyFirstMatchCounted"
   | "payElsewhereLeftOut";
 
@@ -136,12 +138,16 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
   if (grants.length && !job.sharePrice) assumptions.add("vestsAtGrantPrice");
 
   const places = job.places
-    .map((p) => ({ from: monthOfJob(p.start), state: p.state.value }))
+    .map((p) => ({ from: monthOfJob(p.start), state: p.state.value, rate: p.taxRatePercent }))
     .sort((a, b) => a.from - b.from);
-  const state = inEffect(places, startMonth)?.state;
+  const place = inEffect(places, startMonth);
+  const state = place?.state;
+  const hasRules = state === "CA" || (state != null && noWageTax.includes(state));
+  // A state whose rules we have ignores a typed rate.
+  const typedRate = hasRules ? null : (place?.rate?.value ?? null);
   if (!state) need("state");
-  else if (state !== "CA" && !noWageTax.includes(state))
-    problems.push({ kind: "unsupportedState", state });
+  else if (typedRate != null) assumptions.add("typedStateRate");
+  else if (!hasRules) problems.push({ kind: "unsupportedState", state });
   else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
   // Someone's first place counts from day one, whatever its date.
   if (places.slice(1).some((p) => p.from > startMonth && p.from < startMonth + 12))
@@ -191,7 +197,8 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     grants,
     tax: {
       filing: joint ? "married" : "single",
-      state: state === "CA" ? "CA" : "none",
+      state: state === "CA" ? "CA" : typedRate == null ? "none" : "custom",
+      customStateRate: (typedRate ?? 0) / 100,
       spouseIncome: joint ? otherIncome : 0,
       otherIncome: joint ? 0 : otherIncome,
     },

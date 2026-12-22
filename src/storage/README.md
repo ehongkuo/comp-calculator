@@ -1,4 +1,26 @@
 # Saved data
 
-Goes here in [issue 7](https://github.com/ehongkuo/comp-calculator/issues/7). The only code that reads or writes the
-browser's storage. The shape is in [docs/data-model.md](../../docs/data-model.md).
+The only code that reads or writes the browser's storage. It keeps one record, shaped by
+[src/model/pay.ts](../model/pay.ts) and explained in [docs/data-model.md](../../docs/data-model.md).
+
+| File          | Does                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| `usePay.ts`   | What screens use: `usePay()` to read, `payStore.update()` and `payStore.clear()` to change |
+| `payStore.ts` | Saves, loads and clears. Keeps open tabs in step                                           |
+| `check.ts`    | Tells a good record from a damaged one                                                     |
+| `upgrades.ts` | The version number, and the steps from older versions                                      |
+
+## Rules
+
+- **Only inputs are saved.** Calculate results from the record each time.
+- **The sample stays out.** Give it the id `SAMPLE_JOB_ID` and keep it in its own code. Saving it is an error.
+- **Never overwrite what we can't read.** Damaged data, or data from a newer version, stays as it is until the person
+  clears it. `problem` says why saving is off.
+- **Don't promise it lasts.** Browsers may delete it after a period without visits.
+
+## Changing what's saved
+
+1. Change `src/model/pay.ts`. TypeScript then points to the check in `check.ts` that needs the same change.
+2. Raise `VERSION` and add the step to `UPGRADES`, even if older records still pass and the step changes nothing. It tells a
+   tab still running the older app that the data is newer, not damaged.
+3. Test the step with a complete older record, and confirm nothing the person entered is missing.

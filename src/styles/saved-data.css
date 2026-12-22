@@ -1,0 +1,30 @@
+.saved-data {
+  max-width: 40rem;
+  margin-top: var(--space-24);
+  color: var(--color-text-quiet);
+}
+
+.saved-data p {
+  margin: 0 0 var(--space-8);
+}
+
+.saved-data [role="alert"] {
+  color: var(--color-text);
+}
+
+.saved-data-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.saved-data button {
+  min-height: 44px;
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}

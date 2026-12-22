@@ -31,7 +31,7 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   id: "job",
   type: typed("offer"),
   start: null,
-  places: [{ state: typed(state), start: null }],
+  places: [{ state: typed(state), taxRatePercent: null, start: null }],
   sharePrice: typed(50),
   pay,
   ...changes,
@@ -111,8 +111,8 @@ describe("packages from the data model", () => {
   });
   test("moving states mid-year uses the first state until the next year of the job", () => {
     const places = [
-      { state: typed("CA"), start: null },
-      { state: typed("WA"), start: typed("2026-07-01") },
+      { state: typed("CA"), taxRatePercent: null, start: null },
+      { state: typed("WA"), taxRatePercent: null, start: typed("2026-07-01") },
     ];
     const what = job("CA", [salary(180000)], { start: typed("2026-01-01"), places });
     expect(translate(person(), what)).toMatchObject({
@@ -120,6 +120,20 @@ describe("packages from the data model", () => {
       assumptions: expect.arrayContaining(["firstStateAllYear"]),
     });
     expect(translate(person(), what, 2).input.tax.state).toBe("none");
+  });
+  test("a typed tax rate stands in for a state we don't have rules for", () => {
+    const at = (state: string, rate: number) =>
+      job(state, [salary(120000)], {
+        places: [{ state: typed(state), taxRatePercent: typed(rate), start: null }],
+      });
+    const oregon = translate(person(), at("OR", 8));
+    // 8% of all 120,000, on top of the same federal and payroll tax as in Texas.
+    expect(oregon.result.taxes.total).toBeCloseTo(17570 + 9180 + 9600, 2);
+    expect(oregon.assumptions).toContain("typedStateRate");
+    expect(translate(person(), at("OR", 0)).result.taxes.total).toBeCloseTo(17570 + 9180, 2);
+    // Where we have the rules, they win.
+    expect(translate(person(), at("TX", 8)).result.taxes.total).toBeCloseTo(17570 + 9180, 2);
+    expect(translate(person(), at("CA", 8)).input.tax.state).toBe("CA");
   });
   test("shares with no dollar amount", () => {
     const shares: Piece = {
