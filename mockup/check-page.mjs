@@ -49,7 +49,7 @@ async function look(name, full) {
     labels.forEach(([a, r], i) => labels.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3 && q.top < r.bottom - 3) hit.push(a + " / " + b); }));
     return { wide: document.documentElement.scrollWidth - innerWidth, small, cut, hit, questions: [...document.querySelectorAll(".field")].filter(seen).length }; })()`);
   assert(c.wide <= 0, `${size} ${name} scrolls sideways by ${c.wide}`); assert(c.questions <= 4, `${name}: ${c.questions} questions`);
-  if (phone) assert(await js("(() => { const f = document.querySelector('#flow'), r = f.getBoundingClientRect(); return !f.clientWidth || (r.width >= innerWidth - 32 && [...f.querySelectorAll('path')].every((p) => p.getBoundingClientRect().right <= r.right + 1) && Math.max(...[...f.querySelectorAll('path')].map((p) => p.getBoundingClientRect().right)) > r.right - 12); })()"), `${name}: the flow fills the phone's width`);
+  if (phone) assert(await js("(() => { const f = document.querySelector('#flow'), r = f.getBoundingClientRect(), p = [...f.querySelectorAll('path')].map((e) => e.getBoundingClientRect()); return !f.clientWidth || (r.width >= innerWidth - 32 && p.every((e) => e.left >= r.left - 1 && e.right <= r.right + 1)); })()"), `${name}: the flow stays inside the phone's width`);
   for (const k of ["small", "cut", "hit"]) assert.deepEqual(c[k], [], `${size} ${name} ${k}`);
   if (shots) { const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: !!full, ...(full ? { clip: { x: 0, y: 0, ...(await js("({ width: innerWidth, height: document.documentElement.scrollHeight })")), scale: 1 } } : {}) }); writeFileSync(join(shots, `${size}-${name}.png`), Buffer.from(r.data, "base64")); }
 }
@@ -84,6 +84,7 @@ try {
     await start(w, h, "CA", "0"); await wait(100); await js("document.querySelector('#salary').blur()"); await look("hard-no-salary-empty"); await tap('#adds [data-add="stock"]'); await type("#stock", "200000"); await tap("#done"); await look("hard-no-salary", true);
     await start(w, h); for (const [k, v] of [["bonus", "10"], ["signOn", "30000"], ["stock", "200000"], ["k401", "10"], ["hsa", "4000"]]) { await tap(`#adds [data-add="${k}"]`); await type("#" + k, v); await tap("#done"); }
     await tap('g[data-n="cash"] .hit'); await type("#spend", "5000"); await tap("#done"); await look("hard-everything", true);
+    await tap('#ledger [data-edit="k401"]'); await type("#afterTax", "20000"); await tap("#done"); await tap('[data-m="1"]'); await look("hard-three-savings", true);
     // Mistakes.
     await start(w, h); await tap('#adds [data-add="bonus"]'); await type("#bonus", "abc"); assert.equal(await text("#bonus-e"), ""); await js("document.querySelector('#bonus').blur()"); assert.match(await text("#bonus-e"), /Enter a number/); await look("mistake");
   }

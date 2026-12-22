@@ -59,7 +59,7 @@ const asks = (form) => ({ basics: ["salary", "state", ...(guessState() ? ["rate"
   stock: ["stock", ...(job.stock.unit === "shares" ? ["price"] : []), "vest"], signOn: ["signOn", "when"], k401: ["k401", "type", "afterTax"], hsa: ["hsa", "cover"], spend: ["spend"], filing: ["filing"] })[form] || [];
 const guessState = () => !!job.state && Estimate.kind(job.state) === "guess";
 // Which questions each part of the flow opens.
-const OPENS = { salary: "salary", bonus: "bonus", signOn: "signOn", vest: "stock", stock: "stock", k401: "k401", afterTax: "k401", hsa: "hsa", cash: "spend", spend: "spend", taxes: "filing", federal: "filing", state: "state" };
+const OPENS = { salary: "salary", bonus: "bonus", signOn: "signOn", vest: "stock", stock: "stock", k401: "k401", afterTax: "k401", hsa: "hsa", cash: "spend", spend: "spend", savings: "k401", taxes: "filing", federal: "filing", state: "state" };
 const CLEARS = { bonus: "bonus", stock: "stock", signOn: "sign-on cash", k401: "401(k)", hsa: "HSA", spend: "spending" };
 const PART_OF = { bonus: "bonus", stock: "vest", signOn: "signOn", k401: "k401", hsa: "hsa", spend: "spend", salary: "salary", state: "state", filing: "federal" };
 
@@ -116,9 +116,8 @@ function open(form, part, adding, from) {
   if (first && document.activeElement === first) first.select();
   if (phone) { // Keep the part being changed in view above the panel.
     document.body.style.paddingBottom = p.offsetHeight + "px";
-    const n = nodeOf(sel), box = $("flow").getBoundingClientRect(), y = n && !adding ? box.top + n.y - 60 : box.top - 8;
-    const fits = !adding && y >= 0 && (n ? box.top + n.y + Math.min(n.h, 80) : box.top + 160) < innerHeight - p.offsetHeight;
-    if (!fits) scrollBy({ top: y, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    const n = nodeOf(sel), box = $("flow").getBoundingClientRect(), room = innerHeight - p.offsetHeight, y = n && !adding ? Math.max(box.top + n.y + 80 - room, Math.min(0, box.top + n.y - 60)) : box.top - 8;
+    if (adding || (n && (box.top + n.y < 60 || box.top + n.y + 80 > room))) scrollBy({ top: y, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   }
 }
 function close() {
@@ -129,7 +128,7 @@ function close() {
 }
 
 const nodeOf = (id) => scene?.nodes.find((n) => n.id === id);
-let now = null;
+let now = null, fitTo = []; // fitTo: every year the phone's scale has to fit, so it holds still
 function explain(id) {
   const n = nodeOf(id); if (!n || !now) return "";
   const { y, j } = now, share = `${exact(lab[id])} ${perText()}, ${Math.round((n.value / y.gross) * 100)}% of ${own ? "your" : "this"} pay.`;
@@ -139,7 +138,7 @@ function explain(id) {
     taxes: fromStock ? `${exact(lab.taxes - fromStock)} comes out of cash and ${exact(fromStock)} from selling shares.` : "Taken out of your paycheck.",
     federal: "Based on 2026 tax brackets.", payroll: "Social Security, Medicare and any state insurance. Set by law, so there’s nothing to change.",
     state: { CA: "An estimate for 2026.", guess: j.rate == null ? `A guess, using a flat ${GUESS_RATE}%.` : `Uses the flat ${show(j.rate)}% you entered.` }[Estimate.kind(j.state)] || "",
-    k401: j.k401.type === "roth" ? "Taxed now, not when you take it out." : "Lowers income tax now, and is taxed when you take it out.", afterTax: "Saved from money that’s already taxed.", hsa: "Saved for health costs before federal income tax.",
+    k401: j.k401.type === "roth" ? "Taxed now, not when you take it out." : "Lowers income tax now, and is taxed when you take it out.", savings: `${Flow.outs(scene).filter((p) => p.kind === "save").map((p) => `${exact(lab[p.id])} to ${p.label}`).join(", ")}.`, afterTax: "Saved from money that’s already taxed.", hsa: "Saved for health costs before federal income tax.",
     cash: j.spend.n ? "Cash left after spending." : "Cash that reaches your bank account.", spend: "The amount you entered." }[id];
   return `${share} ${why}`;
 }
@@ -147,18 +146,30 @@ function explain(id) {
 const guesses = (j) => ({ federal: !j.filing || (PIECES.k401.has(j) && !j.k401.type), state: (Estimate.kind(j.state) === "guess" && j.rate == null) || (Estimate.kind(j.state) === "CA" && !j.filing), vest: !j.stock.vest, stock: !j.stock.vest, signOn: !j.signOn.when });
 
 function paint(y, spend, top) {
-  const W = $("flow").clientWidth || 800, phone = W < 560, bar = phone ? 8 : 12, g = Flow.graph(y, spend * 12), mark = own ? guesses(job) : {};
-  const o = phone ? { x: [0, W * 0.21, W * 0.41, W - bar], top: 48, gap: 6, slot: 51, group: 10, srcGap: 48, bar, flat: 122 } : { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar };
-  o.scale = 300 / Math.max(top, 1);
-  scene = Flow.layout(g, o); lab = Flow.amounts(scene, per);
+  const W = $("flow").clientWidth || 800, phone = W < 560, bar = 12, g = Flow.graph(y, spend * 12), mark = own ? guesses(job) : {};
+  const o = { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar, scale: 300 / Math.max(top, 1) };
+  scene = phone ? Flow.down(g, { W, per, lift: mark.vest || mark.signOn, scale: Flow.fit([...fitTo.map((v) => Flow.graph(v, spend * 12)), g], per, W) }) : Flow.layout(g, o); lab = Flow.amounts(scene, per);
   const on = sel && nodeOf(sel) ? Flow.trace(scene, sel) : null, svg = $("flow"), focus = document.activeElement?.dataset?.n;
   svg.setAttribute("viewBox", `0 0 ${W} ${scene.height}`); svg.style.height = scene.height + "px";
-  svg.innerHTML = scene.links.map((l) => `<path d="${Flow.ribbon(l)}" fill="${Flow.COLOR[l.kind]}" data-n="${l.b === "pay" || l.b === "taxes" ? l.a === "pay" || l.a === "vest" ? "taxes" : l.a : l.b}"${on && !(on.has(l.a) && on.has(l.b)) ? ' class="off"' : ""}/>`).join("") +
-    scene.nodes.map((n) => {
-      const inside = phone && n.end, x = inside ? n.x - 8 : n.end ? n.x + bar + 12 : n.x, ty = n.end ? (n.over ? n.slotY + 16 : n.slotY + n.slotH / 2 - 3) : n.y - 26, bare = phone && n.id === "pay", name = phone ? { vest: "Stock", signOn: "Sign-on" }[n.id] || n.label : n.label;
-      const hit = inside ? [W - 130, n.slotY, 130, Math.max(44, n.slotH)] : n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, phone ? 64 : 132, Math.max(44, n.h + 44)];
-      return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}"${on && !on.has(n.id) ? ' class="off"' : ""}><rect class="hit" x="${hit[0]}" y="${hit[1]}" width="${hit[2]}" height="${hit[3]}" rx="6"/><rect x="${n.x}" y="${n.y}" width="${bar}" height="${Math.max(n.h, 2)}" rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"/>${bare ? "" : `<text x="${x}" y="${ty}"${inside ? ` text-anchor="end"${n.over ? "" : ' class="on"'}` : ""} pointer-events="none">${name}<tspan class="v" x="${x}" dy="18">${exact(lab[n.id])}${mark[n.id] ? " · guess" : ""}</tspan></text>`}</g>`;
-    }).join("");
+  const part = (n) => {
+    const wide = phone && !n.end && !Flow.SOURCES.includes(n.id) && n.w > n.min;
+    const text = (x, y, anchor = "", name = n.label) => `<text${wide ? ' class="on"' : ""} x="${x}" y="${y}"${anchor} pointer-events="none">${name}<tspan class="v" x="${x}" dy="18">${phone ? Flow.brief(lab[n.id]) : exact(lab[n.id])}${mark[n.id] && !phone ? " · guess" : ""}</tspan>${mark[n.id] && phone ? `<tspan class="v" x="${x}" dy="17">guess</tspan>` : ""}</text>`;
+    let hit, box, words;
+    if (phone) { // Money falls from top to bottom, and width is dollars.
+      const mid = n.slotX + n.slotW / 2, source = Flow.SOURCES.includes(n.id);
+      box = [n.x, n.y, Math.max(n.w, 2), n.h];
+      hit = n.id === "pay" ? [n.x, n.y - 12, Math.max(n.w, 44), 44] : source ? [n.slotX, 0, n.slotW, n.y + n.h + 4] : [n.slotX, n.y - 4, n.slotW, n.end ? 66 : 52];
+      words = n.id === "pay" ? "" : text(mid, source ? n.y - (mark[n.id] ? 43 : 26) : n.y + n.h + 17, ' text-anchor="middle"', n.name);
+    } else {
+      box = [n.x, n.y, bar, Math.max(n.h, 2)];
+      hit = n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, 132, Math.max(44, n.h + 44)];
+      words = n.end ? text(n.x + bar + 12, n.slotY + n.slotH / 2 - 3) : text(n.x, n.y - 26);
+    }
+    const rect = ([x, y, w, h], rest) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${rest}/>`;
+    return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}"${on && !on.has(n.id) ? ' class="off"' : ""}>${rect(hit, 'class="hit" rx="6"')}${rect(box, `rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"`)}${words}</g>`;
+  };
+  const target = (l) => (l.b === "pay" ? l.a : l.b);
+  svg.innerHTML = scene.links.map((l) => `<path d="${phone ? Flow.fall(l) : Flow.ribbon(l)}" fill="${Flow.COLOR[l.kind]}" data-n="${target(l)}"${on && !(on.has(l.a) && on.has(l.b)) ? ' class="off"' : ""}/>`).join("") + scene.nodes.map(part).join("");
   if (focus) svg.querySelector(`g[data-n="${focus}"]`)?.focus({ preventScroll: true });
 }
 const NUMBERS = ["salary", "bonus", "signOn", "vested", "sold", "gross", "tax", "k401", "afterTax", "hsa", "saved", "stock", "cash", "federal", "state", "payroll"];
@@ -169,7 +180,7 @@ function draw(jump) {
   if (!hasStock || !own) $("price").value = 0;
   const change = +$("price").value / 100, base = Estimate.years(e), ys = change ? Estimate.years(e, change) : base;
   const differ = ys.some((v) => Math.abs(v.gross - ys[0].gross) > 1), used = own && (hasStock || differ) ? year : 0, y = ys[used];
-  now = { y, j };
+  now = { y, j }; fitTo = [...base, ...ys].filter((v) => v.gross > 0);
   const top = Math.max(...base.map((v) => v.gross), ...ys.map((v) => v.gross)); // Held still as the share price falls.
   const to = { top, spend: j.spend.n || 0 }; NUMBERS.forEach((k) => (to[k] = y[k]));
   cancelAnimationFrame(anim);
@@ -204,7 +215,7 @@ function assumptions(j, e, y, empty) {
 }
 function table() {
   const row = (n) => `<tr><th scope="row">${n.label}</th><td>${exact(lab[n.id])}</td></tr>`, total = (t) => `<tr class="sum"><th scope="row">${t}</th><td>${exact(lab.total)}</td></tr>`;
-  $("table").lastElementChild.innerHTML = `<table>${scene.nodes.filter((n) => Flow.SOURCES.includes(n.id)).map(row).join("")}${total(`Total in, ${perText()}`)}${scene.nodes.filter((n) => n.end).map(row).join("")}${total(`Total out, ${perText()}`)}</table>`;
+  $("table").lastElementChild.innerHTML = `<table>${Flow.ins(scene).map(row).join("")}${total(`Total in, ${perText()}`)}${Flow.outs(scene).map(row).join("")}${total(`Total out, ${perText()}`)}</table>`;
 }
 function notes(j, e) {
   const kind = Estimate.kind(j.state), name = STATES[j.state];
