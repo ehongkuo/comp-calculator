@@ -15,6 +15,9 @@ if (translated.ok) {
 whose rules we don't have. Otherwise it
 lists what it assumed, so screens can label it.
 
+`fromPay` uses **2027** tax rules (`TAX_YEAR`). California hasn't published its 2027 tables, so for California it also
+lists the income tax as an estimate, and the withholding rate when there's a bonus, one-time cash or stock.
+
 | File                                        | Does                                                                   |
 | ------------------------------------------- | ---------------------------------------------------------------------- |
 | `fromPay.ts`                                | Turns the [data model](../../docs/data-model.md) into the math's input |
@@ -58,11 +61,11 @@ rate. Each has a hand-worked example in the tests. A federal rule with one sourc
 **One estimate:** California hasn't published where its 2026 exemption credit starts shrinking. We use 2025's amounts
 raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace it once the 2026 Form 540 booklet is out.
 
-**Estimated years** grow the latest published amounts by a fixed rate:
+**Estimates** grow the latest published amounts by a fixed rate:
 
 - **Federal, after 2027:** grows from 2027.
 - **California, after 2026:** grows from 2026, because its 2027 tables aren't published. Its withholding rate on bonuses
-  and stock stays at 2026's. Disability insurance stays at 2027's 1.4%.
+  and stock stays at 2026's 10.23%, not confirmed for 2027. Disability insurance stays at 2027's 1.4%.
 
 ## Corrections to the earlier version
 

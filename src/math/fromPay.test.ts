@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { calculatePay } from "./compensation";
-import { fromPay } from "./fromPay";
+import { paydays } from "./equity";
+import { fromPay, TAX_YEAR } from "./fromPay";
 
 // The made-up packages from docs/data-model.md, plus the choices a person can make.
+// Taxes here are for 2027. The ones worked out by hand are in "2027 taxes, by hand".
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
 const evenly = (first: number, every: number, last: number): Step[] => {
   const months = Array.from({ length: (last - first) / every + 1 }, (_, i) => first + i * every);
@@ -50,13 +52,68 @@ const translate = (who: Person, what: Job, year = 1) => {
 };
 const stockIn = (what: Job, year: number) => translate(person(), what, year).result.rsuGross;
 
+// 120,000 - 16,600 = 103,400: 5,987 + 22% of the amount over 52,025. Payroll tax is 7.65%.
+const texasTax = 5987 + 0.22 * 51375 + 9180;
+
+// Federal figures are the published 2027 ones. California's are its 2026 tables raised 2.5%, our estimate.
+describe("2027 taxes, by hand (sources in README.md)", () => {
+  test("$120,000 in Texas", () => {
+    const { result, input, assumptions } = translate(person(), job("TX", [salary(120000)]));
+    expect(input.taxYear).toBe(2027);
+    expect(result.taxes.federal).toBeCloseTo(5987 + 0.22 * 51375, 2);
+    expect(result.taxes.total).toBeCloseTo(texasTax, 2);
+    expect(assumptions).toEqual(["age30"]);
+  });
+  test("$180,000 in California", () => {
+    const { taxes } = translate(person(), job("CA", [salary(180000)])).result;
+    // 180,000 - 16,600 = 163,400: 18,549 + 24% of the amount over 109,125.
+    expect(taxes.federal).toBeCloseTo(18549 + 0.24 * 54275, 2);
+    expect(taxes.ss + taxes.medicare).toBeCloseTo(11160 + 2610, 2);
+    expect(taxes.sdi).toBeCloseTo(180000 * 0.014, 2);
+    // 180,000 - 6,047.50 = 173,952.50: 3,393.65 + 9.3% of the amount over 77,076.93, less a 161.95 credit.
+    expect(taxes.state).toBeCloseTo(3393.65 + 0.093 * 96875.57 - 161.95, 1);
+  });
+  test("tax withheld from $50,000 of stock in California, past the Social Security limit", () => {
+    const { result } = translate(
+      person({}, { whenSharesVest: typed("sellForTax") }),
+      job("CA", [salary(180000), grant(50000, evenly(12, 12, 12))]),
+    );
+    // 192,300 - 180,000 = 12,300 still owes Social Security, and 30,000 is over the 200,000 extra Medicare line.
+    const payroll = 0.062 * 12300 + 0.0145 * 50000 + 0.009 * 30000;
+    expect(result.rsuSellToCover).toBeCloseTo(50000 * (0.22 + 0.1023 + 0.014) + payroll, 2);
+  });
+});
+
+test("says which California figures are estimates", () => {
+  const estimates = (what: Job, year = 1) =>
+    translate(person(), what, year).assumptions.filter((a) => a.startsWith("california"));
+  const both = ["californiaTaxEstimated", "californiaWithholdingRateEstimated"];
+  const stock = grant(50000, evenly(12, 12, 12));
+  const bonus: Piece = {
+    kind: "bonus",
+    id: "bonus",
+    amount: typed({ unit: "percent", amount: 10 }),
+    paidInMonth: null,
+  };
+  expect(estimates(job("CA", [salary(180000)]))).toEqual(["californiaTaxEstimated"]);
+  expect(estimates(job("CA", [salary(180000), bonus]))).toEqual(both);
+  expect(estimates(job("CA", [salary(180000), stock]))).toEqual(both);
+  // The stock has all arrived by year 2.
+  expect(estimates(job("CA", [salary(180000), stock]), 2)).toEqual(["californiaTaxEstimated"]);
+  expect(estimates(job("TX", [salary(180000), bonus, stock]))).toEqual([]);
+});
+
+test("a year has 26 paychecks", () => {
+  const { input } = translate(person(), job("TX", [salary(120000)]));
+  const days = paydays(input, TAX_YEAR);
+  expect(days).toHaveLength(26);
+});
+
 describe("packages from the data model", () => {
   test("salary only, Texas", () => {
     const { result } = translate(person(), job("TX", [salary(120000)]));
-    // 120,000 - 16,100 = 103,900: 5,800 + 22% of the amount over 50,400. Payroll tax is 7.65%.
-    expect(result.taxes.federal).toBeCloseTo(5800 + 0.22 * 53500, 2);
-    expect(result.taxes.total).toBeCloseTo(17570 + 9180, 2);
-    expect(result.afterTaxCash).toBeCloseTo(120000 - 26750, 2);
+    expect(result.taxes.total).toBeCloseTo(texasTax, 2);
+    expect(result.afterTaxCash).toBeCloseTo(120000 - texasTax, 2);
   });
   test("salary, bonus and $200,000 over 4 years with a 1-year wait", () => {
     const bonus: Piece = {
@@ -128,11 +185,11 @@ describe("packages from the data model", () => {
       });
     const oregon = translate(person(), at("OR", 8));
     // 8% of all 120,000, on top of the same federal and payroll tax as in Texas.
-    expect(oregon.result.taxes.total).toBeCloseTo(17570 + 9180 + 9600, 2);
+    expect(oregon.result.taxes.total).toBeCloseTo(texasTax + 9600, 2);
     expect(oregon.assumptions).toContain("typedStateRate");
-    expect(translate(person(), at("OR", 0)).result.taxes.total).toBeCloseTo(17570 + 9180, 2);
+    expect(translate(person(), at("OR", 0)).result.taxes.total).toBeCloseTo(texasTax, 2);
     // Where we have the rules, they win.
-    expect(translate(person(), at("TX", 8)).result.taxes.total).toBeCloseTo(17570 + 9180, 2);
+    expect(translate(person(), at("TX", 8)).result.taxes.total).toBeCloseTo(texasTax, 2);
     expect(translate(person(), at("CA", 8)).input.tax.state).toBe("CA");
   });
   test("shares with no dollar amount", () => {
@@ -231,7 +288,7 @@ describe("choices and savings", () => {
       expect(t.result.espp.ordinary / (12000 / 0.85 - 12000)).toBeCloseTo(1, 1);
       expect(t.assumptions.includes("onePurchaseAYear")).toBe(months[0] === 2);
       expect(t.result.espp.lots.at(-1)?.purchaseDate.slice(0, 7)).toBe(
-        `2026-${String(months.at(-1)).padStart(2, "0")}`,
+        `${TAX_YEAR}-${String(months.at(-1)).padStart(2, "0")}`,
       );
     },
   );

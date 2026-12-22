@@ -132,6 +132,9 @@ function federalFor(year: number) {
 }
 const isFederalEstimate = (year: number) => year !== 2026 && year !== 2027;
 
+/** California's 2027 tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
+export const isCaliforniaEstimate = (year: number) => year !== 2026;
+
 /** The share of pay taken for California disability insurance. Years after 2027 keep 2027's rate. */
 export const caSdiRate = (t: TaxSettings, year: number): number =>
   t.caSdi ?? (year >= 2027 ? 0.014 : 0.013);
@@ -397,7 +400,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     amtExemption: exemption,
     amtTaxable,
     projectedFederal: isFederalEstimate(year),
-    projectedState: isCa && year !== 2026,
+    projectedState: isCa && isCaliforniaEstimate(year),
     saltCap: salt,
   };
   return {
