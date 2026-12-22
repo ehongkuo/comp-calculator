@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { calculateTax, federalWithholding, limits } from "./taxEngine";
+import { calculateTax, californiaWithholding, federalWithholding, limits } from "./taxEngine";
 
-// Every expected number is worked out by hand from the published 2026 tables, not copied from the code.
+// Every expected number is worked out by hand from the published tables, not copied from the code.
 // Sources are listed in README.md. All people and amounts are made up.
 
 const tax = (income: Parameters<typeof calculateTax>[0], settings = {}) =>
@@ -168,14 +168,173 @@ test("yearly limits, 2026 (Notice 2025-67, Rev. Procs. 2025-19 and 2025-32, SSA)
   });
 });
 
-test("later years are estimates that round down like the real limits", () => {
-  const l = limits(2030);
-  expect(l.projected).toBe(true);
-  expect(l.deferral % 500).toBe(0);
-  expect(l.deferral).toBeGreaterThan(24500);
-  // Set by law without yearly increases.
-  expect(l.espp).toBe(25000);
-  expect(l.additionalMedicare.single).toBe(200000);
+describe("2027 (Rev. Proc. 2026-35, SSA, EDD)", () => {
+  const next = (income: Parameters<typeof calculateTax>[0], settings = {}) =>
+    calculateTax(income, 2027, settings);
+
+  test("federal tax, single, $180,000", () => {
+    // 180,000 - 16,600 = 163,400. Tax is 18,549 + 24% of the amount over 109,125.
+    expect(next({ wages: 180000 }).federal).toBeCloseTo(18549 + 0.24 * 54275, 2);
+  });
+  test("federal tax, married filing jointly, $300,000", () => {
+    // 300,000 - 33,200 = 266,800. Tax is 37,098 + 24% of the amount over 218,250.
+    const t = next({ wages: 300000 }, { filing: "married" });
+    expect(t.federal).toBeCloseTo(37098 + 0.24 * 48550, 2);
+  });
+  test("federal tax in the top bracket", () => {
+    // 900,000 - 16,600 = 883,400, which is 222,025 past 661,375.
+    expect(next({ wages: 900000 }).federal).toBeCloseTo(199237.75 + 0.37 * 222025, 2);
+    // 1,000,000 - 33,200 = 966,800, which is 173,150 past 793,650.
+    const joint = next({ wages: 1000000 }, { filing: "married" });
+    expect(joint.federal).toBeCloseTo(213290.5 + 0.37 * 173150, 2);
+  });
+  test("long-term gains are taxed at 0% up to $51,050", () => {
+    // 50,000 - 16,600 = 33,400, which leaves 17,650 of the gain at 0%.
+    const gain = next({ wages: 50000, longGain: 20000 }).federal - next({ wages: 50000 }).federal;
+    expect(gain).toBeCloseTo(0.15 * (20000 - 17650), 2);
+  });
+  test("large long-term gains, single", () => {
+    // Other income is 83,400. The gain fills 15% up to 563,200, then 520,200 is taxed at 20%.
+    const t = next({ wages: 100000, longGain: 1000000 });
+    expect(t.audit.capitalTax).toBeCloseTo(0.15 * 479800 + 0.2 * 520200, 2);
+  });
+  test("large long-term gains, married filing jointly", () => {
+    // Other income is 66,800. The gain is taxed at 0% up to 102,100 and 15% up to 633,600, then 433,200 at 20%.
+    const t = next({ wages: 100000, longGain: 1000000 }, { filing: "married" });
+    expect(t.audit.capitalTax).toBeCloseTo(0.15 * 531500 + 0.2 * 433200, 2);
+  });
+  test("state and local tax deduction grows 1% (26 USC 164)", () => {
+    // 40,400 x 1.01, before any reduction.
+    const full = next({ wages: 500000, propertyTaxes: 60000 });
+    expect(full.deduction).toBeCloseTo(40804, 2);
+    // 505,000 x 1.01 = 510,050. Income is 50,000 past it, so the limit drops by 15,000.
+    const less = next({ wages: 560050, propertyTaxes: 60000 });
+    expect(less.deduction).toBeCloseTo(25804, 2);
+  });
+  test("itemized deductions shrink by 2/37 of income past $661,375", () => {
+    // 21,000 past the start, less than the 60,000 + 10,000 of deductions.
+    const t = next({ wages: 682375, mortgageInterest: 60000, propertyTaxes: 50000 });
+    expect(t.deduction).toBeCloseTo(70000 - 42000 / 37, 2);
+  });
+  test("alternative minimum tax", () => {
+    const t = next({ wages: 300000, longGain: 3000000 });
+    // Gains are taxed the same both ways, and there's no exemption left.
+    // Regular tax on 283,400 is 60,349 + 35% of 18,850. AMT is 26% of 252,500 + 28% of 47,500.
+    expect(t.amt).toBeCloseTo(65650 + 13300 - (60349 + 0.35 * 18850), 2);
+    // The exemption shrinks by half of the income past 515,950, or 1,031,900 for joint filers.
+    expect(next({ wages: 600000 }).audit.amtExemption).toBeCloseTo(93000 - 42025, 2);
+    const joint = next({ wages: 1100000 }, { filing: "married" });
+    expect(joint.audit.amtExemption).toBeCloseTo(144700 - 34050, 2);
+  });
+  test("Social Security stops at $192,300 for each person", () => {
+    // SSA gives this maximum as $11,922.60.
+    expect(next({ wages: 300000 }).ss).toBeCloseTo(11922.6, 2);
+  });
+  test("California disability insurance is 1.4% of all wages", () => {
+    expect(next({ wages: 180000 }, { state: "CA" }).sdi).toBeCloseTo(2520, 2);
+    const typed = next({ wages: 180000 }, { state: "CA", caSdi: 0.01 });
+    expect(typed.sdi).toBeCloseTo(1800, 2);
+  });
+  test("paycheck withholding (Publication 15-T)", () => {
+    expect(federalWithholding(180000, 2027)).toBeCloseTo(31575, 2);
+    // Half of the tax on 2 x 180,000 - 16,600 = 343,400.
+    const full = 60349 + 0.35 * (343400 - 264550);
+    expect(federalWithholding(180000, 2027, { w4MultipleJobs: true })).toBeCloseTo(full / 2, 2);
+  });
+  test("federal amounts are official, and California's tables are still an estimate", () => {
+    const { audit, state } = next({ wages: 180000 }, { state: "CA" });
+    expect(audit).toMatchObject({ projectedFederal: false, projectedState: true });
+    // California's 2026 tables raised 2.5%: 180,000 - 6,047.50 = 173,952.50 taxable.
+    const estimate = 1.025 * 3310.88 + 0.093 * (173952.5 - 1.025 * 75197) - 1.025 * 158;
+    expect(state).toBeCloseTo(estimate, 1);
+  });
+  test("yearly limits (Notice 2026-66, Rev. Procs. 2026-24 and 2026-35, SSA)", () => {
+    expect(limits(2027)).toMatchObject({
+      projected: false,
+      deferral: 25500,
+      total401k: 75000,
+      compensation: 375000,
+      catchup: 8500,
+      superCatchup: 11750,
+      rothCatchupThreshold: 155000,
+      ira: 7500,
+      iraCatchup: 1100,
+      rothIraPhaseoutStart: { single: 158000, married: 250000 },
+      hsaSingle: 4500,
+      hsaFamily: 9000,
+      hsaCatchup: 1000,
+      ssBase: 192300,
+      healthFsa: 3500,
+      dependentCare: 7500,
+      commuterMonthly: 350,
+      espp: 25000,
+      federalDeduction: { single: 16600, married: 33200 },
+    });
+  });
+});
+
+describe("California paycheck withholding, 2027 (EDD withholding schedules, Method B)", () => {
+  const withheld = (pay: number, filing: "single" | "married" = "single", year = 2027) =>
+    californiaWithholding(pay, year, { state: "CA", filing });
+  test("single, $180,000", () => {
+    // 180,000 - 5,900 = 174,100. Table 5: 3,641.97 + 10.23% of the amount over 75,197, less 173.80.
+    expect(withheld(180000)).toBeCloseTo(3641.97 + 0.1023 * 98903 - 173.8, 1);
+  });
+  test("married, $57,600, from the EDD's example E", () => {
+    // Its tax is 755.57 before allowances. The example claims four, and we claim two, worth 347.60.
+    expect(withheld(57600, "married")).toBeCloseTo(755.57 - 347.6, 1);
+  });
+  test("past $1 million", () => {
+    // 1,205,900 - 5,900 = 1,200,000. Table 5: 113,503.58 + 14.63% of the amount over 1,000,000.
+    expect(withheld(1205900)).toBeCloseTo(113503.58 + 0.1463 * 200000 - 173.8, 1);
+    // 1,211,800 - 11,800 = 1,200,000. Table 6: 97,607.83 + 13.53% of the amount over 1,000,000.
+    expect(withheld(1211800, "married")).toBeCloseTo(97607.83 + 0.1353 * 200000 - 347.6, 1);
+  });
+  test("nothing up to the low income limit", () => {
+    expect(withheld(19528)).toBe(0);
+    expect(withheld(39056, "married")).toBe(0);
+    // 25,000 - 5,900 = 19,100. Table 5: 126.02 + 2.2% of the amount over 11,456, less 173.80.
+    expect(withheld(25000)).toBeCloseTo(126.02 + 0.022 * 7644 - 173.8, 1);
+  });
+  test("later years grow from 2027's", () => {
+    // Every amount in the schedule is 2.5% higher, so 2.5% more pay has 2.5% more withheld.
+    expect(withheld(180000 * 1.025, "single", 2028)).toBeCloseTo(withheld(180000) * 1.025, 2);
+  });
+});
+
+describe("years after 2027 are estimates", () => {
+  test("federal amounts grow from 2027 and round down like the real limits", () => {
+    const l = limits(2028);
+    expect(l.projected).toBe(true);
+    // 25,500 x 1.025 = 26,137.50, down to the nearest 500.
+    expect(l.deferral).toBe(26000);
+    expect(l.federalDeduction.single).toBeCloseTo(17015, 2);
+    // 192,300 x 1.035 = 199,030.50, to the nearest 300.
+    expect(l.ssBase).toBe(198900);
+    // Set by law without yearly increases.
+    expect(l.espp).toBe(25000);
+    expect(l.additionalMedicare.single).toBe(200000);
+  });
+  test("no limit ever falls from one year to the next", () => {
+    // Some limits are a single and a married amount, such as the standard deduction.
+    const amounts = (year: number) =>
+      Object.entries(limits(year)).flatMap(([key, value]) =>
+        typeof value === "object"
+          ? Object.entries(value).map(([status, v]): [string, number] => [`${key} ${status}`, v])
+          : [[key, Number(value)] as [string, number]],
+      );
+    expect(amounts(2027).map(([key]) => key)).toEqual(
+      expect.arrayContaining(["federalDeduction single", "rothIraPhaseoutStart married"]),
+    );
+    for (let year = 2026; year < 2080; year++) {
+      const now = new Map(amounts(year));
+      for (const [key, value] of amounts(year + 1).filter(([key]) => key !== "projected"))
+        expect(value, `${key}, ${year + 1}`).toBeGreaterThanOrEqual(now.get(key) ?? Infinity);
+    }
+  });
+  test("California disability insurance stays at 1.4%", () => {
+    expect(calculateTax({ wages: 100000 }, 2030, { state: "CA" }).sdi).toBeCloseTo(1400, 2);
+  });
 });
 
 describe("paycheck withholding, 2026 (Publication 15-T)", () => {

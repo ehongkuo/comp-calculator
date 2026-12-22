@@ -24,7 +24,8 @@ export type TaxSettings = {
   rsuFederalRate: number;
   rsuStateRate: number | null;
   rsuCoverRate: number | null;
-  caSdi: number;
+  /** California disability insurance. null means the published rate for the year. */
+  caSdi: number | null;
   limitGrowth: number;
   bracketGrowth: number;
   wageGrowth: number;
@@ -70,11 +71,81 @@ export type BracketRow = {
   tax: number;
 };
 
+// Published federal amounts by year. Sources are in README.md.
+const federal2026 = {
+  deferral: 24500,
+  total401k: 72000,
+  compensation: 360000,
+  catchup: 8000,
+  superCatchup: 11250,
+  rothCatchupThreshold: 150000,
+  ira: 7500,
+  iraCatchup: 1100,
+  rothIraPhaseoutStart: { single: 153000, married: 242000 },
+  hsaSingle: 4400,
+  hsaFamily: 8750,
+  ssBase: 184500,
+  healthFsa: 3400,
+  commuterMonthly: 340,
+  standardDeduction: { single: 16100, married: 32200 },
+  bracketEnds: {
+    single: [12400, 50400, 105700, 201775, 256225, 640600],
+    married: [24800, 100800, 211400, 403550, 512450, 768700],
+  },
+  gainsEnds: { single: [49450, 545500], married: [98900, 613700] },
+  amtExemption: { single: 90100, married: 140200 },
+  amtPhaseoutStart: { single: 500000, married: 1000000 },
+  amtBracketEnd: 244500,
+};
+const federal2027: typeof federal2026 = {
+  deferral: 25500,
+  total401k: 75000,
+  compensation: 375000,
+  catchup: 8500,
+  superCatchup: 11750,
+  rothCatchupThreshold: 155000,
+  ira: 7500,
+  iraCatchup: 1100,
+  rothIraPhaseoutStart: { single: 158000, married: 250000 },
+  hsaSingle: 4500,
+  hsaFamily: 9000,
+  ssBase: 192300,
+  healthFsa: 3500,
+  commuterMonthly: 350,
+  standardDeduction: { single: 16600, married: 33200 },
+  bracketEnds: {
+    single: [12800, 52025, 109125, 208325, 264550, 661375],
+    married: [25600, 104050, 218250, 416650, 529100, 793650],
+  },
+  gainsEnds: { single: [51050, 563200], married: [102100, 633600] },
+  amtExemption: { single: 93000, married: 144700 },
+  amtPhaseoutStart: { single: 515950, married: 1031900 },
+  amtBracketEnd: 252500,
+};
+const federalRates = [0.1, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37];
+
+/** The latest published federal amounts for a year, and how many years past them it is. */
+function federalFor(year: number) {
+  return year >= 2027
+    ? { published: federal2027, yearsPast: year - 2027 }
+    : { published: federal2026, yearsPast: 0 };
+}
+const isFederalEstimate = (year: number) => year !== 2026 && year !== 2027;
+
+/** California's 2027 tax tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
+export const isCaliforniaEstimate = (year: number) => year !== 2026;
+
+/** The share of pay taken for California disability insurance. Years after 2027 keep 2027's rate. */
+export const caSdiRate = (t: TaxSettings, year: number): number =>
+  t.caSdi ?? (year >= 2027 ? 0.014 : 0.013);
+
 // California for 2026, from Tax News, October 2026. Joint filers have exactly double each amount.
 const caBracketEnds = [11456, 27157, 42861, 59498, 75197, 384109, 460927, 768213];
 const caRates = [0.01, 0.02, 0.04, 0.06, 0.08, 0.093, 0.103, 0.113, 0.123];
 const caStandardDeduction = 5900;
 const caExemptionCredit = 158;
+// No tax is withheld from yearly pay up to this much for each person (EDD, 2027).
+const caNothingWithheld = 19528;
 // Not published yet, so these are 2025's amounts raised by the 3.4% California used for everything else.
 const caCreditPhaseoutStart = { single: 252203 * 1.034, married: 504411 * 1.034 };
 
@@ -105,7 +176,7 @@ export function taxDefaults(): TaxSettings {
     rsuFederalRate: 0.22,
     rsuStateRate: null,
     rsuCoverRate: null,
-    caSdi: 0.013,
+    caSdi: null,
     limitGrowth: 0.025,
     bracketGrowth: 0.025,
     wageGrowth: 0.035,
@@ -122,33 +193,38 @@ export function taxDefaults(): TaxSettings {
 }
 export function limits(year: number, settings: Settings = {}) {
   const t = merge(taxDefaults(), settings);
-  const n = Math.max(0, year - 2026);
+  const { published: p, yearsPast: n } = federalFor(year);
   const round = (v: number, step: number, rate = t.limitGrowth) =>
     Math.floor((v * (1 + rate) ** n + 1e-7) / step) * step;
+  const f = (1 + t.bracketGrowth) ** n;
   return {
     year,
-    projected: year !== 2026,
-    deferral: round(24500, 500),
-    total401k: round(72000, 1000),
-    compensation: round(360000, 5000),
-    catchup: round(8000, 500),
-    superCatchup: round(11250, 250),
-    rothCatchupThreshold: round(150000, 5000, t.wageGrowth),
-    ira: round(7500, 500),
-    iraCatchup: round(1100, 100),
-    hsaSingle: round(4400, 50),
-    hsaFamily: round(8750, 50),
+    projected: isFederalEstimate(year),
+    deferral: round(p.deferral, 500),
+    total401k: round(p.total401k, 1000),
+    compensation: round(p.compensation, 5000),
+    catchup: round(p.catchup, 500),
+    superCatchup: round(p.superCatchup, 250),
+    rothCatchupThreshold: round(p.rothCatchupThreshold, 5000, t.wageGrowth),
+    ira: round(p.ira, 500),
+    iraCatchup: round(p.iraCatchup, 100),
+    rothIraPhaseoutStart: {
+      single: p.rothIraPhaseoutStart.single * f,
+      married: p.rothIraPhaseoutStart.married * f,
+    },
+    hsaSingle: round(p.hsaSingle, 50),
+    hsaFamily: round(p.hsaFamily, 50),
     hsaCatchup: 1000,
-    ssBase: Math.round((184500 * (1 + t.wageGrowth) ** n) / 300) * 300,
-    healthFsa: round(3400, 50),
+    ssBase: Math.round((p.ssBase * (1 + t.wageGrowth) ** n) / 300) * 300,
+    healthFsa: round(p.healthFsa, 50),
     dependentCare: 7500,
-    commuterMonthly: round(340, 5),
+    commuterMonthly: round(p.commuterMonthly, 5),
     espp: 25000,
     additionalMedicare: { single: 200000, married: 250000 },
     niit: { single: 200000, married: 250000 },
     federalDeduction: {
-      single: 16100 * (1 + t.bracketGrowth) ** n,
-      married: 32200 * (1 + t.bracketGrowth) ** n,
+      single: p.standardDeduction.single * f,
+      married: p.standardDeduction.married * f,
     },
   };
 }
@@ -167,7 +243,10 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     l = limits(year, t);
   const married = t.filing === "married",
     status = married ? "married" : "single";
-  const f = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
+  const { published, yearsPast } = federalFor(year);
+  const f = (1 + t.bracketGrowth) ** yearsPast;
+  // California's latest tables are for 2026.
+  const caGrowth = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
   const wages = positive(income.wages),
     spouse = positive(income.spouse);
   const payrollDed = positive(income.payrollDeduction);
@@ -206,7 +285,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const magi = fedAgi + longGain;
   const caEnds = caBracketEnds.map((v) => v * people);
   const stateDed = Math.max(
-    isCa ? caStandardDeduction * people * f : 0,
+    isCa ? caStandardDeduction * people * caGrowth : 0,
     positive(t.stateDeduction),
     positive(income.stateItemized),
   );
@@ -215,10 +294,10 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   if (t.state === "custom") state = stateTaxable * clamp(t.customStateRate, 0, 1);
   if (isCa) {
     // Each person's credit shrinks by $6 for every $2,500, or part of it, of federal income past the start.
-    const steps = Math.ceil(Math.max(0, magi - caCreditPhaseoutStart[status] * f) / 2500);
-    const credit = Math.max(0, caExemptionCredit * f - 6 * steps) * people;
+    const steps = Math.ceil(Math.max(0, magi - caCreditPhaseoutStart[status] * caGrowth) / 2500);
+    const credit = Math.max(0, caExemptionCredit * caGrowth - 6 * steps) * people;
     state =
-      brackets(stateTaxable, caEnds, caRates, f) +
+      brackets(stateTaxable, caEnds, caRates, caGrowth) +
       Math.max(0, stateTaxable - 1000000) * 0.01 -
       credit;
   }
@@ -227,11 +306,15 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   // basis the paystub inference uses), reported within state tax.
   const local = wages * clamp(t.localRate, 0, 1);
   state += local;
+  const fedEnds = published.bracketEnds[status];
+  const topBracketStart = fedEnds.at(-1) ?? Infinity;
   const saltBase = year <= 2029 ? 40400 * 1.01 ** (year - 2026) : 10000;
   const saltThreshold = year <= 2029 ? 505000 * 1.01 ** (year - 2026) : Infinity;
   const salt = Math.max(10000, saltBase - 0.3 * Math.max(0, magi - saltThreshold));
   const statePayrollTax =
-    t.state === "CA" ? (Math.max(0, wages - payrollDed) + spouse + employerHsa) * t.caSdi : 0;
+    t.state === "CA"
+      ? (Math.max(0, wages - payrollDed) + spouse + employerHsa) * caSdiRate(t, year)
+      : 0;
   const itemized =
     positive(income.mortgageInterest) +
     Math.min(
@@ -241,25 +324,20 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     );
   const totalItemized = Math.max(positive(t.federalDeduction), itemized);
   const limitedItemized =
-    totalItemized -
-    (2 / 37) * Math.min(totalItemized, Math.max(0, magi - (married ? 768700 : 640600) * f));
+    totalItemized - (2 / 37) * Math.min(totalItemized, Math.max(0, magi - topBracketStart * f));
   const deduction = Math.max(l.federalDeduction[status], limitedItemized);
   const taxable = Math.max(0, fedAgi - deduction);
   const taxableLong = Math.max(0, longGain - Math.max(0, deduction - fedAgi));
-  const fedEnds = married
-    ? [24800, 100800, 211400, 403550, 512450, 768700]
-    : [12400, 50400, 105700, 201775, 256225, 640600];
-  const rates = [0.1, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37];
-  const cgEnds = married ? [98900, 613700] : [49450, 545500];
+  const cgEnds = published.gainsEnds[status];
   const capitalTax =
     brackets(taxable + taxableLong, cgEnds, [0, 0.15, 0.2], f) -
     brackets(taxable, cgEnds, [0, 0.15, 0.2], f);
-  const regular = brackets(taxable, fedEnds, rates, f) + capitalTax;
+  const regular = brackets(taxable, fedEnds, federalRates, f) + capitalTax;
   const amtIncome = Math.max(0, magi - positive(income.mortgageInterest));
   const exemption = Math.max(
     0,
-    (married ? 140200 : 90100) * f -
-      0.5 * Math.max(0, amtIncome - (married ? 1000000 : 500000) * f),
+    published.amtExemption[status] * f -
+      0.5 * Math.max(0, amtIncome - published.amtPhaseoutStart[status] * f),
   );
   const amtTaxable = Math.max(0, amtIncome - exemption);
   const amtLong = Math.min(longGain, amtTaxable);
@@ -270,7 +348,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     brackets(taxable, cgEnds, [0, 0.15, 0.2], f);
   const amt = Math.max(
     0,
-    brackets(amtOrdinary, [244500], [0.26, 0.28], f) + amtCapitalTax - regular,
+    brackets(amtOrdinary, [published.amtBracketEnd], [0.26, 0.28], f) + amtCapitalTax - regular,
   );
   const niit = 0.038 * Math.min(Math.max(0, net), Math.max(0, magi - l.niit[status]));
   const federal = Math.max(
@@ -284,11 +362,11 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const medicare = 0.0145 * (w + spouse);
   const additionalMedicare = 0.009 * Math.max(0, w + spouse - l.additionalMedicare[status]);
   const sdi = statePayrollTax;
-  const federalBrackets = bracketRows(taxable, fedEnds, rates, f);
+  const federalBrackets = bracketRows(taxable, fedEnds, federalRates, f);
   const capitalBrackets = bracketRows(taxableLong, cgEnds, [0, 0.15, 0.2], f, taxable);
   const stateBrackets =
     t.state === "CA"
-      ? bracketRows(stateTaxable, caEnds, caRates, f)
+      ? bracketRows(stateTaxable, caEnds, caRates, caGrowth)
       : t.state === "custom"
         ? bracketRows(stateTaxable, [], [clamp(t.customStateRate, 0, 1)])
         : [];
@@ -310,7 +388,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     federalBrackets,
     capitalBrackets,
     stateBrackets,
-    ordinaryTax: brackets(taxable, fedEnds, rates, f),
+    ordinaryTax: brackets(taxable, fedEnds, federalRates, f),
     capitalTax,
     regular,
     federalCreditsApplied: Math.min(positive(t.federalCredits), regular + amt),
@@ -323,8 +401,8 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     amtIncome,
     amtExemption: exemption,
     amtTaxable,
-    projectedFederal: year !== 2026,
-    projectedState: isCa && year !== 2026,
+    projectedFederal: isFederalEstimate(year),
+    projectedState: isCa && isCaliforniaEstimate(year),
     saltCap: salt,
   };
   return {
@@ -375,31 +453,50 @@ export function supplementalStateRate(t: TaxSettings, chosen: number | null): nu
   return chosen ?? (t.state === "CA" ? 0.1023 : clamp(t.customStateRate, 0, 1));
 }
 
+/**
+ * California tax to withhold from a year of regular pay, from the EDD's 2027 schedule (Method B). It's 10% above the
+ * tax on 2026's brackets, with the 2026 deduction and credit. Single claims one allowance and married two.
+ */
+export function californiaWithholding(
+  yearlyPay: number,
+  year: number,
+  settings: Settings = {},
+): number {
+  const t = merge(taxDefaults(), settings);
+  const people = t.filing === "married" ? 2 : 1;
+  const growth = (1 + t.bracketGrowth) ** Math.max(0, year - 2027);
+  if (yearlyPay <= caNothingWithheld * people * growth) return 0;
+  const deduction = Math.max(caStandardDeduction * people * growth, positive(t.stateDeduction));
+  const taxable = Math.max(0, yearlyPay - deduction);
+  const ends = caBracketEnds.map((v) => v * people);
+  const tax = brackets(taxable, ends, caRates, growth) + 0.01 * Math.max(0, taxable - 1000000);
+  return Math.max(
+    0,
+    1.1 * (tax - caExemptionCredit * people * growth) -
+      positive(t.stateCredits) +
+      (Number(t.stateAdjustment) || 0),
+  );
+}
+
 export function federalWithholding(
   annualTaxable: number,
   year: number,
   settings: Settings = {},
 ): number {
   const t = merge(taxDefaults(), settings),
-    married = t.filing === "married",
-    f = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
+    status = t.filing === "married" ? "married" : "single",
+    { published, yearsPast } = federalFor(year),
+    f = (1 + t.bracketGrowth) ** yearsPast;
   const divisor = t.w4MultipleJobs ? 2 : 1;
-  const ends = (
-    married
-      ? [24800, 100800, 211400, 403550, 512450, 768700]
-      : [12400, 50400, 105700, 201775, 256225, 640600]
-  ).map((v) => v / divisor);
+  const ends = published.bracketEnds[status].map((v) => v / divisor);
   const base = Math.max(
     0,
     annualTaxable +
       positive(t.w4OtherIncome) -
       positive(t.w4Deductions) -
-      limits(year, t).federalDeduction[married ? "married" : "single"] / divisor,
+      limits(year, t).federalDeduction[status] / divisor,
   );
-  return Math.max(
-    0,
-    brackets(base, ends, [0.1, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37], f) - positive(t.w4Credits),
-  );
+  return Math.max(0, brackets(base, ends, federalRates, f) - positive(t.w4Credits));
 }
 export function funding(
   taxes: { total: number },

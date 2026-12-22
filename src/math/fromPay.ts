@@ -1,6 +1,6 @@
 import type { Job, Person, Piece, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
-import { limits } from "./taxEngine";
+import { isCaliforniaEstimate, limits } from "./taxEngine";
 import type { Espp, Grant, PayInput } from "./types";
 import { addMonths, isoDate, merge, utcDate } from "./util";
 
@@ -10,8 +10,8 @@ import { addMonths, isoDate, merge, utcDate } from "./util";
 // lands in January and an anniversary lands on December 31, so stock that vests on it counts in the year
 // just finished. Percents become fractions here.
 
-/** The year whose tax rules are used. California has published its 2026 tables, but not its 2027 ones. */
-export const TAX_YEAR = 2026;
+/** The year whose tax rules are used. California's 2027 tables aren't published, so its tax is labeled an estimate. */
+export const TAX_YEAR = 2027;
 
 /** Something we need before we can show numbers. */
 export type Problem =
@@ -30,6 +30,10 @@ export type Assumption =
   | "firstStateAllYear"
   | "statePayrollTaxLeftOut"
   | "typedStateRate"
+  /** California hasn't published this year's tax tables, so its income tax uses the last ones, raised for inflation. */
+  | "californiaTaxEstimated"
+  /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
+  | "californiaWithholdingRateEstimated"
   | "onlyFirstMatchCounted"
   | "payElsewhereLeftOut";
 
@@ -158,6 +162,11 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
   const { choices } = person;
   const bonus = bonusIn(jobYear);
   const oneTimeCash = oneTimeCashIn(jobYear);
+  if (state === "CA" && isCaliforniaEstimate(TAX_YEAR)) {
+    assumptions.add("californiaTaxEstimated");
+    if (bonus + oneTimeCash > 0 || grants.some((g) => g.steps?.length))
+      assumptions.add("californiaWithholdingRateEstimated");
+  }
   const ownContribution = (salary * choices.percent401k.value) / 100;
   const savings = pieces("employerSavings");
   const matches = savings.flatMap((s) => (s.match401k ? [s.match401k] : []));
@@ -191,6 +200,8 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
   const input = merge(payDefaults(), {
     taxYear: TAX_YEAR,
     age: person.age?.value ?? 30,
+    // Every two weeks from January 8 is always 26 paychecks. Some calendars have 27, such as 2027 from January 1.
+    firstPayday: `${TAX_YEAR}-01-08`,
     salary,
     bonusPercent: (bonus + oneTimeCash) / salary,
     bonusMonth: pieces("bonus")[0]?.paidInMonth?.value ?? 3,
