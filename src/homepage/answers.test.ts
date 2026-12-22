@@ -263,3 +263,21 @@ describe("questions", () => {
     expect(errorIn(salary, "120k")).toBeNull();
   });
 });
+
+test("changing the state leaves no other state behind", () => {
+  const record = full();
+  const [job] = record.jobs;
+  if (!job) throw new Error("A full record has a job");
+  const at = (state: string, start: string | null) => ({
+    state: { value: state, source: "typed" as const },
+    taxRatePercent: null,
+    start: start ? { value: start, source: "typed" as const } : null,
+  });
+  const places = [at("CA", null), at("OR", "2027-07-01")];
+  const moved = { ...record, jobs: [{ ...job, places }] };
+  // Answering again with the same state changes nothing.
+  expect(change(moved, "state", { state: "CA" }).jobs[0]?.places).toEqual(places);
+  expect(change(moved, "state", { state: "TX", rate: null }).jobs[0]?.places).toEqual([
+    at("TX", null),
+  ]);
+});

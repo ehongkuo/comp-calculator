@@ -229,11 +229,11 @@ const QUESTIONS: Record<
     id: "paid",
     label: "When it’s paid",
     options: [
-      { value: "first", name: "All in year 1" },
-      { value: "split", name: "Half in year 1, half in year 2" },
+      { value: "first", name: "All when you start" },
+      { value: "split", name: "Half when you start, half a year later" },
       NOT_SURE,
     ],
-    hint: a.paid ? undefined : "We’ll assume all in year 1.",
+    hint: a.paid ? undefined : "We’ll assume all of it when you start.",
   }),
   k401: (a, saved) => ({
     kind: "number",

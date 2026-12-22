@@ -121,15 +121,18 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
         "stock",
         ...TAXES,
       );
-    if (p.kind === "oneTimeCash" && p.payments.source === "assumed")
+    if (p.kind === "oneTimeCash" && p.payments.source === "assumed") {
+      const isAtStart = p.payments.value.every((s) => s.monthsAfterStart === 0);
+      const when = over(years(p.payments.value));
       ask(
         "signOn",
         "Sign-on cash paid",
-        years(p.payments.value) > 1 ? over(years(p.payments.value)) : "In year 1",
-        `sign-on cash is paid ${over(years(p.payments.value))}`,
+        isAtStart ? "When you start" : `${when[0]?.toUpperCase()}${when.slice(1)}`,
+        `sign-on cash is paid ${isAtStart ? "when you start" : when}`,
         "oneTimeCash",
         ...TAXES,
       );
+    }
   }
   if (has("vesting") && choices.whenSharesVest.source === "assumed")
     ask(

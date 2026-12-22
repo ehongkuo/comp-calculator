@@ -348,3 +348,46 @@ test("no ribbon crosses a label", async ({ page }) => {
   await fullJob(page);
   await expectClearLabels(page);
 });
+
+test("sign-on cash says when it's paid, and marks it until that's answered", async ({ page }) => {
+  await start(page);
+  await button(page, "Sign-on cash").click();
+  await expect(page.getByText("We’ll assume all of it when you start.")).toBeVisible();
+  await field(page, "Sign-on or relocation cash").fill("24000");
+  await button(page, "Done").click();
+  await expect(part(page, "oneTimeCash")).toContainText("$2,000");
+  await expect(part(page, "oneTimeCash")).toContainText("guess");
+  await page.locator('[data-topic="signOn"]').click();
+  await page.getByRole("radio", { name: "Half when you start, half a year later" }).click();
+  await expect(part(page, "oneTimeCash")).toContainText("$1,000");
+  await expect(part(page, "oneTimeCash")).not.toContainText("guess");
+  await button(page, "Done").click();
+  await expect(page.locator('[data-topic="signOn"]')).toHaveCount(0);
+});
+
+test("a saved move is explained, and choosing another state replaces it", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "");
+    const typed = (value: unknown) => ({ value, source: "typed" });
+    record.jobs[0].start = typed("2026-01-01");
+    record.jobs[0].places.push({
+      state: typed("WA"),
+      taxRatePercent: null,
+      start: typed("2026-07-01"),
+    });
+    localStorage.setItem("comp-calculator", JSON.stringify(record));
+  });
+  await page.reload();
+  await page.getByText("How we worked this out").click();
+  await expect(page.getByText(/^We also assumed .*built up evenly/)).toBeVisible();
+  await part(page, "state").click();
+  await expect(editor(page)).toContainText("after a move");
+  await field(page, "State you work in").selectOption("TX");
+  await expect(part(page, "state")).toHaveCount(0);
+  const [job] = (await saved(page)).jobs as unknown as { places: unknown[] }[];
+  expect(job?.places).toEqual([
+    { state: { value: "TX", source: "typed" }, taxRatePercent: null, start: null },
+  ]);
+});

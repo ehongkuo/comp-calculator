@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { TAX_YEAR } from "../math/fromPay";
+import { type Assumption, TAX_YEAR } from "../math/fromPay";
 import { limits } from "../math/taxEngine";
 import type { Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { explain, guesses, limitText, notes, priceText } from "./words";
+import { explain, guesses, limitText, notes, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -308,4 +308,44 @@ test("explanations are two sentences at most", () => {
       for (const id of PART_IDS) expect(sentences(say(id, year, who)), id).toBeLessThanOrEqual(2);
       for (const note of notes(what, year)) expect(sentences(note), note).toBeLessThanOrEqual(2);
     }
+});
+
+test("a guess about when sign-on cash is paid names the time, and opens its question", () => {
+  const cash: Piece = {
+    kind: "oneTimeCash",
+    id: "sign-on",
+    total: typed(30000),
+    payments: assumed([{ monthsAfterStart: 0, percent: 100 }]),
+  };
+  const what = job({ pay: [salary, cash] });
+  const guess = guesses(person, what, yearsOf(person, what)[0] as Year).find(
+    (g) => g.asks?.topic === "signOn",
+  );
+  expect(guess?.text).toBe("sign-on cash is paid when you start");
+  expect(guess?.asks?.value).toBe("When you start");
+  expect(guess?.marks).toContain("oneTimeCash");
+});
+
+test("every guess about moves and real tax years is explained on the home page", () => {
+  const what = job({
+    start: typed("2026-01-01"),
+    places: [place("CA", null, null), place("OR", 9, "2026-07-01")],
+    pay: [salary, grant("a", 40)],
+  });
+  const who = choosing({}, { otherHouseholdIncome: typed(90000) });
+  const year = yearsOf(who, what)[0] as Year;
+  const texts: Partial<Record<Assumption, string>> = {
+    splitBetweenStates: "your other income moves with you",
+    earnedInCalifornia: "pay earned in two states built up evenly",
+    leftStateStopsTaxing: "a state with a flat rate taxes nothing after a move away",
+    payElsewhereSameState: "the other job was where you lived on January 1",
+    noSavingsElsewhere: "nothing was saved at the other job",
+    bonusForMonthsWorked: "a first bonus covers only the months worked",
+    federalTaxEstimated: "federal tax brackets rise with inflation",
+  };
+  for (const [assumption, text] of Object.entries(texts)) {
+    const only = { ...year, assumptions: [assumption as Assumption] };
+    // No question changes these, so tapping can't open one. "How we worked this out" says them.
+    expect(otherGuesses(guesses(who, what, only)), assumption).toContain(text);
+  }
 });

@@ -230,6 +230,9 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
         taxRatePercent: answerOrNull(a.rate, job.places[0]?.taxRatePercent),
         start: job.places[0]?.start ?? null,
       };
+      // Another state is where they work for the whole job, so it replaces any move saved before.
+      if (a.state !== job.places[0]?.state.value)
+        return withJob({ places: [{ ...place, start: null }] });
       return withJob({ places: [place, ...job.places.slice(1)] });
     }
     case "bonus": {
