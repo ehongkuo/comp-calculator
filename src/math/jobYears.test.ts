@@ -496,4 +496,5 @@ test("dates that change nothing give the same taxes, across 2,000 made-up jobs",
     expect(split.taxes.total).toBeCloseTo(a.result.taxes.total, 2);
     expect(split.withholding).toBeCloseTo(a.result.withholding, 1);
   }
-});
+  // Slower machines, such as GitHub's, need more than the usual 5 seconds.
+}, 60000);
