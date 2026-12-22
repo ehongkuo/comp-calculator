@@ -132,7 +132,7 @@ function federalFor(year: number) {
 }
 const isFederalEstimate = (year: number) => year !== 2026 && year !== 2027;
 
-/** California's 2027 tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
+/** California's 2027 tax tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
 export const isCaliforniaEstimate = (year: number) => year !== 2026;
 
 /** The share of pay taken for California disability insurance. Years after 2027 keep 2027's rate. */
@@ -144,6 +144,8 @@ const caBracketEnds = [11456, 27157, 42861, 59498, 75197, 384109, 460927, 768213
 const caRates = [0.01, 0.02, 0.04, 0.06, 0.08, 0.093, 0.103, 0.113, 0.123];
 const caStandardDeduction = 5900;
 const caExemptionCredit = 158;
+// No tax is withheld from yearly pay up to this much for each person (EDD, 2027).
+const caNothingWithheld = 19528;
 // Not published yet, so these are 2025's amounts raised by the 3.4% California used for everything else.
 const caCreditPhaseoutStart = { single: 252203 * 1.034, married: 504411 * 1.034 };
 
@@ -449,6 +451,31 @@ export function bracketRows(
 export function supplementalStateRate(t: TaxSettings, chosen: number | null): number {
   if (t.state === "none") return 0;
   return chosen ?? (t.state === "CA" ? 0.1023 : clamp(t.customStateRate, 0, 1));
+}
+
+/**
+ * California tax to withhold from a year of regular pay, from the EDD's 2027 schedule (Method B). It's 10% above the
+ * tax on 2026's brackets, with the 2026 deduction and credit. Single claims one allowance and married two.
+ */
+export function californiaWithholding(
+  yearlyPay: number,
+  year: number,
+  settings: Settings = {},
+): number {
+  const t = merge(taxDefaults(), settings);
+  const people = t.filing === "married" ? 2 : 1;
+  const growth = (1 + t.bracketGrowth) ** Math.max(0, year - 2027);
+  if (yearlyPay <= caNothingWithheld * people * growth) return 0;
+  const deduction = Math.max(caStandardDeduction * people * growth, positive(t.stateDeduction));
+  const taxable = Math.max(0, yearlyPay - deduction);
+  const ends = caBracketEnds.map((v) => v * people);
+  const tax = brackets(taxable, ends, caRates, growth) + 0.01 * Math.max(0, taxable - 1000000);
+  return Math.max(
+    0,
+    1.1 * (tax - caExemptionCredit * people * growth) -
+      positive(t.stateCredits) +
+      (Number(t.stateAdjustment) || 0),
+  );
 }
 
 export function federalWithholding(

@@ -55,6 +55,7 @@ rate. Each has a hand-worked example in the tests. A federal rule with one sourc
 | Capital loss limit                                                                  | [Topic 409](https://www.irs.gov/taxtopics/tc409)                                                                                                                                             |
 | California brackets, standard deduction, exemption credit                           | [FTB Tax News, October 2026](https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html)                                                                                                |
 | California exemption credit phase-out                                               | [2025 Form 540 booklet](https://www.ftb.ca.gov/forms/2025/2025-540-booklet.html), line 32                                                                                                    |
+| California withholding on paychecks, 2027                                           | [EDD schedule, Method B](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/27methb.pdf)                                                                                                        |
 | California disability insurance                                                     | 2026 and 2027: [EDD rates](https://edd.ca.gov/en/payroll_taxes/rates_and_withholding/)                                                                                                       |
 | HSA money counts as wages in California                                             | [EDD DE 231TP](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231tp.pdf)                                                                                                                  |
 
@@ -64,8 +65,10 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
 **Estimates** grow the latest published amounts by a fixed rate:
 
 - **Federal, after 2027:** grows from 2027.
-- **California, after 2026:** grows from 2026, because its 2027 tables aren't published. Its withholding rate on bonuses
-  and stock stays at 2026's 10.23%, not confirmed for 2027. Disability insurance stays at 2027's 1.4%.
+- **California, after 2026:** the yearly tax grows from 2026, because its 2027 tables aren't published. Paycheck
+  withholding for 2027 is the published schedule, which uses 2026's amounts and withholds 10% more than the brackets.
+  It grows after 2027. The rate withheld from bonuses and stock stays at 2026's 10.23%, not confirmed for 2027.
+  Disability insurance stays at 2027's 1.4%.
 
 ## Corrections to the earlier version
 

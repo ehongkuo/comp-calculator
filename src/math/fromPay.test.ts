@@ -73,6 +73,15 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
     // 180,000 - 6,047.50 = 173,952.50: 3,393.65 + 9.3% of the amount over 77,076.93, less a 161.95 credit.
     expect(taxes.state).toBeCloseTo(3393.65 + 0.093 * 96875.57 - 161.95, 1);
   });
+  test("California tax withheld from paychecks follows the EDD's 2027 schedule, not our estimate", () => {
+    const { result } = translate(person(), job("CA", [salary(180000)]));
+    const taxes = result.taxes;
+    // Worked out in taxEngine.test.ts. Everything else withheld matches the tax due.
+    const state = 3641.97 + 0.1023 * 98903 - 173.8;
+    const rest = taxes.total - taxes.state;
+    // Each of 26 paychecks rounds five taxes to the cent.
+    expect(Math.abs(result.withholding - (rest + state))).toBeLessThan(0.65);
+  });
   test("tax withheld from $50,000 of stock in California, past the Social Security limit", () => {
     const { result } = translate(
       person({}, { whenSharesVest: typed("sellForTax") }),

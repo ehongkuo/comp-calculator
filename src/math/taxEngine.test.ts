@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calculateTax, federalWithholding, limits } from "./taxEngine";
+import { calculateTax, californiaWithholding, federalWithholding, limits } from "./taxEngine";
 
 // Every expected number is worked out by hand from the published tables, not copied from the code.
 // Sources are listed in README.md. All people and amounts are made up.
@@ -193,6 +193,16 @@ describe("2027 (Rev. Proc. 2026-35, SSA, EDD)", () => {
     const gain = next({ wages: 50000, longGain: 20000 }).federal - next({ wages: 50000 }).federal;
     expect(gain).toBeCloseTo(0.15 * (20000 - 17650), 2);
   });
+  test("large long-term gains, single", () => {
+    // Other income is 83,400. The gain fills 15% up to 563,200, then 520,200 is taxed at 20%.
+    const t = next({ wages: 100000, longGain: 1000000 });
+    expect(t.audit.capitalTax).toBeCloseTo(0.15 * 479800 + 0.2 * 520200, 2);
+  });
+  test("large long-term gains, married filing jointly", () => {
+    // Other income is 66,800. The gain is taxed at 0% up to 102,100 and 15% up to 633,600, then 433,200 at 20%.
+    const t = next({ wages: 100000, longGain: 1000000 }, { filing: "married" });
+    expect(t.audit.capitalTax).toBeCloseTo(0.15 * 531500 + 0.2 * 433200, 2);
+  });
   test("state and local tax deduction grows 1% (26 USC 164)", () => {
     // 40,400 x 1.01, before any reduction.
     const full = next({ wages: 500000, propertyTaxes: 60000 });
@@ -263,6 +273,35 @@ describe("2027 (Rev. Proc. 2026-35, SSA, EDD)", () => {
   });
 });
 
+describe("California paycheck withholding, 2027 (EDD withholding schedules, Method B)", () => {
+  const withheld = (pay: number, filing: "single" | "married" = "single", year = 2027) =>
+    californiaWithholding(pay, year, { state: "CA", filing });
+  test("single, $180,000", () => {
+    // 180,000 - 5,900 = 174,100. Table 5: 3,641.97 + 10.23% of the amount over 75,197, less 173.80.
+    expect(withheld(180000)).toBeCloseTo(3641.97 + 0.1023 * 98903 - 173.8, 1);
+  });
+  test("married, $57,600, from the EDD's example E", () => {
+    // Its tax is 755.57 before allowances. The example claims four, and we claim two, worth 347.60.
+    expect(withheld(57600, "married")).toBeCloseTo(755.57 - 347.6, 1);
+  });
+  test("past $1 million", () => {
+    // 1,205,900 - 5,900 = 1,200,000. Table 5: 113,503.58 + 14.63% of the amount over 1,000,000.
+    expect(withheld(1205900)).toBeCloseTo(113503.58 + 0.1463 * 200000 - 173.8, 1);
+    // 1,211,800 - 11,800 = 1,200,000. Table 6: 97,607.83 + 13.53% of the amount over 1,000,000.
+    expect(withheld(1211800, "married")).toBeCloseTo(97607.83 + 0.1353 * 200000 - 347.6, 1);
+  });
+  test("nothing up to the low income limit", () => {
+    expect(withheld(19528)).toBe(0);
+    expect(withheld(39056, "married")).toBe(0);
+    // 25,000 - 5,900 = 19,100. Table 5: 126.02 + 2.2% of the amount over 11,456, less 173.80.
+    expect(withheld(25000)).toBeCloseTo(126.02 + 0.022 * 7644 - 173.8, 1);
+  });
+  test("later years grow from 2027's", () => {
+    // Every amount in the schedule is 2.5% higher, so 2.5% more pay has 2.5% more withheld.
+    expect(withheld(180000 * 1.025, "single", 2028)).toBeCloseTo(withheld(180000) * 1.025, 2);
+  });
+});
+
 describe("years after 2027 are estimates", () => {
   test("federal amounts grow from 2027 and round down like the real limits", () => {
     const l = limits(2028);
@@ -277,12 +316,20 @@ describe("years after 2027 are estimates", () => {
     expect(l.additionalMedicare.single).toBe(200000);
   });
   test("no limit ever falls from one year to the next", () => {
+    // Some limits are a single and a married amount, such as the standard deduction.
+    const amounts = (year: number) =>
+      Object.entries(limits(year)).flatMap(([key, value]) =>
+        typeof value === "object"
+          ? Object.entries(value).map(([status, v]): [string, number] => [`${key} ${status}`, v])
+          : [[key, Number(value)] as [string, number]],
+      );
+    expect(amounts(2027).map(([key]) => key)).toEqual(
+      expect.arrayContaining(["federalDeduction single", "rothIraPhaseoutStart married"]),
+    );
     for (let year = 2026; year < 2080; year++) {
-      const next = Object.entries(limits(year + 1));
-      const now = new Map(Object.entries(limits(year)));
-      for (const [key, value] of next)
-        if (typeof value === "number")
-          expect(value, key).toBeGreaterThanOrEqual(Number(now.get(key)));
+      const now = new Map(amounts(year));
+      for (const [key, value] of amounts(year + 1).filter(([key]) => key !== "projected"))
+        expect(value, `${key}, ${year + 1}`).toBeGreaterThanOrEqual(now.get(key) ?? Infinity);
     }
   });
   test("California disability insurance stays at 1.4%", () => {

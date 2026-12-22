@@ -1,6 +1,7 @@
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
 import {
   calculateTax,
+  californiaWithholding,
   caSdiRate,
   federalWithholding,
   type Limits,
@@ -623,20 +624,28 @@ export function applyWithholding(
         row.salary - row.traditional - row.health - (isCa ? 0 : row.hsa),
       );
       const onSalary =
-        t.salaryStateRate == null
-          ? calculateTax(
-              {
-                wages: regularPay * count,
-                pretax: row.traditional * count,
-                payrollDeduction: row.health * count,
-                hsa: row.hsa * count,
-                hsaPayroll: payrollHsa * count,
-                employerHsa: row.hsaEmployer * count,
-              },
-              year,
-              t,
-            ).state / count
-          : stateBase * (t.salaryStateRate + localRate);
+        t.salaryStateRate != null
+          ? stateBase * (t.salaryStateRate + localRate)
+          : isCa && year >= 2027
+            ? californiaWithholding(
+                Math.max(0, regularPay - row.traditional - row.health + row.hsaEmployer) * count,
+                year,
+                t,
+              ) /
+                count +
+              regularPay * localRate
+            : calculateTax(
+                {
+                  wages: regularPay * count,
+                  pretax: row.traditional * count,
+                  payrollDeduction: row.health * count,
+                  hsa: row.hsa * count,
+                  hsaPayroll: payrollHsa * count,
+                  employerHsa: row.hsaEmployer * count,
+                },
+                year,
+                t,
+              ).state / count;
       const bonusRate = supplementalStateRate(t, t.bonusStateRate) + localRate;
       row.state = toCents(onSalary + row.bonus * bonusRate + t.stateExtra);
     }
