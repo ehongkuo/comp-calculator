@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Problem } from "./storage/payStore";
 import { payStore, usePay } from "./storage/usePay";
@@ -26,22 +26,28 @@ export function SaveProblem() {
   );
 }
 
-/** Says where their data is, and lets them clear it. */
-export function SavedData() {
+/** How far they are in clearing their data. */
+export type Clearing = "idle" | "asking" | "cleared";
+
+/** Says where their data is, and lets them clear it. The page keeps the step, since this moves as the screen turns. */
+export function SavedData(props: { step: Clearing; setStep: (step: Clearing) => void }) {
+  const { step, setStep } = props;
   const { hasData, problem } = usePay();
-  const [step, setStep] = useState<"idle" | "asking" | "cleared">("idle");
   const clearButton = useRef<HTMLButtonElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const done = useRef<HTMLParagraphElement>(null);
 
   // The button they pressed is gone, so move keyboard and screen reader focus to what replaced it.
   useEffect(() => {
+    if (document.activeElement !== document.body) return;
     if (step === "asking") question.current?.focus();
     if (step === "cleared") done.current?.focus();
   }, [step]);
 
   // Another tab cleared it while we were asking.
-  if (!hasData && step === "asking") setStep("idle");
+  useEffect(() => {
+    if (!hasData && step === "asking") setStep("idle");
+  }, [hasData, step, setStep]);
 
   return (
     <section className="saved-data" aria-label="Your saved data">

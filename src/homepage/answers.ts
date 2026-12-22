@@ -189,7 +189,7 @@ export const OWNER: Record<keyof Answers, Owner> = {
 
 /**
  * The record with one group's answers changed. Answers from other groups are never touched.
- * A bonus, grant or sign-on without an amount changes nothing. Only `remove` takes one away.
+ * A piece of pay or savings without an amount changes nothing. Only `remove` takes one away.
  */
 export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
   const defaults = emptyRecord().person;
@@ -270,6 +270,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
       });
     }
     case "k401":
+      if (!hasAmount(form, a)) return record;
       return withChoices({
         percent401k:
           a.k401 == null && a.afterTax ? typed(0) : answer(a.k401, choices.percent401k, assumed(0)),
@@ -277,6 +278,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
         afterTax401kYearly: answer(a.afterTax, choices.afterTax401kYearly, assumed(0)),
       });
     case "hsa":
+      if (!hasAmount(form, a)) return record;
       return withChoices({
         hsaYearly: answer(a.hsa, choices.hsaYearly, assumed(0)),
         hsaCoverage: answer(a.hsaCovers, choices.hsaCoverage, defaults.choices.hsaCoverage),
@@ -311,16 +313,22 @@ export const canRemove = isRemovable;
 export const isPiece = (form: string) => form === "bonus" || form === "stock" || form === "signOn";
 export function remove(record: PayRecord, form: Form): PayRecord {
   if (!isRemovable(form)) return record;
-  const kind = AMOUNTS[form];
-  if (!kind)
-    return write(record, form, {
-      ...read(record),
-      ...{
-        k401: { k401: null, k401Type: null, afterTax: null },
-        hsa: { hsa: null, hsaCovers: null },
-        spending: { spending: null },
-      }[form as "k401" | "hsa" | "spending"],
+  const { person } = record;
+  const defaults = emptyRecord().person.choices;
+  const withChoices = (changes: Partial<Choices>) => ({
+    ...record,
+    person: { ...person, choices: { ...person.choices, ...changes } },
+  });
+  if (form === "spending") return { ...record, person: { ...person, monthlySpending: null } };
+  if (form === "k401")
+    return withChoices({
+      percent401k: defaults.percent401k,
+      type401k: defaults.type401k,
+      afterTax401kYearly: defaults.afterTax401kYearly,
     });
+  if (form === "hsa")
+    return withChoices({ hsaYearly: defaults.hsaYearly, hsaCoverage: defaults.hsaCoverage });
+  const kind = AMOUNTS[form];
   const jobs = record.jobs.map((job, i) =>
     i > 0
       ? job
@@ -332,11 +340,17 @@ export function remove(record: PayRecord, form: Form): PayRecord {
   );
   return { ...record, jobs };
 }
+/** Whether there's an amount, without which the other answers in the group mean nothing. 0 counts for savings. */
+function hasAmount(form: keyof typeof AMOUNTS, a: Answers): boolean {
+  if (form === "k401") return a.k401 != null || a.afterTax != null;
+  return isPiece(form) ? !!a[form] : a[form] != null;
+}
 
 /** Puts some answers in a group back to what they were, including not being there at all. */
 export function restore(record: PayRecord, form: Owner, before: Partial<Answers>): PayRecord {
-  const isGone = isRemovable(form) && AMOUNTS[form] && form in before && before[form] == null;
-  return isGone ? remove(record, form) : write(record, form, { ...read(record), ...before });
+  const answers = { ...read(record), ...before };
+  const isGone = isRemovable(form) && !hasAmount(form, answers);
+  return isGone ? remove(record, form) : write(record, form, answers);
 }
 
 /** Whether they've told us about this. */

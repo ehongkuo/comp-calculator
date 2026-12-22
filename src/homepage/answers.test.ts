@@ -281,3 +281,25 @@ test("changing the state leaves no other state behind", () => {
     at("TX", null),
   ]);
 });
+
+test("from savings asks about whatever can cause it, four at most", () => {
+  const asks = (some: Partial<Answers>) => {
+    const answers = {
+      ...read(full()),
+      k401: null,
+      afterTax: null,
+      hsa: null,
+      stock: null,
+      ...some,
+    };
+    return questionsIn("shortfall", answers, answers).map((q) => q.id);
+  };
+  expect(asks({})).toEqual(["spending"]);
+  expect(asks({ afterTax: 5000, hsa: 3000 })).toEqual(["afterTax", "hsa", "spending"]);
+  expect(asks({ k401: 8, afterTax: 5000, hsa: 3000, stock: 9000 })).toEqual([
+    "k401",
+    "afterTax",
+    "sales",
+    "spending",
+  ]);
+});

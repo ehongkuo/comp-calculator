@@ -391,3 +391,142 @@ test("a saved move is explained, and choosing another state replaces it", async 
     { state: { value: "TX", source: "typed" }, taxRatePercent: null, start: null },
   ]);
 });
+
+test("turning or resizing the screen keeps the question about clearing", async ({ page }) => {
+  await start(page);
+  await button(page, "Clear my data").click();
+  for (const width of [1280, 900, 1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.getByText("Clear everything you entered?")).toBeFocused();
+  }
+  await button(page, "Yes, clear it").click();
+  await expect(page.getByText("Your data is cleared.")).toBeFocused();
+  // Turning the screen again shows it without needing another tap.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByText("Your data is cleared.")).toBeVisible();
+});
+
+test("an erased 401(k) percent asks for a number, even with an after-tax amount", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "401(k)", "Share of salary you put in", "8");
+  await part(page, "k401").click();
+  await field(page, "Extra after-tax 401(k), per year").fill("5000");
+  await button(page, "Done").click();
+  await part(page, "k401").click();
+  await field(page, "Share of salary you put in").fill("");
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter a number, or 0 if you put in nothing.")).toBeVisible();
+  await expect(field(page, "Share of salary you put in")).toBeFocused();
+  await field(page, "Share of salary you put in").fill("0");
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+  const { choices } = (await saved(page)).person;
+  expect([choices.percent401k?.value, choices.afterTax401kYearly?.value]).toEqual([0, 5000]);
+});
+
+test("a first salary being corrected never brings the sample back", async ({ page }) => {
+  await page.goto("/");
+  await field(page, "State you work in").selectOption("CA");
+  const salary = field(page, "Yearly salary");
+  const sample = page.getByRole("heading", { name: /^Sample:/ });
+  await salary.pressSequentially("140000");
+  await expect(sample).toHaveCount(0);
+  await salary.press("x");
+  await expect(sample).toHaveCount(0);
+  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
+  for (let i = 0; i < 4; i++) await salary.press("Backspace");
+  await expect(salary).toHaveValue("140");
+  await expect(sample).toHaveCount(0);
+  await page.reload();
+  await expect(sample).toHaveCount(0);
+  await expect(part(page, "salary")).toBeVisible();
+});
+
+test("closing without an amount keeps none of the other choices", async ({ page }) => {
+  await start(page);
+  await button(page, "401(k)").click();
+  await page.getByRole("radio", { name: "Roth, taxed now" }).click();
+  await expect(page.getByRole("radio", { name: "Roth, taxed now" })).toBeChecked();
+  await button(page, "Cancel").click();
+  await button(page, "HSA").click();
+  await page.getByRole("radio", { name: "Me and family" }).click();
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
+  const { choices } = (await saved(page)).person;
+  expect(choices.type401k).toEqual({ value: "traditional", source: "assumed" });
+  expect(choices.hsaCoverage).toEqual({ value: "self", source: "assumed" });
+  // Chosen first, it's saved along with the amount.
+  await button(page, "401(k)").click();
+  await page.getByRole("radio", { name: "Roth, taxed now" }).click();
+  await field(page, "Share of salary you put in").fill("8");
+  await button(page, "Done").click();
+  expect((await saved(page)).person.choices.type401k?.value).toBe("roth");
+});
+
+test("a bonus removed in another tab stays removed", async ({ page, context }) => {
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await part(page, "bonus").click();
+  await field(page, BONUS).fill("12");
+  const other = await context.newPage();
+  await other.goto("/");
+  await part(other, "bonus").click();
+  await button(other, "Remove bonus").click();
+  await expect(part(page, "bonus")).toHaveCount(0);
+  await field(page, BONUS).press("End");
+  await field(page, BONUS).press("x");
+  await expect(field(page, BONUS)).toHaveValue("12x");
+  expect(await piece(page, "bonus")).toBeUndefined();
+});
+
+test("a grant switched to shares and back shows its saved amount", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await part(page, "vesting").click();
+  await page.getByRole("radio", { name: "Shares" }).check();
+  await expect(field(page, STOCK)).toHaveValue("");
+  await page.getByRole("radio", { name: "Dollars" }).check();
+  await expect(field(page, STOCK)).toHaveValue("200,000");
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+});
+
+test("tapping a bar that barely shows above the questions opens it", async ({ page }) => {
+  test.skip(!isPhone(page), "Questions sit beside the flow on wide screens");
+  await fullJob(page);
+  await part(page, "cash").click();
+  await expect(editor(page)).toContainText("a month");
+  const target = part(page, "federal");
+  await expect(async () => {
+    const [bar, panel] = [await target.boundingBox(), await editor(page).boundingBox()];
+    const by = (bar?.y ?? 0) + 12 - (panel?.y ?? 0);
+    await page.evaluate((top) => scrollBy({ top, behavior: "instant" }), by);
+    expect(Math.abs(by)).toBeLessThan(1);
+  }).toPass({ timeout: 3000 });
+  const bar = await target.boundingBox();
+  await page.mouse.move(200, (bar?.y ?? 0) + 6);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(editor(page).getByRole("heading").first()).toHaveText("Federal income tax");
+});
+
+test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) => {
+  await start(page, "30000", "TX");
+  await button(page, "401(k)").click();
+  await field(page, "Extra after-tax 401(k), per year").fill("29000");
+  await button(page, "Done").click();
+  await add(page, "HSA", "What you put in, per year", "4000");
+  await part(page, "fromSavings").click();
+  await expect(field(page, "Monthly spending")).toBeVisible();
+  await field(page, "What you put in an HSA, per year").fill("3000");
+  // Emptying a field doesn't take its question away.
+  const afterTax = field(page, "Extra after-tax 401(k), per year");
+  await afterTax.fill("");
+  await expect(afterTax).toBeFocused();
+  await expect(part(page, "fromSavings")).toHaveCount(0);
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+});

@@ -4,7 +4,7 @@ import type { PartId } from "../flow/flow";
 import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import { fromPay } from "../math/fromPay";
-import { SavedData, SaveProblem } from "../SavedData";
+import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
 import { AddPay } from "./AddPay";
@@ -59,6 +59,7 @@ export function Home() {
   /** The first two questions stay put until they move on to something else. */
   const [movedOn, setMovedOn] = useState(isOwn);
   const [wasSample, setWasSample] = useState(!isOwn);
+  const [clearing, setClearing] = useState<Clearing>("idle");
   const [about, setAbout] = useState<About | null>(null);
   const [hadJob, setHadJob] = useState(job != null);
   /** A new number starts the first questions over, with nothing left in them. */
@@ -116,15 +117,17 @@ export function Home() {
       const at = document.activeElement;
       return at && at !== document.body && !panel.contains(at) ? at : null;
     };
+    // A tap also focuses what it lands on. Moving that before the finger lifts would lose the tap.
+    const isTabbed = (reached: Element) => reached.matches(":focus-visible");
     const observer = new ResizeObserver(() => {
       const reached = outside();
-      if (reached) uncover(reached);
+      if (reached) isTabbed(reached) && uncover(reached);
       else keepInView(panel.getBoundingClientRect().height, !open.isAdding);
     });
     observer.observe(panel, { box: "border-box" });
     const onFocus = () => {
       const reached = outside();
-      if (reached) uncover(reached);
+      if (reached && isTabbed(reached)) uncover(reached);
     };
     document.addEventListener("focusin", onFocus);
     return () => {
@@ -146,6 +149,7 @@ export function Home() {
 
   const show = (next: Open) => {
     setMovedOn(true);
+    setClearing("idle");
     setOpen(next);
   };
   const edit = (form: Form, from: string) => {
@@ -187,7 +191,7 @@ export function Home() {
   const foot = (
     <footer key="foot" className="home-foot">
       <p>These are estimates, not advice.</p>
-      <SavedData />
+      <SavedData step={clearing} setStep={setClearing} />
     </footer>
   );
   const panel = open && (

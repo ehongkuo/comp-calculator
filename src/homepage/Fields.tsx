@@ -23,7 +23,8 @@ type Props = {
 /** A group of questions in one column, each with its label above it. */
 export function Questions({ form, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
-  return questionsIn(form, answers, saved).map((q) => {
+  const [opened] = useState(saved);
+  return questionsIn(form, answers, saved, opened).map((q) => {
     if (q.kind === "state")
       return <StateField key={q.id} q={q} value={answers.state} onChange={change} />;
     if (q.kind === "choice")

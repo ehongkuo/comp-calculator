@@ -71,6 +71,12 @@ function needs(form: "bonus" | "stock" | "signOn", example: string, also: unknow
         : undefined,
   };
 }
+/** The grant in the other unit. When there's no price to work it out, the saved amount if it's in that unit. */
+function grantIn(unit: Answers["stockUnit"], a: Answers, saved: Answers): Partial<Answers> {
+  const grant = stockIn(unit, a);
+  const isBack = unit !== a.stockUnit && unit === saved.stockUnit && grant.stock == null;
+  return isBack ? { ...grant, stock: saved.stock } : grant;
+}
 /** The same for amounts that can be 0. */
 const needsOrZero = (isNeeded: boolean) => ({
   isAmount: true,
@@ -154,14 +160,14 @@ const QUESTIONS: Record<
           short: "$",
           name: "Dollars",
           most: 1e8,
-          changes: stockIn("dollars", a),
+          changes: grantIn("dollars", a, saved),
         },
         {
           value: "shares",
           short: "Shares",
           name: "Shares",
           most: 1e8,
-          changes: stockIn("shares", a),
+          changes: grantIn("shares", a, saved),
         },
       ],
     },
@@ -242,8 +248,8 @@ const QUESTIONS: Record<
     after: "%",
     most: 100,
     example: "10",
-    // An after-tax amount is enough by itself.
-    ...needsOrZero(!a.afterTax && (saved.k401 != null || a.k401Type != null)),
+    // For someone new to it, an after-tax amount is enough by itself.
+    ...needsOrZero(saved.k401 != null || (!a.afterTax && a.k401Type != null)),
   }),
   k401Type: (a) => ({
     kind: "choice",
@@ -342,21 +348,30 @@ const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
     spending: ["spending" as const],
     filing: ["filing" as const],
     age: ["age" as const],
+    // Four at most. The HSA gives way, since its limit is the smallest and its own part of the flow asks too.
     shortfall: [
       ...(a.k401 ? ["k401" as const] : []),
+      ...(a.afterTax ? ["afterTax" as const] : []),
+      ...(a.hsa && !(a.k401 && a.afterTax && a.stock) ? ["hsa" as const] : []),
       ...(a.stock ? ["sales" as const] : []),
       "spending" as const,
     ],
   })[form];
 
-/** What a group asks right now. Never more than four. */
-export const questionsIn = (form: Form | "basics", a: Answers, saved: Answers) =>
-  ids(form, a).map((id): Question => {
+/** Other groups have a heading that says what these are for. */
+const LABELS_ALONE: Partial<Record<keyof Answers, string>> = {
+  k401: "Share of salary you put in a 401(k)",
+  hsa: "What you put in an HSA, per year",
+};
+/**
+ * What a group asks right now. Never more than four. `opened` is the answers when it opened: what's behind a
+ * shortfall is settled then, so a question doesn't leave while they're answering it.
+ */
+export const questionsIn = (form: Form | "basics", a: Answers, saved: Answers, opened = a) =>
+  ids(form, form === "shortfall" ? opened : a).map((id): Question => {
     const question = QUESTIONS[id](a, saved);
-    // Other groups have a heading that says what this is a share of.
-    return form === "shortfall" && id === "k401"
-      ? { ...question, label: "Share of salary you put in a 401(k)" }
-      : question;
+    const label = form === "shortfall" && LABELS_ALONE[id];
+    return label ? { ...question, label } : question;
   });
 
 /**

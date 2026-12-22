@@ -23,6 +23,9 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **Text that can be read two ways is never guessed at.** "180.000,50" gets an error. A typed $ or % picks the unit.
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
+- **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
+- **A first salary stays while it's being corrected,** at the last number we could use, so the sample doesn't come back.
+- **"From savings" asks what can cause it,** four questions at most. With all five, the HSA is left to its own bar.
 - **The page asks for one state.** Choosing another replaces every saved state, so an old one never stays behind.
 - **A typed tax rate belongs to its state.** Choosing another state asks again.
 
