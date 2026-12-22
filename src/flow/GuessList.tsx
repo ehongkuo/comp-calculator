@@ -2,7 +2,7 @@ import { useState } from "react";
 import { TAX_YEAR } from "../math/fromPay";
 import type { Guess, Topic } from "./words";
 
-/** On phones, the rest wait behind a button so the list stays short. */
+/** The rest wait behind a button so the list stays short. */
 const FIRST = 3;
 
 /** What we assumed. Tapping one opens the question that replaces it, and then it leaves the list. */
@@ -16,7 +16,7 @@ export function GuessList(props: {
   const [showsAll, setShowsAll] = useState(false);
   const asked = props.guesses.flatMap((g) => (g.asks ? [{ ...g.asks, text: g.text }] : []));
   // Hiding a single row would save nothing, since the button takes a row too.
-  const isShort = props.isPhone && !showsAll && asked.length > FIRST + 1;
+  const isShort = !showsAll && asked.length > FIRST + 1;
   const listed = isShort ? asked.slice(0, FIRST) : asked;
   return (
     <section className="guesses" data-rows={props.isPhone || undefined} aria-label="We assumed">
