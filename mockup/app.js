@@ -275,6 +275,7 @@ document.addEventListener("keydown", (ev) => {
   else if (ev.key === "Escape") { if (panel) close(); else if (sel) { sel = null; draw(true); } }
 });
 const resize = new ResizeObserver(() => { if (shown) paint(shown, shown.spend, shown.top, shown.most); });
+$("result").addEventListener("animationend", () => $("result").classList.remove("arrive")); // Play once, not again on every resize.
 const start = (saved) => { if (saved?.job) ({ job, own, started, year, per } = saved); draw(true); resize.observe($("result")); };
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ job, own, started, year, per }));

@@ -73,7 +73,7 @@ try {
     await tap('#next [data-add="stock"]'); await type("#stock", "240k"); await tap("#vest-later"); await look("4-add-stock");
     await tap('#next [data-add="k401"]'); await type("#k401", "8"); await tap("#done");
     console.log(`${size}: full job in ${taps} interactions, counting every tap`); assert(taps <= 10);
-    await look("5-full"); await look("5-full-page", true); p = await parts(); assert(p.bonus && p.vest && p.k401);
+    await look("5-full"); await look("5-full-page", true); await wait(500); assert.equal(await js("document.querySelector('#result').classList.contains('arrive')"), phone, "the arrival fade plays once"); p = await parts(); assert(p.bonus && p.vest && p.k401);
     // Edit from the flow. Other answers stay.
     await tap('button[data-n="bonus"], g[data-n="bonus"] .hit'); await look("6-edit-from-flow"); await tap("#bonus-unit-\\$"); assert.equal(await js("document.querySelector('#bonus').value"), "18,000"); await tap("#done"); assert.equal((await parts()).vest, p.vest);
     await tap('button[data-n="federal"], g[data-n="federal"] .hit'); await look("7-federal"); await tap("#filing-married"); await tap("#done"); assert.doesNotMatch((await parts()).state, /guess/);
