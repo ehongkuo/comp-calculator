@@ -17,7 +17,8 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 ## Job
 
 - **Start date**, and whether it's an offer or a current job.
-- **Places:** a list of states with the date each one starts. Usually one.
+- **Places:** a list of states with the date each one starts. Usually one. If we don't have a state's tax rules, the
+  person can enter its tax rate.
 - **Share price** today, if known.
 - **Pieces of pay:** a list, so a job can have any number of each.
 

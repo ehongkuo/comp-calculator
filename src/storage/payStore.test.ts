@@ -1,0 +1,259 @@
+import { expect, test } from "vitest";
+import type { Job, PayRecord } from "../model/pay";
+import { emptyRecord, SAMPLE_JOB_ID } from "../model/start";
+import { isPayRecord } from "./check";
+import { createPayStore, KEY } from "./payStore";
+import { UPGRADES, VERSION } from "./upgrades";
+
+const typed = <T>(value: T) => ({ value, source: "typed" as const });
+const fromDocument = <T>(value: T) => ({ value, source: "document" as const });
+const assumed = <T>(value: T) => ({ value, source: "assumed" as const });
+
+/** Made-up numbers, with every kind of pay and every source. */
+const job: Job = {
+  id: "job-1",
+  type: typed("offer"),
+  start: typed("2026-09-01"),
+  places: [
+    { state: typed("CA"), taxRatePercent: null, start: null },
+    { state: typed("OR"), taxRatePercent: typed(8), start: typed("2027-07-01") },
+  ],
+  sharePrice: typed(50),
+  pay: [
+    { kind: "salary", id: "a", yearly: fromDocument(180000), start: null },
+    {
+      kind: "bonus",
+      id: "b",
+      amount: typed({ unit: "percent", amount: 10 }),
+      paidInMonth: assumed(3),
+    },
+    {
+      kind: "oneTimeCash",
+      id: "c",
+      total: typed(20000),
+      payments: assumed([{ monthsAfterStart: 0, percent: 100 }]),
+    },
+    {
+      kind: "stockGrant",
+      id: "d",
+      total: typed({ unit: "dollars", amount: 200000 }),
+      grantPrice: null,
+      start: null,
+      vesting: assumed(
+        [12, 24, 36, 48].map((monthsAfterStart) => ({ monthsAfterStart, percent: 25 })),
+      ),
+    },
+    {
+      kind: "employerSavings",
+      id: "e",
+      match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+      hsaYearly: typed(500),
+    },
+    {
+      kind: "stockPurchasePlan",
+      id: "f",
+      discountPercent: typed(15),
+      looksBack: assumed(true),
+      purchaseMonths: assumed([5, 11]),
+    },
+    { kind: "deduction", id: "g", yearly: typed(2400), beforeTax: assumed(true) },
+  ],
+};
+const record: PayRecord = {
+  person: {
+    ...emptyRecord().person,
+    age: typed(30),
+    earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }),
+    monthlySpending: typed(4000),
+  },
+  jobs: [job],
+};
+const saved = (version: unknown = VERSION, shape: object = record) =>
+  JSON.stringify({ version, ...shape });
+
+/** A stand-in for the browser's storage. `fail` makes every read and write throw. */
+function browser(text?: string) {
+  const data = new Map<string, string>(text === undefined ? [] : [[KEY, text]]);
+  const fake = {
+    fail: null as Error | null,
+    failWrites: null as Error | null,
+    text: () => data.get(KEY),
+    write: (next: string) => data.set(KEY, next),
+    open: () =>
+      createPayStore({
+        storage: () => {
+          if (fake.fail) throw fake.fail;
+          return {
+            getItem: (key: string) => data.get(key) ?? null,
+            setItem: (key: string, value: string) => {
+              if (fake.failWrites) throw fake.failWrites;
+              data.set(key, value);
+            },
+            removeItem: (key: string) => data.delete(key),
+          } as unknown as Storage;
+        },
+      }),
+  };
+  return fake;
+}
+
+test("starts empty, and saves nothing until something is entered", () => {
+  const b = browser();
+  expect(b.open().get()).toEqual({ record: emptyRecord(), hasData: false, problem: null });
+  expect(b.text()).toBeUndefined();
+});
+
+test("a reload brings back every detail and where it came from", () => {
+  const b = browser();
+  b.open().update(() => record);
+  expect(b.open().get()).toEqual({ record, hasData: true, problem: null });
+});
+
+test("saves inputs and a version number, and nothing else", () => {
+  const b = browser();
+  b.open().update(() => record);
+  expect(Object.keys(JSON.parse(b.text() ?? "")).sort()).toEqual(["jobs", "person", "version"]);
+});
+
+test("clearing removes it from the browser and the screen", () => {
+  const b = browser(saved());
+  const store = b.open();
+  store.clear();
+  expect(b.text()).toBeUndefined();
+  expect(store.get()).toEqual({ record: emptyRecord(), hasData: false, problem: null });
+});
+
+test("never saves the sample as the person's own", () => {
+  const b = browser(saved());
+  const sample = { ...job, id: SAMPLE_JOB_ID };
+  expect(() => b.open().update((r) => ({ ...r, jobs: [...r.jobs, sample] }))).toThrow(/sample/);
+  expect(b.text()).toBe(saved());
+});
+
+test("refuses a change that wouldn't load again", () => {
+  const b = browser(saved());
+  const store = b.open();
+  const broken = { ...record, jobs: [{ ...job, sharePrice: typed(Number.NaN) }] };
+  expect(() => store.update(() => broken)).toThrow(/data model/);
+  expect(store.get().record).toEqual(record);
+  expect(b.text()).toBe(saved());
+});
+
+test.each([
+  ["not JSON", "{"],
+  ["not a record", "null"],
+  ["no version", JSON.stringify(record)],
+  ["a version that never existed", saved(0)],
+  ["a missing part", saved(VERSION, { jobs: [] })],
+  ["a wrong value", saved(VERSION, { ...record, jobs: [{ ...job, sharePrice: typed("50") }] })],
+])("leaves damaged data alone until it's cleared: %s", (_, text) => {
+  const b = browser(text);
+  const store = b.open();
+  expect(store.get()).toEqual({ record: emptyRecord(), hasData: true, problem: "damaged" });
+
+  store.update(() => record);
+  expect(store.get()).toEqual({ record, hasData: true, problem: "damaged" });
+  expect(b.text()).toBe(text);
+
+  store.clear();
+  store.update(() => record);
+  expect(b.open().get()).toEqual({ record, hasData: true, problem: null });
+});
+
+test("leaves data from a newer version alone", () => {
+  const newer = JSON.stringify({ version: VERSION + 1, somethingNew: true });
+  const b = browser(newer);
+  const store = b.open();
+  store.update(() => record);
+  expect(store.get().problem).toBe("newer");
+  expect(b.text()).toBe(newer);
+});
+
+test("still works when the browser doesn't allow storage", () => {
+  const b = browser();
+  b.fail = new Error("Access denied");
+  const store = b.open();
+  expect(store.get().problem).toBe("unavailable");
+  store.update(() => record);
+  expect(store.get()).toEqual({ record, hasData: true, problem: "unavailable" });
+
+  b.fail = null;
+  store.update((r) => ({ ...r }));
+  expect(b.open().get()).toEqual({ record, hasData: true, problem: null });
+});
+
+test("doesn't claim data is cleared when the browser refused", () => {
+  const b = browser(saved());
+  const store = b.open();
+  b.fail = new Error("Access denied");
+  store.clear();
+  expect(store.get()).toMatchObject({ hasData: true, problem: "unavailable" });
+});
+
+test("when space runs out, keeps the last save and the change on screen", () => {
+  const b = browser(saved());
+  const store = b.open();
+  b.failWrites = new DOMException("Too big", "QuotaExceededError");
+  store.update((r) => ({ ...r, jobs: [] }));
+  expect(store.get()).toMatchObject({ record: { jobs: [] }, problem: "full" });
+  expect(b.text()).toBe(saved());
+});
+
+test("two open tabs don't undo each other's changes", () => {
+  const b = browser(saved());
+  const [one, two] = [b.open(), b.open()];
+  one.update((r) => ({ ...r, person: { ...r.person, age: typed(31) } }));
+  two.update((r) => ({ ...r, person: { ...r.person, monthlySpending: typed(5000) } }));
+  expect(b.open().get().record.person).toMatchObject({
+    age: typed(31),
+    monthlySpending: typed(5000),
+  });
+  one.clear();
+  two.refresh();
+  expect(two.get().hasData).toBe(false);
+});
+
+test("an older version upgrades step by step without losing anything", () => {
+  // Pretend later versions: 2 renames a detail, and 3 adds one.
+  type Later = PayRecord & { notes: string };
+  const b = browser(saved(1, { ...record, extra: "kept" }));
+  const open = () =>
+    createPayStore({
+      storage: () =>
+        ({
+          getItem: () => b.text() ?? null,
+          setItem: (_: string, text: string) => b.write(text),
+        }) as unknown as Storage,
+      version: 3,
+      upgrades: {
+        1: ({ jobs, ...rest }) => ({ ...rest, work: jobs }),
+        2: ({ work, ...rest }) => ({ ...rest, jobs: work, notes: "" }),
+      },
+      isValid: (x): x is Later => isPayRecord(x) && "notes" in x,
+    });
+  const upgraded = { ...record, extra: "kept", notes: "" };
+  const store = open();
+  expect(store.get()).toEqual({ record: upgraded, hasData: true, problem: null });
+  // Loading alone leaves the older copy in place. The next change saves the new version.
+  expect(JSON.parse(b.text() ?? "").version).toBe(1);
+  store.update((r) => ({ ...r }));
+  expect(JSON.parse(b.text() ?? "")).toEqual({ version: 3, ...upgraded });
+  expect(open().get().record).toEqual(upgraded);
+});
+
+test("an upgrade that fails leaves the older data alone", () => {
+  const b = browser(saved(1));
+  const store = createPayStore({
+    storage: () => ({ getItem: () => b.text() ?? null }) as unknown as Storage,
+    version: 2,
+    upgrades: {},
+  });
+  expect(store.get().problem).toBe("damaged");
+  expect(b.text()).toBe(saved(1));
+});
+
+test("every older version has an upgrade", () => {
+  expect(Object.keys(UPGRADES).map(Number)).toEqual(
+    Array.from({ length: VERSION - 1 }, (_, i) => i + 1),
+  );
+});

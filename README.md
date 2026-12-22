@@ -36,8 +36,9 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 | Folder | Holds |
 |---|---|
 | `src/styles/tokens.css` | Colors, type, spacing and corners from [DESIGN.md](DESIGN.md) |
+| `src/model/` | What a person can enter, from the [data model](docs/data-model.md) |
 | `src/math/` | Tax and pay math |
-| `src/storage/` | Saved data |
+| `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
 
 The typeface, Hanken Grotesk, is in `src/fonts/` under the [SIL Open Font License](src/fonts/OFL.txt).
