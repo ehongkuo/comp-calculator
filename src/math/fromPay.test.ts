@@ -1,0 +1,272 @@
+import { describe, expect, test } from "vitest";
+import type { Job, Person, Piece, Step, Value } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import { calculatePay } from "./compensation";
+import { fromPay } from "./fromPay";
+
+// The made-up packages from docs/data-model.md, plus the choices a person can make.
+const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
+const evenly = (first: number, every: number, last: number): Step[] => {
+  const months = Array.from({ length: (last - first) / every + 1 }, (_, i) => first + i * every);
+  return months.map((m, i) => ({
+    monthsAfterStart: m,
+    percent: ((i === 0 ? m : every) / last) * 100,
+  }));
+};
+const salary = (yearly: number, start: string | null = null): Piece => ({
+  kind: "salary",
+  id: `salary-${start}`,
+  yearly: typed(yearly),
+  start: start ? typed(start) : null,
+});
+const grant = (amount: number, vesting: Step[], start: string | null = null): Piece => ({
+  kind: "stockGrant",
+  id: "grant",
+  total: typed({ unit: "dollars", amount }),
+  grantPrice: typed(50),
+  start: start ? typed(start) : null,
+  vesting: typed(vesting),
+});
+const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
+  id: "job",
+  type: typed("offer"),
+  start: null,
+  places: [{ state: typed(state), start: null }],
+  sharePrice: typed(50),
+  pay,
+  ...changes,
+});
+const person = (
+  changes: Partial<Person> = {},
+  choices: Partial<Person["choices"]> = {},
+): Person => {
+  const { person: base } = emptyRecord();
+  return { ...base, ...changes, choices: { ...base.choices, ...choices } };
+};
+const translate = (who: Person, what: Job, year = 1) => {
+  const t = fromPay(who, what, year);
+  if (!t.ok) throw new Error(JSON.stringify(t.problems));
+  return { ...t, result: calculatePay(t.input) };
+};
+const stockIn = (what: Job, year: number) => translate(person(), what, year).result.rsuGross;
+
+describe("packages from the data model", () => {
+  test("salary only, Texas", () => {
+    const { result } = translate(person(), job("TX", [salary(120000)]));
+    // 120,000 - 16,100 = 103,900: 5,800 + 22% of the amount over 50,400. Payroll tax is 7.65%.
+    expect(result.taxes.federal).toBeCloseTo(5800 + 0.22 * 53500, 2);
+    expect(result.taxes.total).toBeCloseTo(17570 + 9180, 2);
+    expect(result.afterTaxCash).toBeCloseTo(120000 - 26750, 2);
+  });
+  test("salary, bonus and $200,000 over 4 years with a 1-year wait", () => {
+    const bonus: Piece = {
+      kind: "bonus",
+      id: "bonus",
+      amount: typed({ unit: "percent", amount: 10 }),
+      paidInMonth: null,
+    };
+    const what = job("CA", [salary(180000), bonus, grant(200000, evenly(12, 3, 48))]);
+    expect([1, 2, 3, 4, 5].map((y) => Math.round(stockIn(what, y)))).toEqual([
+      50000, 50000, 50000, 50000, 0,
+    ]);
+    expect(translate(person(), what).result.bonus).toBeCloseTo(18000, 2);
+  });
+  test("stock up front pays $120,000 in year 1 and $30,000 in year 4", () => {
+    const steps = [40, 30, 20, 10].map((percent, i) => ({
+      monthsAfterStart: 12 * (i + 1),
+      percent,
+    }));
+    const what = job("CA", [salary(180000), grant(300000, steps)]);
+    expect(stockIn(what, 1)).toBeCloseTo(120000, 2);
+    expect(stockIn(what, 4)).toBeCloseTo(30000, 2);
+  });
+  test("a sign-on paid over 2 years", () => {
+    const signOn: Piece = {
+      kind: "oneTimeCash",
+      id: "sign-on",
+      total: typed(60000),
+      payments: typed([
+        { monthsAfterStart: 0, percent: 50 },
+        { monthsAfterStart: 12, percent: 50 },
+      ]),
+    };
+    const what = job("CA", [salary(180000), signOn]);
+    const cash = [1, 2, 3].map((y) => translate(person(), what, y).cash.oneTimeCash);
+    expect(cash).toEqual([30000, 30000, 0]);
+    expect(translate(person(), what).result.bonus).toBeCloseTo(30000, 2);
+  });
+  test("two grants that overlap, the second a year later", () => {
+    const what = job(
+      "CA",
+      [
+        salary(180000),
+        grant(200000, evenly(12, 3, 48)),
+        grant(80000, evenly(3, 3, 48), "2025-03-01"),
+      ],
+      { start: typed("2024-03-01") },
+    );
+    expect(stockIn(what, 1)).toBeCloseTo(50000, 2);
+    expect(stockIn(what, 2)).toBeCloseTo(70000, 2);
+    expect(stockIn(what, 5)).toBeCloseTo(20000, 2);
+  });
+  test("moving states mid-year uses the first state until the next year of the job", () => {
+    const places = [
+      { state: typed("CA"), start: null },
+      { state: typed("WA"), start: typed("2026-07-01") },
+    ];
+    const what = job("CA", [salary(180000)], { start: typed("2026-01-01"), places });
+    expect(translate(person(), what)).toMatchObject({
+      input: { tax: { state: "CA" } },
+      assumptions: expect.arrayContaining(["firstStateAllYear"]),
+    });
+    expect(translate(person(), what, 2).input.tax.state).toBe("none");
+  });
+  test("shares with no dollar amount", () => {
+    const shares: Piece = {
+      kind: "stockGrant",
+      id: "shares",
+      total: typed({ unit: "shares", amount: 1800 }),
+      grantPrice: null,
+      start: null,
+      vesting: typed(evenly(12, 12, 36)),
+    };
+    expect(stockIn(job("CA", [salary(180000)].concat(shares)), 1)).toBeCloseTo(30000, 2);
+    expect(fromPay(person(), job("CA", [salary(180000), shares], { sharePrice: null }))).toEqual({
+      ok: false,
+      problems: [{ kind: "missing", what: "sharePrice" }],
+    });
+  });
+});
+
+test("a price change moves the stock, not the number of shares", () => {
+  const what = job("CA", [salary(180000), grant(200000, evenly(12, 3, 48))]);
+  expect(stockIn({ ...what, sharePrice: typed(75) }, 1)).toBeCloseTo(75000, 2);
+  const unknown = translate(person(), { ...what, sharePrice: null });
+  expect(unknown.result.rsuGross).toBeCloseTo(50000, 2);
+  expect(unknown.assumptions).toContain("vestsAtGrantPrice");
+});
+
+test("a raise counts from the month it starts", () => {
+  const what = job("CA", [salary(120000), salary(180000, "2026-07-01")], {
+    start: typed("2026-01-01"),
+  });
+  expect(translate(person(), what).input.salary).toBeCloseTo(150000, 2);
+  expect(translate(person(), what, 2).input.salary).toBeCloseTo(180000, 2);
+});
+
+describe("choices and savings", () => {
+  const savings: Piece = {
+    kind: "employerSavings",
+    id: "savings",
+    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+    hsaYearly: typed(1000),
+  };
+  test("401(k) with a match, HSA and an after-tax 401(k)", () => {
+    const who = person(
+      {},
+      {
+        percent401k: typed(10),
+        type401k: typed("roth"),
+        afterTax401kYearly: typed(5000),
+        hsaYearly: typed(2000),
+      },
+    );
+    const { contributions } = translate(who, job("CA", [salary(180000), savings])).result;
+    expect(contributions).toMatchObject({
+      traditional: 0,
+      mega: 5000,
+      hsa: 2000,
+      hsaEmployer: 1000,
+    });
+    expect(contributions.roth).toBeCloseTo(18000, 2);
+    expect(contributions.employer).toBeCloseTo(5400, 2);
+  });
+  test("a match limit in dollars", () => {
+    const dollars: Piece = {
+      ...savings,
+      match401k: { ratePercent: typed(100), limit: typed({ unit: "dollars", amount: 4000 }) },
+    } as Piece;
+    const who = person({}, { percent401k: typed(10) });
+    for (const yearly of [180000, 500000]) {
+      const { result } = translate(who, job("CA", [salary(yearly), dollars]));
+      expect(result.contributions.employer).toBeCloseTo(4000, 2);
+    }
+  });
+  test("what happens to shares", () => {
+    const what = job("CA", [salary(180000), grant(200000, evenly(12, 3, 48))]);
+    const kept = (choice: "sellForTax" | "sellAll" | "keepAll") =>
+      translate(person({}, { whenSharesVest: typed(choice) }), what).result.stockAssets;
+    expect(kept("sellAll")).toBe(0);
+    expect(kept("keepAll")).toBeCloseTo(50000, 2);
+    expect(kept("sellForTax")).toBeGreaterThan(25000);
+    expect(kept("sellForTax")).toBeLessThan(35000);
+  });
+  test.each([[[6, 12]], [[5, 11]], [[3, 6, 9, 12]], [[2, 11]]])(
+    "a stock purchase plan that buys in months %j",
+    (months) => {
+      const plan: Piece = {
+        kind: "stockPurchasePlan",
+        id: "plan",
+        discountPercent: typed(15),
+        looksBack: typed(true),
+        purchaseMonths: typed(months),
+      };
+      const who = person({}, { stockPurchasePercent: typed(10) });
+      const t = translate(who, job("CA", [salary(120000), plan]));
+      // 12,000 of deductions buys stock worth 12,000 / 0.85, sold right away.
+      expect(t.result.espp.ordinary / (12000 / 0.85 - 12000)).toBeCloseTo(1, 1);
+      expect(t.assumptions.includes("onePurchaseAYear")).toBe(months[0] === 2);
+      expect(t.result.espp.lots.at(-1)?.purchaseDate.slice(0, 7)).toBe(
+        `2026-${String(months.at(-1)).padStart(2, "0")}`,
+      );
+    },
+  );
+  test("deductions, before and after tax", () => {
+    const deduction = (yearly: number, beforeTax: boolean): Piece => ({
+      kind: "deduction",
+      id: `${beforeTax}`,
+      yearly: typed(yearly),
+      beforeTax: typed(beforeTax),
+    });
+    const what = job("CA", [salary(180000), deduction(2400, true), deduction(600, false)]);
+    const { result } = translate(person(), what);
+    expect(result.benefits).toBeCloseTo(3000, 2);
+    expect(result.income.payrollDeduction).toBeCloseTo(2400, 2);
+  });
+});
+
+test("household income is a spouse's pay when filing jointly, and other income when single", () => {
+  const what = job("CA", [salary(180000)]);
+  const otherHouseholdIncome = typed(60000);
+  const joint = translate(person({ otherHouseholdIncome, filing: typed("marriedJointly") }), what);
+  expect(joint.result.income).toMatchObject({ spouse: 60000, ordinary: 0 });
+  expect(joint.assumptions).toContain("otherIncomeIsSpousePay");
+  expect(translate(person({ otherHouseholdIncome }), what).result.income).toMatchObject({
+    spouse: 0,
+    ordinary: 60000,
+  });
+});
+
+test("says what's missing instead of guessing", () => {
+  expect(fromPay(person(), { ...job("CA", []), places: [] })).toEqual({
+    ok: false,
+    problems: [
+      { kind: "missing", what: "salary" },
+      { kind: "missing", what: "state" },
+    ],
+  });
+  expect(fromPay(person(), job("NY", [salary(180000)]))).toEqual({
+    ok: false,
+    problems: [{ kind: "unsupportedState", state: "NY" }],
+  });
+  const half = grant(100000, [{ monthsAfterStart: 12, percent: 50 }]);
+  expect(fromPay(person(), job("CA", [salary(180000), half]))).toEqual({
+    ok: false,
+    problems: [{ kind: "not100Percent", pieceId: "grant" }],
+  });
+  const dated = grant(100000, evenly(12, 12, 48), "2026-03-01");
+  expect(fromPay(person(), job("CA", [salary(180000), dated]))).toEqual({
+    ok: false,
+    problems: [{ kind: "missing", what: "jobStart" }],
+  });
+});
