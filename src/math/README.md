@@ -66,7 +66,7 @@ the same in both years.
 | HSA money counts as wages in California                                              | [EDD DE 231TP](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231tp.pdf)                                                                                                                                                                 |
 | Tax in a year with a move: a full year's tax, times California's share of the income | 2025: [Form 540NR booklet](https://www.ftb.ca.gov/forms/2025/2025-540nr-booklet.html), lines 32 to 39 and 72, [Publication 1100](https://www.ftb.ca.gov/forms/misc/1100.html)                                                               |
 | Stock that vests, and stock plan discounts, after leaving California                 | [Publication 1004](https://www.ftb.ca.gov/forms/misc/1004.html), 2015, still current. [FTB residency manual](https://www.ftb.ca.gov/tax-pros/procedures/residency-and-sourcing-technical-manual-disclosure.pdf), January 2026, section 3275 |
-| Bonuses and sign-on cash after leaving California                                    | FTB residency manual, sections 3220 and 3990                                                                                                                                                                                                |
+| Bonuses, sign-on and moving cash after leaving California                            | FTB residency manual, sections 3220, 3235 and 3990                                                                                                                                                                                          |
 | California withholding and disability insurance after a move                         | [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf), [DE 231SK](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231sk.pdf), [DE 231D](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231d.pdf)                       |
 | Social Security with two employers in a year                                         | [Topic 608](https://www.irs.gov/taxtopics/tc608)                                                                                                                                                                                            |
 | One 401(k) limit across employers                                                    | [IRS](https://www.irs.gov/retirement-plans/how-much-salary-can-you-defer-if-youre-eligible-for-more-than-one-retirement-plan)                                                                                                               |
@@ -103,12 +103,15 @@ What we assumed, where the rules leave room or we don't ask:
 - **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
 - **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who
   leaves early. California treats one that never has to be paid back differently.
+- **Moving cash** is treated like sign-on cash, because one-time cash doesn't say which it is. California doesn't tax
+  someone who has left on payments for moving out, so its part can be too high.
 - **A spouse** moves too, and other income arrives evenly through the year.
 - **A state with a typed rate** taxes only what arrives while they live there. It may really tax more after a move.
 - **No dollar is taxed by two states,** so credits for another state's tax aren't needed yet.
 
 In a **real tax year**:
 
+- **Places before the job starts** count, since someone may have moved for it.
 - **Pay from another job** was earned in the state they lived in on January 1, with nothing saved in its 401(k) or HSA.
   We don't know what that employer withheld, so `taxBalance` includes the tax on that pay.
 - **The first bonus** covers only the months worked before it.
@@ -128,6 +131,7 @@ leaves in `places.ts`. If two states do that, each one's credit for the other's 
 | Flat state rate typed by the person                   | Subtracted California's standard deduction, and withheld California's rate from bonuses and stock | Uses only the typed rate                        |
 | California disability insurance on employer HSA money | In the yearly bill, not in paychecks                                                              | In both                                         |
 | Two bonuses in different months                       | Both withheld from in the first one's month                                                       | Each in its own month                           |
+| One-time cash                                         | Paid and withheld from in the bonus month                                                         | On its own dates                                |
 | Roth IRA phase-out                                    | No minimum                                                                                        | $200 minimum until it reaches zero              |
 
 ## Not covered

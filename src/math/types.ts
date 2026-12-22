@@ -36,6 +36,9 @@ export type Grant = {
 /** Somewhere they live and work, and the months after the tax year starts when it begins. Can be negative. */
 export type WorkPlace = Pick<TaxSettings, "state" | "customStateRate"> & { from: number };
 
+/** A yearly salary, and the months after the tax year starts when it begins and ends. */
+export type SalaryPeriod = { yearly: number; from: number; to: number };
+
 /** Cash paid once, on or after a date. */
 export type CashPayment = {
   date: string;
@@ -247,8 +250,8 @@ export type PayInput = {
   earnedElsewhere: number;
   /** Every place that matters this year, in order, when there's more than one. Used instead of `tax.state`. */
   places?: WorkPlace[] | undefined;
-  /** What the salary comes to in each month, when a raise or a start date makes them differ. */
-  salaryByMonth?: number[] | undefined;
+  /** Each salary and when it's paid, for splitting the year after a move. Leave out when it's the same all year. */
+  salaries?: SalaryPeriod[] | undefined;
   frequency: PayFrequency;
   /** Any one payday, for weekly and biweekly pay. */
   firstPayday: string;

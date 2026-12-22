@@ -2,6 +2,7 @@ import { equityYear, paydays, type YearOptions } from "./equity";
 import { sellLot } from "./espp";
 import { applyWithholding, buildCalendar, sum as centSum } from "./payrollCalendar";
 import {
+  ALL_YEAR,
   addShares,
   isSameState,
   monthsInto,
@@ -10,9 +11,9 @@ import {
   payShares,
   placeAt,
   placesIn,
+  salaryShares,
   statesAmong,
   vestShares,
-  yearShares,
 } from "./places";
 import {
   calculateTax,
@@ -378,8 +379,8 @@ export function calculatePay(
   function splitBetweenStates() {
     const places = placesIn(c, year);
     if (!places) return null;
-    const salaryShares = yearShares(places, c.salaryByMonth ?? Array(12).fill(1));
-    const steady = yearShares(places, Array(12).fill(1));
+    const ofSalary = salaryShares(places, c.salaries ?? ALL_YEAR);
+    const steady = salaryShares(places, ALL_YEAR);
     const at = (date: string) => monthsInto(date, year);
     const vests = eq.rsuVests.map((v) => ({
       amount: v.value,
@@ -396,7 +397,8 @@ export function calculatePay(
     const discounts = sales.map((x) => ({
       amount: x.ordinary,
       shares: payShares(places, at(x.saleDate), [
-        at(x.grantDate),
+        // Someone who joins partway through an offering earns it from their first day.
+        Math.max(at(x.grantDate), c.espp.employmentStart ? at(c.espp.employmentStart) : -Infinity),
         monthsThrough(x.purchaseDate, year),
       ]),
     }));
@@ -422,7 +424,7 @@ export function calculatePay(
     const start = places[placeAt(places, 0)];
     const first = states.findIndex((s) => start && isSameState(s, start));
     const parts = states.map((place, i) => {
-      const own = salaryShares[i] ?? 0;
+      const own = ofSalary[i] ?? 0;
       const even = steady[i] ?? 0;
       const elsewhere = i === first ? earnedElsewhere : 0;
       const cash = restOfWages * own + elsewhere;
@@ -455,9 +457,9 @@ export function calculatePay(
       /** The part of each kind of pay that each state taxes, in the same order. */
       shares: states.map(
         (_, i): Partial<Record<SourceId, number>> => ({
-          salary: salaryShares[i] ?? 0,
-          imputed: salaryShares[i] ?? 0,
-          "espp-spread": salaryShares[i] ?? 0,
+          salary: ofSalary[i] ?? 0,
+          imputed: ofSalary[i] ?? 0,
+          "espp-spread": ofSalary[i] ?? 0,
           bonus: portion(bonuses, i),
           rsu: portion(rsu, i),
           espp: portion(

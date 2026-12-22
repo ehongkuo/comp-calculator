@@ -100,10 +100,56 @@ test("after leaving California, the words say what it still taxes", () => {
   expect(second.flow.parts.state).toBeGreaterThan(0);
   for (const year of [first, second]) {
     expect(say("state", year)).toContain("An estimate of tax for California, after a move.");
-    expect(notes(what, year).join()).toContain("After someone leaves California");
+    expect(notes(what, year).join()).toContain("Each state taxes what’s paid while someone lives");
   }
   expect(notes(what, first).join()).toContain("Washington takes a small payroll contribution");
-  expect(assumedIn(second, what)).toContain("stock and bonuses are earned evenly");
+  // Nothing arrives after the move in year 1. Stock does in year 2.
+  expect(assumedIn(first, what)).not.toContain("built up evenly");
+  expect(assumedIn(second, what)).toContain("stock built up evenly until paid");
+  expect(notes(what, second).join()).toContain("California also taxes its part");
+  expect(notes(what, second).join()).not.toContain("may tax that part too");
+});
+
+describe("a move's other guesses are on screen", () => {
+  const start = typed("2026-01-01");
+  const signOn: Piece = {
+    kind: "oneTimeCash",
+    id: "sign-on",
+    total: typed(30000),
+    payments: typed([{ monthsAfterStart: 9, percent: 100 }]),
+  };
+  const leaving = [place("CA", null, null), place("OR", 9, "2026-07-01")];
+  test("sign-on cash paid after leaving California", () => {
+    const what = job({ start, places: leaving, pay: [salary, signOn] });
+    const year = yearsOf(person, what)[0] as Year;
+    expect(assumedIn(year, what)).toContain("sign-on cash built up evenly until paid");
+    const text = notes(what, year).join();
+    expect(text).toContain("Oregon may tax that part too");
+    expect(text).toContain("cash for moving away");
+  });
+  test("a spouse who moves too marks the taxes that depends on", () => {
+    const who = choosing(
+      {},
+      { filing: typed("marriedJointly"), otherHouseholdIncome: typed(90000) },
+    );
+    const what = job({ start, places: leaving });
+    const year = yearsOf(who, what)[0] as Year;
+    const guess = guesses(who, what, year).find((g) => g.text === "your spouse moves too");
+    expect(guess?.marks.sort()).toEqual(["payroll", "state", "taxes"]);
+    expect(assumedIn(yearsOf(who, job())[0] as Year, job(), who)).not.toContain("moves too");
+    const single = choosing({}, { otherHouseholdIncome: typed(90000) });
+    expect(assumedIn(yearsOf(single, what)[0] as Year, what, single)).toContain(
+      "your other income moves with you",
+    );
+  });
+  test("a move into California says nothing about leaving it", () => {
+    const places = [place("WA", null, null), place("CA", null, "2026-07-01")];
+    const what = job({ start, places, pay: [salary, signOn, grant("a", 40)] });
+    const year = yearsOf(person, what)[0] as Year;
+    const text = `${assumedIn(year, what)} ${notes(what, year).join()}`;
+    expect(text).toContain("even if it was earned before they moved in");
+    expect(text).not.toMatch(/leav|built up evenly|moving out/);
+  });
 });
 
 describe("California's estimated tax is labeled", () => {

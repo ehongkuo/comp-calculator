@@ -40,6 +40,13 @@ export const percent = (value: number, flow: Flow) =>
 
 export const stateName = (code: string) => STATES[code] ?? code;
 const isIn = (state: string) => (place: Place) => place.state.value === state;
+/** Pay that can be earned in one state and paid in another. */
+const partlyEarned: [PartId, string][] = [
+  ["vesting", "stock"],
+  ["purchasePlan", "stock discounts"],
+  ["bonus", "bonuses"],
+  ["oneTimeCash", "sign-on cash"],
+];
 /** The places taxed at a rate the person typed. */
 const typedRates = (year: Year) =>
   year.places.flatMap((p) =>
@@ -126,10 +133,28 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     otherIncomeIsSpousePay: () => guess("your other income is a spouse’s pay", "payroll"),
     purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
-    splitBetweenStates: () =>
-      year.places.some(isIn("CA")) &&
-      (has("vesting") || has("bonus") || has("oneTimeCash")) &&
-      guess("stock and bonuses are earned evenly over the months before they arrive", "state"),
+    splitBetweenStates: () => {
+      if (!has("otherIncome") || !has("state")) return;
+      const joint = person.filing.value === "marriedJointly";
+      // A spouse's pay owes California's payroll tax while they live there.
+      const payroll: PartId[] = joint && year.places.some(isIn("CA")) ? ["payroll"] : [];
+      guess(
+        joint ? "your spouse moves too" : "your other income moves with you",
+        "state",
+        ...payroll,
+      );
+    },
+    earnedInCalifornia: () => {
+      const paid = partlyEarned.filter(([id]) => has(id)).map(([, name]) => name);
+      // How much is withheld from stock decides how many shares are sold.
+      const kept = has("vesting") && choices.whenSharesVest.value === "sellForTax";
+      if (paid.length)
+        guess(
+          `${joined(paid)} built up evenly until paid`,
+          "state",
+          ...(kept ? (["stock"] as const) : []),
+        );
+    },
     leftStateStopsTaxing: () =>
       guess("a state with a flat rate taxes nothing after a move away", "state"),
     statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
@@ -149,7 +174,8 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
     onlyFirstMatchCounted: () => guess("one employer 401(k) match"),
     payElsewhereLeftOut: () => guess("no pay from another job this year", "federal", "payroll"),
-    payElsewhereSameState: () => guess("the other job was in the same state", "state"),
+    payElsewhereSameState: () =>
+      guess("the other job was where you lived on January 1", "state", "payroll"),
     noSavingsElsewhere: () => guess("nothing was saved at the other job"),
     bonusForMonthsWorked: () => guess("a first bonus covers only the months worked", "bonus"),
     federalTaxEstimated: () => guess("federal tax brackets rise with inflation", "federal"),
@@ -269,10 +295,20 @@ export function notes(job: Job, year: Year): string[] {
     );
   for (const { name } of typedRates(year))
     list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);
-  if (year.places.length > 1 && year.places.some(isIn("CA")))
+  if (year.places.length > 1 && has("state"))
     list.push(
-      "In a year with a move, each state taxes the pay from the months lived there. After someone leaves California, it still taxes stock and bonuses for the months worked there.",
+      "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",
     );
+  if (year.assumptions.includes("earnedInCalifornia")) {
+    const next = typedRates(year).map((r) => r.name);
+    list.push(
+      `California also taxes its part of what’s paid after someone leaves, by the months worked there.${next.length ? ` ${joined(next)} may tax that part too, which isn’t included.` : ""}`,
+    );
+    if (has("oneTimeCash"))
+      list.push(
+        "California doesn’t tax cash for moving away once someone has left. We count it like sign-on cash, so that tax may be too high.",
+      );
+  }
   if (year.assumptions.includes("leftStateStopsTaxing"))
     list.push(
       "A state someone left may still tax some of their stock or bonuses. That isn’t included.",

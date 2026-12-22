@@ -1,6 +1,6 @@
 import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
-import { monthsInto, overlap, payShares } from "./places";
+import { monthsInto, overlap, payShares, placeAt } from "./places";
 import { isCaliforniaEstimate, isFederalEstimate, limits } from "./taxEngine";
 import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
 import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
@@ -34,10 +34,12 @@ export type Assumption =
   | "otherIncomeIsSpousePay"
   | "purchasedSharesSoldRightAway"
   | "onePurchaseAYear"
-  /** More than one state taxes this year. California's part of stock and bonuses goes by the months worked there. */
+  /** More than one state taxes this year. Other household income moves with them. */
   | "splitBetweenStates"
   /** A state whose rules we don't have may still tax stock or bonuses earned there before a move. We leave it out. */
   | "leftStateStopsTaxing"
+  /** Something paid after leaving California was partly earned there, evenly from when it began to when it's paid. */
+  | "earnedInCalifornia"
   | "statePayrollTaxLeftOut"
   | "typedStateRate"
   /** California hasn't published this year's tax tables, so its income tax uses the last ones, raised for inflation. */
@@ -175,17 +177,19 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const salaries = pieces("salary")
     .map((s) => ({ from: startOf(s.start), yearly: s.yearly.value }))
     .sort((a, b) => a.from - b.from);
-  /** Salary paid between two times. The first one counts from the start of the job. */
+  // The first one counts from the start of the job.
+  const periods = salaries.map((s, i) => ({
+    yearly: s.yearly,
+    from: i ? s.from : start,
+    to: salaries[i + 1]?.from ?? Infinity,
+  }));
+  /** Salary paid between two times. */
   const salaryBetween = (from: number, to: number) =>
-    salaries.reduce((n, s, i) => {
-      const [began, ended] = [i ? s.from : start, salaries[i + 1]?.from ?? Infinity];
-      return n + (s.yearly / 12) * overlap(from, to, began, ended);
-    }, 0);
+    periods.reduce((n, s) => n + (s.yearly / 12) * overlap(from, to, s.from, s.to), 0);
   const add = (values: number[]) => values.reduce((n, v) => n + v, 0);
   const monthly = (from: number) =>
     Array.from({ length: 12 }, (_, m) => salaryBetween(from + m, from + m + 1));
-  const salaryByMonth = monthly(0);
-  const salary = add(salaryByMonth);
+  const salary = add(monthly(0));
   if (!(salary > 0)) need("salary");
 
   /** Bonuses in the year, or in the one before it when `year` is -1. */
@@ -261,6 +265,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const bonuses = bonusesIn(0);
   const oneTimeCash = oneTimeCashIn(0);
   const plan = purchasePlan();
+  const joint = person.filing.value === "marriedJointly";
+  const otherIncome = person.otherHouseholdIncome.value;
+  const elsewhere = person.earnedElsewhere?.value;
+  const earnedElsewhere = isTaxYear && elsewhere?.taxYear === taxYear ? elsewhere.amount : 0;
   const places = placesThisYear();
 
   if (problems.length) return { ok: false, problems };
@@ -278,11 +286,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       .filter((d) => d.beforeTax.value === beforeTax)
       .reduce((n, d) => n + (d.yearly.value / 12) * worked, 0);
 
-  const joint = person.filing.value === "marriedJointly";
-  const otherIncome = person.otherHouseholdIncome.value;
   if (joint && otherIncome > 0) assumptions.add("otherIncomeIsSpousePay");
-  const elsewhere = person.earnedElsewhere?.value;
-  const earnedElsewhere = isTaxYear && elsewhere?.taxYear === taxYear ? elsewhere.amount : 0;
   if (elsewhere && !isTaxYear) assumptions.add("payElsewhereLeftOut");
   if (earnedElsewhere > 0) {
     if (job.places.length > 1 || places.work[0]?.state !== "none")
@@ -308,7 +312,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     firstPayday: `${taxYear}-01-08`,
     startDate: isTaxYear && start >= 0 ? job.start?.value : undefined,
     salary,
-    salaryByMonth,
+    salaries: periods,
     cashPayments: [...bonuses, ...oneTimeCash],
     earnedElsewhere,
     grants,
@@ -358,14 +362,26 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
 
   /** Where they live and work up to the end of this year, and which of those places tax it. */
   function placesThisYear(): { work: WorkPlace[]; taxing: Place[] } {
+    // The first one in the list counts from the beginning when it has no date. Any other counts from the job's start.
+    const jobStart = job.start?.value ?? "";
     const dated = job.places
-      .map((place) => ({ place, from: startOf(place.start) }))
-      .sort((a, b) => a.from - b.from);
-    // Someone's first place counts from day one, whatever its date.
-    const first = Math.max(
-      0,
-      dated.findLastIndex((p) => p.from <= start),
-    );
+      .map((place, i) => ({ place, date: place.start?.value ?? (i ? jobStart : "") }))
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || (a.place.start ? 1 : 0) - (b.place.start ? 1 : 0),
+      )
+      .map(({ place }) => ({
+        place,
+        // In a real tax year, where they lived before the job counts too. It can tax what they earned then.
+        from:
+          place.start && isTaxYear ? monthsInto(place.start.value, taxYear) : startOf(place.start),
+      }));
+    // A year of the job has only the last place they had moved to by its start.
+    const first = isTaxYear
+      ? 0
+      : Math.max(
+          0,
+          dated.findLastIndex((p) => p.from <= start),
+        );
     const all = dated
       .slice(first)
       .filter((p, i) => !i || p.from < 12)
@@ -419,7 +435,11 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     }
     const shareOf = (i: number, p: (typeof payments)[number]) =>
       payShares(work, p.paidAt, [p.from, p.to])[i] ?? 0;
-    const isHere = (i: number) => until(i) > 0;
+    /** Whether they have any pay while they live there this year. */
+    const isHere = (i: number) =>
+      until(i) > Math.max(0, start) ||
+      (until(i) > 0 && otherIncome > 0) ||
+      (earnedElsewhere > 0 && i === placeAt(work, 0));
     const taxing = all.filter(
       (_, i) => isHere(i) || [...payments, ...offerings].some((p) => shareOf(i, p) > 0),
     );
@@ -439,6 +459,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         assumptions.add("leftStateStopsTaxing");
     });
     if (taxing.length > 1) assumptions.add("splitBetweenStates");
+    const paidAfterLeaving = (p: (typeof payments)[number]) =>
+      work[placeAt(work, p.paidAt)]?.state !== "CA" &&
+      work.some((w, i) => w.state === "CA" && shareOf(i, p) > 0);
+    if ([...payments, ...offerings].some(paidAfterLeaving)) assumptions.add("earnedInCalifornia");
     const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
     if (taxing.some(isCa) && isCaliforniaEstimate(taxYear)) {
       assumptions.add("californiaTaxEstimated");

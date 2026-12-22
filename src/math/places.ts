@@ -1,4 +1,4 @@
-import type { CashPayment, PayInput, WorkPlace } from "./types";
+import type { CashPayment, PayInput, SalaryPeriod, WorkPlace } from "./types";
 import { utcDate, yearOf } from "./util";
 
 // Which state taxes which pay, when someone changes states. Sources are in README.md.
@@ -75,20 +75,22 @@ const byState = (places: WorkPlace[], amounts: number[]) =>
     amounts.reduce((n, v, i) => (places[i] && isSameState(s, places[i]) ? n + v : n), 0),
   );
 
-/** The part of a year of steady pay each state taxes, given the pay in each month. */
-export function yearShares(places: WorkPlace[], byMonth: number[]): number[] {
-  const total = byMonth.reduce((n, v) => n + v, 0);
+/** The part of a year of salary each state taxes. */
+export function salaryShares(places: WorkPlace[], salaries: SalaryPeriod[]): number[] {
+  const paid = (from: number, to: number) =>
+    salaries.reduce((n, s) => n + s.yearly * overlap(s.from, s.to, from, to), 0);
+  const total = paid(0, 12);
   return byState(
     places,
-    places.map((_, i) =>
+    places.map((p, i) =>
       total > 0
-        ? byMonth.reduce((n, v, m) => n + v * monthsAt(places, i, m, m + 1), 0) / total
-        : i === placeAt(places, 0)
-          ? 1
-          : 0,
+        ? paid(i ? Math.max(0, p.from) : 0, Math.min(12, places[i + 1]?.from ?? 12)) / total
+        : Number(i === placeAt(places, 0)),
     ),
   );
 }
+/** Pay that's the same all year. */
+export const ALL_YEAR: SalaryPeriod[] = [{ yearly: 1, from: 0, to: 12 }];
 
 /** The places of a year, with the months counted from its January 1. None when one state has all of it. */
 export function placesIn(c: PayInput, year: number): WorkPlace[] | null {

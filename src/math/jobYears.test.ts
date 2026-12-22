@@ -370,6 +370,69 @@ describe("a move", () => {
       problems: [{ kind: "unsupportedState", state: "NY" }],
     });
   });
+  test("for the new job: pay from the old one is taxed where they lived on January 1", () => {
+    const who = person({ earnedElsewhere: typed({ taxYear: 2026, amount: 100000 }) });
+    const moved = (places: Job["places"], someone = who) =>
+      inTaxYear(job("CA", [salary(180000)], { start: typed("2026-09-01"), places }), 2026, someone);
+    // 160,000 in all, as in package 6: a full year's California tax is 10,490.86. Insurance is 1.3%.
+    const full = 3310.86 + 0.093 * 78903 - 158;
+    const [wa, ca] = [place("WA"), place("CA", "2026-09-01")];
+    for (const places of [
+      [wa, ca],
+      [ca, wa],
+      [place("WA", "2025-01-01"), place("CA")],
+      [place("WA", "2025-01-01"), ca],
+    ]) {
+      const { result } = moved(places);
+      // Only the 4 months of the new salary, 60,000.
+      expect(result.taxes.state).toBeCloseTo((full * 60000) / 160000, 1);
+      expect(result.taxes.state).toBeCloseTo(3934.07, 1);
+      expect(result.taxes.sdi).toBeCloseTo(780, 2);
+    }
+    const { result } = moved([place("CA"), place("WA", "2026-09-01")]);
+    // Only the 100,000 from the old job.
+    expect(result.taxes.state).toBeCloseTo(6556.79, 1);
+    expect(result.taxes.sdi).toBeCloseTo(1300, 2);
+    // With no other income, the earlier state has nothing to tax.
+    const alone = moved([place("NY"), ca], person());
+    expect(alone.places.map((p) => p.state.value)).toEqual(["CA"]);
+    expect(
+      fromPayTaxYear(
+        who,
+        job("CA", [salary(180000)], { start: typed("2026-09-01"), places: [place("NY"), ca] }),
+        2026,
+      ),
+    ).toMatchObject({
+      problems: [{ kind: "unsupportedState", state: "NY" }],
+    });
+  });
+  test("places before the job starts don't matter in a year of the job", () => {
+    const places = [place("CA", "2025-12-01"), place("WA", "2025-01-01")];
+    const { result, places: taxing } = inYear(job("CA", [salary(180000)], { start, places }), 1);
+    expect(taxing.map((p) => p.state.value)).toEqual(["CA"]);
+    expect(result.taxes.state).toBeCloseTo(california(180000), 1);
+  });
+  test("with a raise on the same day, in the middle of a month", () => {
+    const pay = [salary(100000), salary(300000, "2027-09-16")];
+    const places = [place("TX"), place("CA", "2027-09-16")];
+    const { result } = inTaxYear(job("TX", pay, { start, places }), 2027);
+    // 8.5 months at 100,000, then 3.5 at 300,000, which is 87,500 of 158,333.33.
+    expect(result.salary).toBeCloseTo(158333.33, 1);
+    expect(result.taxes.state).toBeCloseTo((california(158333.33) * 87500) / 158333.33, 1);
+    expect(result.taxes.state).toBeCloseTo(5651.3, 0);
+  });
+  test("says when pay was partly earned in California, only after leaving it", () => {
+    const stock = grant(50000, steps([12, 100]));
+    const says = (places: Job["places"], pay: Piece[]) =>
+      inYear(job("CA", [salary(180000), ...pay], { start, places }), 1).assumptions.includes(
+        "earnedInCalifornia",
+      );
+    expect(says(half, [stock])).toBe(true);
+    expect(says(half, [])).toBe(false);
+    // All paid before the move.
+    expect(says(half, [bonus(10, 3)])).toBe(false);
+    expect(says([place("WA"), place("CA", "2026-07-01")], [stock])).toBe(false);
+  });
   test("the day it happens: stock that vests comes first, pay comes after", () => {
     const what = job(
       "TX",
