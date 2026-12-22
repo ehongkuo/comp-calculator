@@ -20,3 +20,12 @@ math is a small estimate written for this mockup, not the app's engine.
 
 Phones show bars instead of the money flow: the same parts, order, colors and amounts on one scale. Questions open over
 the bottom of the screen so the bars stay in view.
+
+## First result (issue 27)
+
+`first-result/` is a separate clickable mockup for [issue 27](https://github.com/ehongkuo/comp-calculator/issues/27). It
+uses the app's own math and styles, so its numbers are true, and it isn't part of the built site.
+
+- **Open it:** `npm run dev -- --port 4371`, then <http://localhost:4371/mockup/first-result/>. Add `?test` to hide the
+  mockup label.
+- **Placeholder:** 5% for every state whose tax rules we don't have.
