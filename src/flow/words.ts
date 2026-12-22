@@ -39,7 +39,14 @@ export const percent = (value: number, flow: Flow) =>
   `${Math.round((value / Math.max(1, income(flow))) * 100)}%`;
 
 export const stateName = (code: string) => STATES[code] ?? code;
-const isIn = (state: string) => (place: Place) => place.state.value === state;
+const isIn =
+  (...states: string[]) =>
+  (place: Place) =>
+    states.includes(place.state.value);
+/** States whose real brackets we use. */
+const hasBrackets = isIn("CA", "NY", "MA");
+/** Moving in or out of New York City isn't a move between states. */
+const changesState = ({ places }: Year) => places.length > 1 && !places.every(isIn("NY"));
 const earnedPay: Record<EarnedPay, string> = {
   stock: "stock",
   stockDiscount: "stock discounts",
@@ -84,7 +91,9 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const { choices } = person;
   const { parts } = year.flow;
   const has = (id: PartId) => isShown(parts[id]);
-  const incomeTaxes: PartId[] = year.places.some(isIn("CA")) ? ["federal", "state"] : ["federal"];
+  const incomeTaxes: PartId[] = year.places.some(hasBrackets)
+    ? ["federal", "state", "city"]
+    : ["federal"];
   const list: Guess[] = [];
   const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
   const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
@@ -118,7 +127,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
 
   const rates = typedRates(year);
   /** Other income is split between states, by when they moved. */
-  const moves = year.places.length > 1 && has("otherIncome") && has("state");
+  const moves = changesState(year) && has("otherIncome") && has("state");
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
@@ -142,15 +151,18 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       person.filing.value === "single" &&
       guess("your other income moves with you", "state"),
     // How much is withheld from stock decides how many shares are sold.
-    earnedInCalifornia: () =>
+    earnedBeforeMove: () =>
       guess(
         "pay earned in two states built up evenly",
         "state",
-        ...(year.earnedInCalifornia.includes("stock") &&
+        ...(year.earnedBefore.some((e) => e.pay.includes("stock")) &&
         choices.whenSharesVest.value === "sellForTax"
           ? (["stock"] as const)
           : []),
       ),
+    // A credit makes up for it, so there's nothing to guess. A note says so.
+    taxedByTwoStates: () => {},
+    livesInNewYorkCity: () => guess("you live in New York City", "city"),
     leftStateStopsTaxing: () =>
       guess("a state with a flat rate taxes nothing after a move away", "state"),
     statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
@@ -163,6 +175,9 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       ),
     californiaTaxEstimated: () =>
       guess(`California’s ${TAX_YEAR} tax brackets rise with inflation`, "state"),
+    massachusettsTaxEstimated: () =>
+      guess(`Massachusetts’ draft ${TAX_YEAR} tax figures don’t change`, "state"),
+    newYorkTaxEstimated: () => guess("New York’s tax brackets stay the same", "state", "city"),
     // Only decides how many shares are sold for tax. The tax due, and so what a bonus leaves, is the same.
     californiaWithholdingRateEstimated: () =>
       has("vesting") &&
@@ -190,6 +205,12 @@ export function limitText({ limited, flow }: Year): string | null {
   return `${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`;
 }
 
+const stateEstimates: Assumption[] = [
+  "californiaTaxEstimated",
+  "massachusettsTaxEstimated",
+  "newYorkTaxEstimated",
+];
+
 /** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
 export function explain(id: PartId, { year, shown, period, person, whose }: Explained): string {
   const { flow, places } = year;
@@ -200,10 +221,9 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     shown.taxes,
     Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
   );
-  const inCalifornia = places.some(isIn("CA"));
-  const isEstimate = year.assumptions.includes("californiaTaxEstimated");
+  const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
   const taxing = joined(
-    places.filter((p) => isIn("CA")(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
+    places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
   );
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
@@ -231,15 +251,19 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     afterTax401k: "Saved from money that’s already taxed.",
     hsa: "A health savings account, which isn’t counted for federal income tax.",
     federal: `Based on ${TAX_YEAR} tax brackets.`,
-    state:
-      places.length > 1
-        ? `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, after a move.`
-        : inCalifornia
-          ? isEstimate
-            ? `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`
-            : `Based on California’s ${TAX_YEAR} tax brackets.`
-          : `A flat rate, not ${taxing}’s real brackets.`,
-    payroll: "Social Security, Medicare and any state insurance.",
+    state: changesState(year)
+      ? `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, after a move.`
+      : !places.some(hasBrackets)
+        ? `A flat rate, not ${taxing}’s real brackets.`
+        : places.some(isIn("MA"))
+          ? "An estimate, because Massachusetts’ figures for the year are still a draft."
+          : isEstimate
+            ? `An estimate, because ${taxing} hasn’t published its ${TAX_YEAR} tax brackets.`
+            : `Based on ${taxing}’s ${TAX_YEAR} tax brackets.`,
+    city: "On top of New York’s tax, for people who live in the city.",
+    payroll: places.some(isIn("NY", "MA"))
+      ? "Social Security, Medicare, and the state’s family leave and insurance."
+      : "Social Security, Medicare and any state insurance.",
     waiting: "Taken from paychecks for a stock purchase that happens next year.",
     stock: isShown(parts.vesting - parts.stock)
       ? "What’s left after some shares are sold, worth more or less as the share price moves."
@@ -289,22 +313,29 @@ export function notes(job: Job, year: Year): string[] {
     list.push(
       `California hasn’t published its ${TAX_YEAR} tax brackets. We raised its latest ones for inflation.`,
     );
+  if (year.assumptions.includes("massachusettsTaxEstimated"))
+    list.push(
+      `Massachusetts’ ${TAX_YEAR} tax figures are still a draft. The final ones could change the tax a little.`,
+    );
   for (const { name } of typedRates(year))
     list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);
-  if (year.places.length > 1 && has("state"))
+  if (changesState(year) && has("state"))
     list.push(
       "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",
     );
-  if (year.assumptions.includes("earnedInCalifornia")) {
-    const next = typedRates(year).map((r) => r.name);
+  const next = typedRates(year).map((r) => r.name);
+  for (const { state, pay } of year.earnedBefore)
     list.push(
-      `California also taxes its part of ${joined(year.earnedInCalifornia.map((kind) => earnedPay[kind]))} paid after someone leaves, by the months worked there.${next.length ? ` ${joined(next)} may tax that part too, which isn’t included.` : ""}`,
+      `${stateName(state)} also taxes its part of ${joined(pay.map((kind) => earnedPay[kind]))} paid after someone leaves, by the months worked there.${next.length ? ` ${joined(next)} may tax that part too, which isn’t included.` : ""}`,
     );
-    if (year.earnedInCalifornia.includes("oneTimeCash"))
-      list.push(
-        "California may not tax cash for moving away. We count it like sign-on cash, so that tax may be too high.",
-      );
-  }
+  if (year.assumptions.includes("taxedByTwoStates"))
+    list.push(
+      "Two states tax that part. We count the credit the state they live in gives for the other’s tax.",
+    );
+  if (year.earnedBefore.some((e) => e.state === "CA" && e.pay.includes("oneTimeCash")))
+    list.push(
+      "California may not tax cash for moving away. We count it like sign-on cash, so that tax may be too high.",
+    );
   if (year.assumptions.includes("leftStateStopsTaxing"))
     list.push(
       "A state someone left may still tax some of their stock or bonuses. That isn’t included.",

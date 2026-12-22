@@ -1,5 +1,6 @@
+import type { BracketRow } from "./brackets";
 import type { PayYear } from "./compensation";
-import type { BracketRow, Taxes } from "./taxEngine";
+import type { Taxes } from "./taxEngine";
 import { positive } from "./util";
 
 // Splits one tax bill across the kinds of pay that caused it, for showing where the money goes. The law taxes

@@ -5,15 +5,14 @@ import { utcDate, yearOf } from "./util";
 //
 // Everywhere: pay is taxed where the person lives and works when it's paid.
 // After leaving a state that also taxes pay earned there, it still taxes its part of stock and bonuses, by the time
-// worked there while earning them. The new state gets the rest, so no dollar is taxed twice.
+// worked there while earning them. A new state with no tax, or with a typed rate, gets only the rest. California, New York
+// and Massachusetts tax all of what arrives while someone lives there, and give a credit for the other state's tax.
 //
 // Time is in months after January 1 of the tax year, and can be negative: -3 is October 1 of the year before.
 
-/**
- * States that tax pay earned there after someone leaves. Add a state here with its yearly rules in taxEngine.ts. Two
- * states that both do this need the credit each gives for the other's tax, which isn't written yet.
- */
-const taxesPayEarnedThere = (place: WorkPlace) => place.state === "CA";
+/** States that tax pay earned there after someone leaves. Add a state here with its yearly rules in taxEngine.ts. */
+export const taxesPayEarnedThere = (place: Pick<WorkPlace, "state">) =>
+  place.state === "CA" || place.state === "NY" || place.state === "MA";
 
 /** When the pay was earned, in months: from the start of the work to when it's all earned. */
 type Earned = [from: number, to: number];
@@ -44,15 +43,18 @@ export const placeAt = (places: WorkPlace[], month: number): number =>
 const monthsAt = (places: WorkPlace[], i: number, from: number, to: number) =>
   overlap(from, to, i ? (places[i]?.from ?? 0) : -Infinity, places[i + 1]?.from ?? Infinity);
 
-/** The part of one payment each place taxes. The parts add up to 1. */
+/**
+ * The part of one payment that's each place's own. The parts add up to 1. A place with rules like California's also taxes
+ * the parts of the others when it's paid there, and gives a credit.
+ */
 export function payShares(places: WorkPlace[], paidAt: number, earned?: Earned): number[] {
   const here = placeAt(places, paidAt);
   const shares = places.map(() => 0);
   let rest = 1;
   const home = places[here];
-  if (earned && earned[1] > earned[0] && home && !taxesPayEarnedThere(home))
+  if (earned && earned[1] > earned[0] && home)
     places.forEach((place, i) => {
-      if (i === here || !taxesPayEarnedThere(place)) return;
+      if (i === here || !taxesPayEarnedThere(place) || place.state === home.state) return;
       const share = monthsAt(places, i, ...earned) / (earned[1] - earned[0]);
       shares[i] = share;
       rest -= share;
@@ -75,20 +77,20 @@ const byState = (places: WorkPlace[], amounts: number[]) =>
     amounts.reduce((n, v, i) => (places[i] && isSameState(s, places[i]) ? n + v : n), 0),
   );
 
-/** The part of a year of salary each state taxes. */
-export function salaryShares(places: WorkPlace[], salaries: SalaryPeriod[]): number[] {
+/** The part of a year of salary paid in each place. */
+export function salaryByPlace(places: WorkPlace[], salaries: SalaryPeriod[]): number[] {
   const paid = (from: number, to: number) =>
     salaries.reduce((n, s) => n + s.yearly * overlap(s.from, s.to, from, to), 0);
   const total = paid(0, 12);
-  return byState(
-    places,
-    places.map((p, i) =>
-      total > 0
-        ? paid(i ? Math.max(0, p.from) : 0, Math.min(12, places[i + 1]?.from ?? 12)) / total
-        : Number(i === placeAt(places, 0)),
-    ),
+  return places.map((p, i) =>
+    total > 0
+      ? paid(i ? Math.max(0, p.from) : 0, Math.min(12, places[i + 1]?.from ?? 12)) / total
+      : Number(i === placeAt(places, 0)),
   );
 }
+/** The part of a year of salary each state taxes. */
+export const salaryShares = (places: WorkPlace[], salaries: SalaryPeriod[]) =>
+  byState(places, salaryByPlace(places, salaries));
 /** Pay that's the same all year. */
 export const ALL_YEAR: SalaryPeriod[] = [{ yearly: 1, from: 0, to: 12 }];
 

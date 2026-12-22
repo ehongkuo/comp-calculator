@@ -13,6 +13,7 @@ const { person } = emptyRecord();
 const place = (state: string, rate: number | null, start: string | null): Place => ({
   state: typed(state),
   taxRatePercent: rate == null ? null : typed(rate),
+  livesInNewYorkCity: null,
   start: start == null ? null : typed(start),
 });
 const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), start: null };
@@ -60,13 +61,13 @@ const marked = (year: Year, what: Job, who = person) =>
 
 describe("after a move, the words match the state each year is taxed in", () => {
   test("from one typed rate to another, whatever order they were entered in", () => {
-    const places = [place("NY", 6, null), place("OR", 9, "2027-01-01")];
+    const places = [place("NJ", 6, null), place("OR", 9, "2027-01-01")];
     for (const entered of [places, places.toReversed()]) {
       const what = job({ start: typed("2026-01-01"), places: entered });
       const [first, second] = yearsOf(person, what) as [Year, Year];
       expect(first.flow.parts.state).toBeCloseTo(180000 * 0.06, 0);
       expect(assumedIn(first, what)).toContain("a flat 6% state tax");
-      expect(say("state", first)).toContain("New York");
+      expect(say("state", first)).toContain("New Jersey");
       expect(second.flow.parts.state).toBeCloseTo(180000 * 0.09, 0);
       expect(assumedIn(second, what)).toContain("a flat 9% state tax");
       expect(say("state", second)).toContain("Oregon");
@@ -148,7 +149,7 @@ describe("a move's other guesses are on screen", () => {
     });
     const [first, second] = yearsOf(person, what) as [Year, Year];
     // The bonus and the sign-on were both paid in California. Next March's bonus wasn't.
-    expect(first.earnedInCalifornia).toEqual(["stock"]);
+    expect(first.earnedBefore).toEqual([{ state: "CA", pay: ["stock"] }]);
     expect(notes(what, first).join()).toContain("its part of stock paid after");
     expect(notes(what, first).join()).not.toContain("moving away");
     expect(notes(what, second).join()).toContain("its part of bonuses and stock paid after");
@@ -302,10 +303,55 @@ test("explanations are two sentences at most", () => {
     ),
   ];
   for (const who of people)
-    for (const places of [[place("CA", null, null)], [place("NY", 6, null)]]) {
-      const what = job({ places, pay: [salary, grant("a", 40)] });
+    for (const places of [
+      [place("CA", null, null)],
+      [place("NJ", 6, null)],
+      [place("NY", null, null)],
+      [place("MA", null, null)],
+      [place("MA", null, null), place("NY", null, "2026-07-01")],
+    ]) {
+      const what = job({ start: typed("2026-01-01"), places, pay: [salary, grant("a", 40)] });
       const year = yearsOf(who, what)[0] as Year;
       for (const id of PART_IDS) expect(sentences(say(id, year, who)), id).toBeLessThanOrEqual(2);
       for (const note of notes(what, year)) expect(sentences(note), note).toBeLessThanOrEqual(2);
     }
+});
+
+describe("New York and Massachusetts", () => {
+  const first = (what: Job) => yearsOf(person, what)[0] as Year;
+  test("New York City has its own amount, a guess until they say they live there", () => {
+    const what = job({ places: [place("NY", null, null)] });
+    const year = first(what);
+    expect(assumedIn(year, what)).toContain("you live in New York City");
+    expect(marked(year, what)).toContain("city");
+    expect(say("state", year)).toContain("Based on New York’s 2027 tax brackets.");
+    expect(say("city", year)).toContain("for people who live in the city");
+    expect(year.flow.parts.city).toBeGreaterThan(1000);
+    for (const lives of [true, false]) {
+      const known = job({
+        places: [{ ...place("NY", null, null), livesInNewYorkCity: typed(lives) }],
+      });
+      expect(assumedIn(first(known), known)).not.toContain("New York City");
+      expect(first(known).flow.parts.city > 0).toBe(lives);
+    }
+  });
+  test("Massachusetts is an estimate, and nothing says a rate is needed", () => {
+    const what = job({ places: [place("MA", null, null)] });
+    const year = first(what);
+    expect(assumedIn(year, what)).toContain("Massachusetts’ draft 2027 tax figures");
+    expect(marked(year, what)).toContain("state");
+    expect(say("state", year)).toContain("An estimate");
+    expect(notes(what, year).join()).toContain("still a draft");
+  });
+  test("when two states tax the same stock, the notes name both and the credit", () => {
+    const what = job({
+      start: typed("2026-01-01"),
+      places: [place("NY", null, null), place("MA", null, "2026-07-01")],
+      pay: [salary, grant("a", 40)],
+    });
+    const said = notes(what, first(what)).join();
+    expect(said).toContain("New York also taxes its part of stock");
+    expect(said).toContain("We count the credit");
+    expect(say("state", first(what))).toContain("New York and Massachusetts, after a move");
+  });
 });

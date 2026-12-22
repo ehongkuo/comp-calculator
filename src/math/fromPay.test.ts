@@ -33,7 +33,7 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   id: "job",
   type: typed("offer"),
   start: null,
-  places: [{ state: typed(state), taxRatePercent: null, start: null }],
+  places: [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
   sharePrice: typed(50),
   pay,
   ...changes,
@@ -190,7 +190,14 @@ describe("packages from the data model", () => {
   test("a typed tax rate stands in for a state we don't have rules for", () => {
     const at = (state: string, rate: number) =>
       job(state, [salary(120000)], {
-        places: [{ state: typed(state), taxRatePercent: typed(rate), start: null }],
+        places: [
+          {
+            state: typed(state),
+            taxRatePercent: typed(rate),
+            livesInNewYorkCity: null,
+            start: null,
+          },
+        ],
       });
     const oregon = translate(person(), at("OR", 8));
     // 8% of all 120,000, on top of the same federal and payroll tax as in Texas.
@@ -335,9 +342,9 @@ test("says what's missing instead of guessing", () => {
       { kind: "missing", what: "state" },
     ],
   });
-  expect(fromPay(person(), job("NY", [salary(180000)]))).toEqual({
+  expect(fromPay(person(), job("NJ", [salary(180000)]))).toEqual({
     ok: false,
-    problems: [{ kind: "unsupportedState", state: "NY" }],
+    problems: [{ kind: "unsupportedState", state: "NJ" }],
   });
   const half = grant(100000, [{ monthsAfterStart: 12, percent: 50 }]);
   expect(fromPay(person(), job("CA", [salary(180000), half]))).toEqual({

@@ -34,7 +34,11 @@ export type Grant = {
 };
 
 /** Somewhere they live and work, and the months after the tax year starts when it begins. Can be negative. */
-export type WorkPlace = Pick<TaxSettings, "state" | "customStateRate"> & { from: number };
+export type WorkPlace = Pick<TaxSettings, "state" | "customStateRate"> & {
+  from: number;
+  /** They live in New York City. */
+  newYorkCity?: boolean | undefined;
+};
 
 /** A yearly salary, and the months after the tax year starts when it begins and ends. */
 export type SalaryPeriod = { yearly: number; from: number; to: number };

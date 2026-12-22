@@ -40,7 +40,7 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   id: "job",
   type: typed("offer"),
   start: null,
-  places: [{ state: typed(state), taxRatePercent: null, start: null }],
+  places: [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
   sharePrice: typed(40),
   pay,
   ...changes,
@@ -70,7 +70,21 @@ const CASES: Record<string, [Person, Job]> = {
   "no-stock-or-bonus": [person, job("TX", [salary(120000)])],
   "huge-grant": [person, job("CA", [salary(180000), bonus, grant(2000000)])],
   "no-salary": [person, job("CA", [grant(200000)])],
-  "unsupported-state": [person, job("NY", [salary(150000)])],
+  "unsupported-state": [person, job("NJ", [salary(150000)])],
+  "new-york-city": [person, job("NY", [salary(180000), bonus, grant(200000)])],
+  massachusetts: [person, job("MA", [salary(180000), bonus, grant(200000)])],
+  "two-states-tax-it": [
+    person,
+    job("MA", [salary(180000), bonus, grant(200000)], {
+      start: typed("2026-01-01"),
+      places: ["MA", "NY"].map((state, i) => ({
+        state: typed(state),
+        taxRatePercent: null,
+        livesInNewYorkCity: null,
+        start: i ? typed("2026-07-01") : null,
+      })),
+    }),
+  ],
   "more-out-than-in": [
     {
       ...person,
@@ -99,8 +113,13 @@ const CASES: Record<string, [Person, Job]> = {
     job("CA", [salary(180000), bonus, grant(200000)], {
       start: typed("2026-01-01"),
       places: [
-        { state: typed("CA"), taxRatePercent: null, start: null },
-        { state: typed("WA"), taxRatePercent: null, start: typed("2026-07-01") },
+        { state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+        {
+          state: typed("WA"),
+          taxRatePercent: null,
+          livesInNewYorkCity: null,
+          start: typed("2026-07-01"),
+        },
       ],
     }),
   ],

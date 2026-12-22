@@ -1,5 +1,5 @@
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
-import { type Assumption, type EarnedPay, fromPay, type Problem } from "../math/fromPay";
+import { type Assumption, type EarnedBefore, fromPay, type Problem } from "../math/fromPay";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
@@ -29,6 +29,7 @@ export const PARTS = {
   hsa: { label: "HSA", kind: "savings", side: "out" },
   federal: { label: "Federal income tax", kind: "taxes", side: "out" },
   state: { label: "State income tax", kind: "taxes", side: "out" },
+  city: { label: "New York City tax", kind: "taxes", side: "out" },
   payroll: { label: "Payroll taxes", kind: "taxes", side: "out" },
   waiting: { label: "Set aside to buy stock", kind: "stock", side: "out" },
   stock: { label: "Stock you keep", kind: "stock", side: "out" },
@@ -57,8 +58,8 @@ export type Year = {
   assumptions: Assumption[];
   /** The states that tax this year's pay, in order. More than one after a move. */
   places: Place[];
-  /** What was partly earned in California and paid after leaving it. */
-  earnedInCalifornia: EarnedPay[];
+  /** What was partly earned in a state and paid after leaving it. */
+  earnedBefore: EarnedBefore[];
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
@@ -78,7 +79,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       flow,
       assumptions: translated.assumptions,
       places: translated.places,
-      earnedInCalifornia: translated.earnedInCalifornia,
+      earnedBefore: translated.earnedBefore,
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
@@ -211,7 +212,8 @@ export function toFlow(
     afterTax401k: contributions.mega,
     hsa: contributions.hsa,
     federal: taxes.federal,
-    state: taxes.state,
+    state: taxes.state - taxes.city,
+    city: taxes.city,
     payroll: taxes.fica + taxes.sdi,
     waiting,
     stock: stockKept,

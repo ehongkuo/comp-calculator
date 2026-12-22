@@ -1,7 +1,7 @@
 import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
-import { monthsInto, overlap, payShares, placeAt } from "./places";
-import { isCaliforniaEstimate, isFederalEstimate, limits } from "./taxEngine";
+import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
+import { isFederalEstimate, isStateEstimate, limits } from "./taxEngine";
 import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
 import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
 
@@ -15,7 +15,10 @@ import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
 //
 // Both turn every date into months after January 1 of the year described. It's negative for earlier dates.
 
-/** The year whose tax rules are used. California's 2027 tables aren't published, so its tax is labeled an estimate. */
+/**
+ * The year whose tax rules are used. California's 2027 tables aren't published and Massachusetts' are a draft, so their
+ * tax is labeled an estimate.
+ */
 export const TAX_YEAR = 2027;
 
 /** Something we need before we can show numbers. */
@@ -38,12 +41,20 @@ export type Assumption =
   | "splitBetweenStates"
   /** A state whose rules we don't have may still tax stock or bonuses earned there before a move. We leave it out. */
   | "leftStateStopsTaxing"
-  /** Something paid after leaving California was partly earned there, evenly from when it began to when it's paid. */
-  | "earnedInCalifornia"
+  /** Something paid after leaving a state was partly earned there, evenly from when it began to when it's paid. */
+  | "earnedBeforeMove"
+  /** Two states tax some of that pay, and the one they live in gives a credit for the other's tax. */
+  | "taxedByTwoStates"
+  /** They live in New York and haven't said whether it's in New York City, which has its own tax. */
+  | "livesInNewYorkCity"
   | "statePayrollTaxLeftOut"
   | "typedStateRate"
   /** California hasn't published this year's tax tables, so its income tax uses the last ones, raised for inflation. */
   | "californiaTaxEstimated"
+  /** Massachusetts hasn't finished this year's figures, so its income tax uses a draft. */
+  | "massachusettsTaxEstimated"
+  /** New York's law stops before this year, so its income tax uses the last one. */
+  | "newYorkTaxEstimated"
   /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
   | "californiaWithholdingRateEstimated"
   | "onlyFirstMatchCounted"
@@ -61,6 +72,8 @@ export type Assumption =
 
 /** Kinds of pay that can be earned in one state and paid in another. */
 export type EarnedPay = "stock" | "stockDiscount" | "bonus" | "oneTimeCash";
+/** What was partly earned in a state and paid this year after leaving it. */
+export type EarnedBefore = { state: string; pay: EarnedPay[] };
 
 export type Translation =
   | {
@@ -68,8 +81,8 @@ export type Translation =
       input: PayInput;
       /** Where their pay is taxed this year, in order. More than one after a move. A rate is there only if it's used. */
       places: Place[];
-      /** What was partly earned in California and paid this year after leaving it. */
-      earnedInCalifornia: EarnedPay[];
+      /** Each state that taxes pay earned there before a move, and which pay. */
+      earnedBefore: EarnedBefore[];
       /** The math has one bonus amount. This is what's in it. */
       cash: { bonus: number; oneTimeCash: number };
       yearlySpending: number | null;
@@ -77,6 +90,13 @@ export type Translation =
     }
   | { ok: false; problems: Problem[] };
 
+/** States whose own tax rules we have. */
+const withRules = ["CA", "NY", "MA"] as const;
+const estimated = {
+  CA: "californiaTaxEstimated",
+  MA: "massachusettsTaxEstimated",
+  NY: "newYorkTaxEstimated",
+} as const;
 const noWageTax = ["AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"];
 // These take a small payroll contribution from employees that isn't in the math yet.
 const payrollTaxLeftOut = ["AK", "WA"];
@@ -326,6 +346,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       filing: joint ? "married" : "single",
       state: home?.state ?? "none",
       customStateRate: home?.customStateRate ?? 0,
+      newYorkCity: home?.newYorkCity ?? false,
       spouseIncome: joint ? otherIncome : 0,
       otherIncome: joint ? 0 : otherIncome,
     },
@@ -357,7 +378,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     ok: true,
     input,
     places: places.taxing,
-    earnedInCalifornia: places.earnedInCalifornia,
+    earnedBefore: places.earnedBefore,
     cash: {
       bonus: add(bonuses.map((p) => p.amount)),
       oneTimeCash: add(oneTimeCash.map((p) => p.amount)),
@@ -394,12 +415,16 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       .filter((p, i) => !i || p.from < 12)
       .map(({ place, from }) => {
         const state = place.state.value;
-        const hasRules = state === "CA" || noWageTax.includes(state);
+        const own = withRules.find((s) => s === state);
+        const hasRules = !!own || noWageTax.includes(state);
+        // Most people who move to New York for a job live in the city, so that's assumed until they say.
+        const inCity = state === "NY" && (place.livesInNewYorkCity?.value ?? true);
         // A state whose rules we have ignores a typed rate.
         const rate = hasRules ? null : (place.taxRatePercent?.value ?? null);
         const work: WorkPlace = {
-          state: state === "CA" ? "CA" : hasRules ? "none" : "custom",
+          state: own ?? (hasRules ? "none" : "custom"),
           customStateRate: (rate ?? 0) / 100,
+          newYorkCity: inCity,
           from,
         };
         return { place, hasRules, rate, work };
@@ -407,7 +432,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       // Two in a row in one state is no move.
       .filter(
         (p, i, list) =>
-          p.place.state.value !== list[i - 1]?.place.state.value || p.rate !== list[i - 1]?.rate,
+          p.place.state.value !== list[i - 1]?.place.state.value ||
+          p.rate !== list[i - 1]?.rate ||
+          p.work.newYorkCity !== list[i - 1]?.work.newYorkCity,
       );
     const work = all.map((p) => p.work);
     const until = (i: number) => work[i + 1]?.from ?? Infinity;
@@ -468,6 +495,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         if (rate != null) assumptions.add("typedStateRate");
         else if (!hasRules) problems.push({ kind: "unsupportedState", state });
         else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
+        const city = place.livesInNewYorkCity;
+        if (state === "NY" && (!city || city.source === "assumed"))
+          assumptions.add("livesInNewYorkCity");
       }
       if (
         !hasRules &&
@@ -475,22 +505,36 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       )
         assumptions.add("leftStateStopsTaxing");
     });
-    if (taxing.length > 1) assumptions.add("splitBetweenStates");
-    const paidAfterLeaving = (p: (typeof payments)[number]) =>
-      work[placeAt(work, p.paidAt)]?.state !== "CA" &&
-      work.some((w, i) => w.state === "CA" && shareOf(i, p) > 0);
-    const earned = [...payments, ...offerings].filter(paidAfterLeaving).map((p) => p.kind);
-    if (earned.length) assumptions.add("earnedInCalifornia");
-    const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
-    if (taxing.some(isCa) && isCaliforniaEstimate(taxYear)) {
-      assumptions.add("californiaTaxEstimated");
-      if (payments.some((p) => all.some((a, i) => isCa(a) && shareOf(i, p) > 0)))
-        assumptions.add("californiaWithholdingRateEstimated");
+    // Moving in or out of New York City doesn't change the state.
+    if (taxing.length > 1 && taxing.some((p) => p.work.state !== "NY"))
+      assumptions.add("splitBetweenStates");
+    const earnedBefore: EarnedBefore[] = [];
+    for (const p of [...payments, ...offerings]) {
+      const here = placeAt(work, p.paidAt);
+      const home = work[here];
+      all.forEach(({ place }, i) => {
+        if (i === here || !(shareOf(i, p) > 0)) return;
+        const state = place.state.value;
+        const known = earnedBefore.find((e) => e.state === state);
+        if (!known) earnedBefore.push({ state, pay: [p.kind] });
+        else if (!known.pay.includes(p.kind)) known.pay.push(p.kind);
+        assumptions.add("earnedBeforeMove");
+        if (home && taxesPayEarnedThere(home)) assumptions.add("taxedByTwoStates");
+      });
     }
+    for (const { work: w } of taxing)
+      if (w.state in estimated && isStateEstimate(w.state, taxYear))
+        assumptions.add(estimated[w.state as keyof typeof estimated]);
+    const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
+    if (
+      taxing.some((p) => isCa(p) && isStateEstimate("CA", taxYear)) &&
+      payments.some((p) => all.some((a, i) => isCa(a) && shareOf(i, p) > 0))
+    )
+      assumptions.add("californiaWithholdingRateEstimated");
     return {
       work: taxing.length > 1 ? work : taxing.map((p) => p.work),
       taxing: taxing.map((p) => (p.hasRules ? { ...p.place, taxRatePercent: null } : p.place)),
-      earnedInCalifornia: [...new Set(earned)],
+      earnedBefore,
     };
   }
 
