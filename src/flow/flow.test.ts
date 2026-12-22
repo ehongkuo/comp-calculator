@@ -199,16 +199,16 @@ describe("every flow balances", () => {
 });
 
 test("salary only, Texas, worked by hand", () => {
-  // 120,000 - 16,100 = 103,900: 5,800 + 22% of the amount over 50,400 = 17,570. Payroll tax is 7.65%.
+  // 120,000 - 16,600 = 103,400: 5,987 + 22% of the amount over 52,025 = 17,289.50. Payroll tax is 7.65%.
   const flow = first({ salary: 120000, state: "TX" });
-  expect(flow.parts.federal).toBeCloseTo(17570, 0);
+  expect(flow.parts.federal).toBeCloseTo(17289.5, 1);
   expect(flow.parts.payroll).toBeCloseTo(9180, 0);
-  expect(flow.parts.cash).toBeCloseTo(93250, 0);
+  expect(flow.parts.cash).toBeCloseTo(93530.5, 1);
   expect(amounts(flow, "month")).toMatchObject({
     salary: 10000,
-    federal: 1460,
+    federal: 1440,
     payroll: 770,
-    cash: 7770,
+    cash: 7790,
     total: 10000,
   });
 });

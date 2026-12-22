@@ -98,6 +98,16 @@ test.describe("the sample", () => {
     }
   });
 
+  test("marks California's tax as a guess and says why", async ({ page }) => {
+    await page.goto("/");
+    await expect(part(page, "State income tax")).toContainText("guess");
+    await expect(part(page, "Federal income tax")).not.toContainText("guess");
+    await part(page, "State income tax").click();
+    await expect(
+      page.getByText(`California hasn’t published its ${TAX_YEAR} tax brackets.`).first(),
+    ).toBeVisible();
+  });
+
   test("traces a part, by mouse and by keyboard", async ({ page }) => {
     await page.goto("/");
     await part(page, "Stock you keep").click();

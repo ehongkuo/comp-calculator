@@ -81,7 +81,48 @@ describe("after a move, the words match the state each year is taxed in", () => 
     const years = yearsOf(person, what);
     expect(years.map((y) => y.place?.state.value)).toEqual(["CA", "OR"]);
     expect(years.map((y) => marked(y, what).has("state"))).toEqual([true, false]);
-    expect(say("state", years[0] as Year)).toContain(`California’s ${TAX_YEAR} tax brackets`);
+    expect(say("state", years[0] as Year)).toContain(
+      `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`,
+    );
+  });
+});
+
+describe("California's estimated tax is labeled", () => {
+  const who = (sale: "sellForTax" | "sellAll" | "keepAll") =>
+    choosing({ whenSharesVest: typed(sale) }, { filing: typed("single"), age: typed(30) });
+  const brackets = `California’s ${TAX_YEAR} tax brackets rise with inflation`;
+  const withheld = `California withholds tax from stock at its ${TAX_YEAR - 1} rate`;
+  const see = (what: Job, sale: "sellForTax" | "sellAll" | "keepAll" = "sellForTax") => {
+    const year = yearsOf(who(sale), what)[0] as Year;
+    return { text: assumedIn(year, what, who(sale)), marks: marked(year, what, who(sale)), year };
+  };
+  test("beside the state tax and the total, but not the federal tax", () => {
+    const { text, marks, year } = see(job());
+    expect(text).toContain(brackets);
+    expect([...marks].sort()).toEqual(["state", "taxes"]);
+    expect(notes(job(), year).join()).toContain("We raised its latest ones for inflation.");
+  });
+  test("and beside the stock kept, only when shares are sold for tax", () => {
+    const stock = job({ pay: [salary, grant("a", 40)] });
+    expect(see(stock).text).toContain(withheld);
+    expect(see(stock).marks).toContain("stock");
+    for (const sale of ["sellAll", "keepAll"] as const)
+      expect(see(stock, sale).text).not.toContain(withheld);
+    // A bonus is withheld from too, but nothing shown here depends on it.
+    const bonus: Piece = {
+      kind: "bonus",
+      id: "bonus",
+      amount: typed({ unit: "percent", amount: 10 }),
+      paidInMonth: null,
+    };
+    expect(see(job({ pay: [salary, bonus] })).text).not.toContain(withheld);
+  });
+  test("and nowhere else", () => {
+    const texas = job({ places: [place("TX", null, null)], pay: [salary, grant("a", 40)] });
+    const { text, marks, year } = see(texas);
+    expect(text).not.toContain("California");
+    expect(marks.size).toBe(0);
+    expect(notes(texas, year).join()).not.toContain("California");
   });
 });
 

@@ -123,6 +123,13 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
         `a flat ${rate?.value}% state tax`,
         ...(rate?.source === "assumed" ? (["state"] as const) : []),
       ),
+    californiaTaxEstimated: () =>
+      guess(`California’s ${TAX_YEAR} tax brackets rise with inflation`, "state"),
+    // Only decides how many shares are sold for tax. The tax due, and so what a bonus leaves, is the same.
+    californiaWithholdingRateEstimated: () =>
+      has("vesting") &&
+      choices.whenSharesVest.value === "sellForTax" &&
+      guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
     onlyFirstMatchCounted: () => guess("one employer 401(k) match"),
     payElsewhereLeftOut: () => guess("no pay from another job this year", "federal", "payroll"),
   };
@@ -179,7 +186,9 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     federal: `Based on ${TAX_YEAR} tax brackets.`,
     state:
       state === "CA"
-        ? `Based on California’s ${TAX_YEAR} tax brackets.`
+        ? year.assumptions.includes("californiaTaxEstimated")
+          ? `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`
+          : `Based on California’s ${TAX_YEAR} tax brackets.`
         : `A flat rate, not ${stateName(state)}’s real brackets.`,
     payroll: "Social Security, Medicare and any state insurance.",
     waiting: "Taken from paychecks for a stock purchase that happens next year.",
@@ -229,6 +238,10 @@ export function notes(job: Job, year: Year): string[] {
     "Each year is a year on the job, taxed like a full calendar year. A real first year usually covers part of one.",
     "Monthly amounts are the year divided by 12. Real paychecks vary, and stock and bonuses arrive on set dates.",
   ];
+  if (year.assumptions.includes("californiaTaxEstimated"))
+    list.push(
+      `California hasn’t published its ${TAX_YEAR} tax brackets. We raised its latest ones for inflation.`,
+    );
   if (rate) list.push(`${state}’s tax is one flat rate, with no brackets or deductions.`);
   if (year.assumptions.includes("statePayrollTaxLeftOut"))
     list.push(`${state} takes a small payroll contribution that isn’t included.`);

@@ -78,6 +78,40 @@ describe("IRAs, 2026 (Notice 2025-67, Publication 590-A)", () => {
   });
 });
 
+describe("savings limits, 2027 (Notice 2026-66, Rev. Proc. 2026-24)", () => {
+  const next = (changes: DeepPartial<PayInput>) => pay({ taxYear: 2027, ...changes }, 2027);
+  test("401(k) limit is $25,500, with $8,500 more from age 50 and $11,750 from 60 to 63", () => {
+    const most = (age: number) =>
+      next({ age, retirement: { traditional: 50000 } }).contributions.traditional;
+    expect([49, 50, 60, 64].map(most)).toEqual([25500, 34000, 37250, 34000]);
+  });
+  test("after-tax money fills what's left of $75,000", () => {
+    const c = next({
+      retirement: { traditional: 25500, employerAnnual: 10000, megaEnabled: true, mega: 60000 },
+    });
+    expect(c.contributions.mega).toBeCloseTo(39500, 2);
+  });
+  test("employer HSA money uses up the $9,000 family limit", () => {
+    const c = next({ hsa: { coverage: "family", employee: 9500, employer: 1500 } });
+    expect(c.contributions.hsa).toBeCloseTo(7500, 2);
+  });
+  test("Roth IRA phases out from $158,000 to $173,000, or $250,000 to $260,000 joint", () => {
+    const roth = (salary: number, filing: "single" | "married") =>
+      next({ salary, tax: { filing }, retirement: { ira: 7500 } }).contributions.ira;
+    expect(roth(158000, "single")).toBeCloseTo(7500, 2);
+    expect(roth(165500, "single")).toBeCloseTo(3750, 2);
+    expect(roth(173000, "single")).toBe(0);
+    expect(roth(255000, "married")).toBeCloseTo(3750, 2);
+  });
+  test("California disability insurance withheld is 1.4%, on stock too", () => {
+    const c = next({ grants: [grant({ start: "2026-12-31" })], tax: { state: "CA" } });
+    // 180,000 of salary and 50,000 of stock.
+    expect(c.taxes.sdi).toBeCloseTo(3220, 2);
+    // Each of the 26 paychecks rounds to the cent, so the total can be up to 13 cents off.
+    expect(Math.abs(total(c.months, "sdi") - 3220)).toBeLessThanOrEqual(0.13);
+  });
+});
+
 describe("stock grants", () => {
   test("a one-year wait pays a quarter of a four-year grant at once", () => {
     const c = pay({ grants: [grant()] });
