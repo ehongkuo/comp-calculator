@@ -1,6 +1,6 @@
 import type { PartId } from "../flow/flow";
 import { dollars, stateName } from "../flow/words";
-import type { Answers, Form } from "./answers";
+import { type Answers, asksCity, type Form, needsRate } from "./answers";
 import { showNumber } from "./questions";
 
 /** Each group's name in the list of answers, and as a heading. */
@@ -47,6 +47,7 @@ export const BEHIND: Record<PartId, Form | null> = {
   hsa: "hsa",
   federal: "filing",
   state: "state",
+  city: "state",
   payroll: null,
   waiting: null,
   stock: "sales",
@@ -74,7 +75,13 @@ export function answerText(form: Form, a: Answers): string {
     case "salary":
       return dollars(a.salary ?? 0);
     case "state":
-      return stateName(a.state ?? "") + (a.rate == null ? "" : `, ${showNumber(a.rate, 3)}%`);
+      if (asksCity(a.state) && a.city)
+        return a.city === "yes" ? "New York City" : "New York, outside the city";
+      // A rate typed before we had the state's rules isn't used any more.
+      return (
+        stateName(a.state ?? "") +
+        (a.rate != null && needsRate(a.state) ? `, ${showNumber(a.rate, 3)}%` : "")
+      );
     case "bonus":
       return a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0);
     case "stock":

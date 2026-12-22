@@ -11,8 +11,10 @@ import {
   payShares,
   placeAt,
   placesIn,
+  salaryByPlace,
   salaryShares,
   statesAmong,
+  taxesPayEarnedThere,
   vestShares,
 } from "./places";
 import {
@@ -22,6 +24,7 @@ import {
   funding,
   type Income,
   limits,
+  type StatePart,
   taxDefaults,
 } from "./taxEngine";
 import { attributeTaxes, type SourceId } from "./taxSources";
@@ -294,6 +297,8 @@ export function calculatePay(
   const other = Number(options.otherIncome ?? c.tax.otherIncome) || 0;
   const spouse = positive(options.spouseIncome ?? c.tax.spouseIncome);
   const earnedElsewhere = first ? positive(c.earnedElsewhere) : 0;
+  /** Months into the year when the job starts. */
+  const jobStart = c.startDate && yearOf(c.startDate) === year ? monthsInto(c.startDate, year) : 0;
   const conversionEarnings =
     mega * ((1 + Math.max(0, c.stockGrowth)) ** (r.conversionDelayMonths / 12) - 1);
   const income: Income = {
@@ -323,6 +328,8 @@ export function calculatePay(
     stateItemized: 0,
     mortgageInterest: 0,
     propertyTaxes: 0,
+    earnedElsewhere,
+    jobMonths: 12 - jobStart,
   };
   const { ira, iraTaxableConversion } = iraYear();
   income.ordinary += iraTaxableConversion;
@@ -372,11 +379,14 @@ export function calculatePay(
     lots: eq.lots,
   };
   const split = splitBetweenStates();
-  if (split) income.states = split.states;
+  if (split) {
+    income.states = split.states;
+    income.city = split.city;
+  }
   const taxes = calculateTax(income, year, c.tax);
 
-  /** What each state taxes, in a year with more than one. */
-  function splitBetweenStates() {
+  /** What each state taxes, in a year with more than one. Can leave out this year's stock plan sales. */
+  function splitBetweenStates(withSales = true) {
     const places = placesIn(c, year);
     if (!places) return null;
     const ofSalary = salaryShares(places, c.salaries ?? ALL_YEAR);
@@ -385,17 +395,18 @@ export function calculatePay(
     const vests = eq.rsuVests.map((v) => ({
       amount: v.value,
       shares: vestShares(places, v, year),
-      here: payShares(places, at(v.date)),
+      paidAt: at(v.date),
     }));
     const payments = calendar.cash.map(({ payment }) => ({
       amount: payment.amount,
       shares: paymentShares(places, payment, year),
-      here: payShares(places, at(payment.date)),
+      paidAt: at(payment.date),
     }));
-    const sales = eq.lots.filter((x) => !x.held && yearOf(x.saleDate) === year);
+    const sales = withSales ? eq.lots.filter((x) => !x.held && yearOf(x.saleDate) === year) : [];
     // The discount is pay for the months of the offering. Any gain after that is taxed where they live.
     const discounts = sales.map((x) => ({
       amount: x.ordinary,
+      paidAt: at(x.saleDate),
       shares: payShares(places, at(x.saleDate), [
         // Someone who joins partway through an offering earns it from their first day.
         Math.max(at(x.grantDate), c.espp.employmentStart ? at(c.espp.employmentStart) : -Infinity),
@@ -407,6 +418,26 @@ export function calculatePay(
         places,
         sales.map((x) => ({ amount: x[key], shares: payShares(places, at(x.saleDate)) })),
       );
+    type Paid = { amount: number; shares: number[]; paidAt: number };
+    /** What each state taxes. Where they live, that can be all of it, even a part an earlier state taxes too. */
+    const taxed = (rows: Paid[]) =>
+      addShares(
+        places,
+        rows.map(({ amount, shares, paidAt }) => {
+          const here = placeAt(places, paidAt);
+          const home = places[here];
+          return {
+            amount,
+            shares:
+              home && taxesPayEarnedThere(home)
+                ? shares.map((v, i) => (i === here ? 1 : v))
+                : shares,
+          };
+        }),
+      );
+    /** What was received while living in New York City. */
+    const inCity = (rows: { amount: number; paidAt: number }[]) =>
+      rows.reduce((n, x) => n + (places[placeAt(places, x.paidAt)]?.newYorkCity ? x.amount : 0), 0);
     const sale = {
       ordinary: addShares(places, discounts),
       shortGain: gains("shortGain"),
@@ -417,13 +448,37 @@ export function calculatePay(
     // A stock payment owes payroll tax where they work on the day.
     const onTheDay = addShares(
       places,
-      [...vests, ...payments].map((x) => ({ amount: x.amount, shares: x.here })),
+      [...vests, ...payments].map((x) => ({
+        amount: x.amount,
+        shares: payShares(places, x.paidAt),
+      })),
     );
     const restOfWages = income.wages - rsuGross - bonus - earnedElsewhere;
     const states = statesAmong(places);
     const start = places[placeAt(places, 0)];
     const first = states.findIndex((s) => start && isSameState(s, start));
-    const parts = states.map((place, i) => {
+    const stateOf = (place: number) => {
+      const p = places[place];
+      return p ? states.findIndex((s) => isSameState(s, p)) : -1;
+    };
+    /** Each payment's part for an earlier state that the state they live in taxes too. */
+    const taxedTwice = [...vests, ...payments, ...discounts].flatMap((x) => {
+      const here = placeAt(places, x.paidAt);
+      const home = places[here];
+      if (!home || !taxesPayEarnedThere(home)) return [];
+      return x.shares.flatMap((share, i) =>
+        i !== here && share > 0
+          ? [{ home: stateOf(here), by: stateOf(i), income: x.amount * share }]
+          : [],
+      );
+    });
+    const taxedRsu = taxed(vests);
+    const taxedBonuses = taxed(payments);
+    const taxedDiscounts = taxed(discounts);
+    const jobMonths = salaryShares(places, [{ yearly: 1, from: jobStart, to: 12 }]).map(
+      (v) => v * (12 - jobStart),
+    );
+    const parts = states.map((place, i): StatePart => {
       const own = ofSalary[i] ?? 0;
       const even = steady[i] ?? 0;
       const elsewhere = i === first ? earnedElsewhere : 0;
@@ -431,9 +486,9 @@ export function calculatePay(
       return {
         ...place,
         income: {
-          wages: cash + (rsu[i] ?? 0) + (bonuses[i] ?? 0),
+          wages: cash + (taxedRsu[i] ?? 0) + (taxedBonuses[i] ?? 0),
           spouse: spouse * even,
-          ordinary: (income.ordinary - espp.ordinary) * even + (sale.ordinary[i] ?? 0),
+          ordinary: (income.ordinary - espp.ordinary) * even + (taxedDiscounts[i] ?? 0),
           shortGain: (income.shortGain - espp.shortGain) * even + (sale.shortGain[i] ?? 0),
           longGain: (income.longGain - espp.longGain) * even + (sale.longGain[i] ?? 0),
           pretax: traditional * own,
@@ -446,6 +501,19 @@ export function calculatePay(
           Math.max(0, cash + (onTheDay[i] ?? 0) - benefits * own) +
           spouse * even +
           hsaEmployer * own,
+        months: 12 * even,
+        work: {
+          job: restOfWages * own + (onTheDay[i] ?? 0),
+          jobMonths: jobMonths[i] ?? 0,
+          otherJob: elsewhere,
+          otherJobMonths: Math.min(12 * even, jobStart || 12),
+          spouse: spouse * even,
+          spouseMonths: 12 * even,
+        },
+        taxedTwice: states.flatMap((_, by) => {
+          const twice = taxedTwice.filter((x) => x.home === i && x.by === by);
+          return twice.length ? [{ by, income: twice.reduce((n, x) => n + x.income, 0) }] : [];
+        }),
       };
     });
     const portion = (amounts: number[], i: number) => {
@@ -454,6 +522,7 @@ export function calculatePay(
     };
     return {
       states: parts,
+      city: cityIncome(),
       /** The part of each kind of pay that each state taxes, in the same order. */
       shares: states.map(
         (_, i): Partial<Record<SourceId, number>> => ({
@@ -473,17 +542,35 @@ export function calculatePay(
           gains: steady[i] ?? 0,
         }),
       ),
-      /** The year without this year's stock plan sales. */
-      withoutSales: parts.map((p, i) => ({
-        ...p,
-        income: {
-          ...p.income,
-          ordinary: p.income.ordinary - (sale.ordinary[i] ?? 0),
-          shortGain: p.income.shortGain - (sale.shortGain[i] ?? 0),
-          longGain: p.income.longGain - (sale.longGain[i] ?? 0),
-        },
-      })),
     };
+
+    function cityIncome(): Income["city"] {
+      if (!places?.some((p) => p.newYorkCity)) return undefined;
+      const part = (shares: number[]) =>
+        shares.reduce((n, v, i) => n + (places[i]?.newYorkCity ? v : 0), 0);
+      const own = part(salaryByPlace(places, c.salaries ?? ALL_YEAR));
+      const even = part(salaryByPlace(places, ALL_YEAR));
+      const gain = (key: "shortGain" | "longGain") =>
+        (income[key] - espp[key]) * even +
+        inCity(sales.map((x) => ({ amount: x[key], paidAt: at(x.saleDate) })));
+      return {
+        months: 12 * even,
+        income: {
+          wages:
+            restOfWages * own +
+            (start?.newYorkCity ? earnedElsewhere : 0) +
+            inCity(vests) +
+            inCity(payments),
+          spouse: spouse * even,
+          ordinary: (income.ordinary - espp.ordinary) * even + inCity(discounts),
+          shortGain: gain("shortGain"),
+          longGain: gain("longGain"),
+          pretax: traditional * own,
+          payrollDeduction: benefits * own,
+          hsa: hsa * own,
+        },
+      };
+    }
   }
   const totalEmployee = traditional + roth + mega + hsa + ira;
 
@@ -529,7 +616,11 @@ export function calculatePay(
     const federal = paid("federal") + vest("federal") + spouseFederal;
     const state = paid("state") + paid("local") + vest("state");
     const fica = paid("ss") + paid("medicare") + vest("ss") + vest("medicare") + spouseFica;
-    const sdi = paid("sdi") + vest("sdi") + spouseMonth * inCalifornia * caSdiRate(c.tax, year);
+    const sdi =
+      paid("sdi") +
+      vest("sdi") +
+      spouseMonth * inCalifornia * caSdiRate(c.tax, year) +
+      taxes.audit.spouseContributions / 12;
     const withholding = federal + state + fica + sdi;
     const rsuPayrollTax = vest("ss") + vest("medicare") + vest("sdi");
     const rsuWithholding = vest("federal") + vest("state") + rsuPayrollTax;
@@ -601,6 +692,7 @@ export function calculatePay(
 
   const withholding = sum(months, "withholding");
   const bankCash = sum(months, "bankCash");
+  const beforeSales = split && splitBetweenStates(false);
   const taxWith = (sign: 1 | -1, sale: { ordinary: number; shortGain: number; longGain: number }) =>
     calculateTax(
       {
@@ -608,7 +700,7 @@ export function calculatePay(
         ordinary: income.ordinary + sign * sale.ordinary,
         shortGain: income.shortGain + sign * sale.shortGain,
         longGain: income.longGain + sign * sale.longGain,
-        ...(split && sign < 0 ? { states: split.withoutSales } : {}),
+        ...(beforeSales && sign < 0 ? { states: beforeSales.states, city: beforeSales.city } : {}),
       },
       year,
       c.tax,

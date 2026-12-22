@@ -259,6 +259,9 @@ test.describe("hard cases", () => {
     "more-out-than-in",
     "everything",
     "moves-states",
+    "new-york-city",
+    "massachusetts",
+    "two-states-tax-it",
     "all-shares-sold",
     "grant-price-only",
   ])
@@ -281,6 +284,13 @@ test.describe("hard cases", () => {
     ).toBeVisible();
   });
 
+  test("New York City's tax is its own amount, and living there is a guess", async ({ page }) => {
+    await open(page, "new-york-city");
+    await expect(part(page, "New York City tax")).toContainText("guess");
+    await expect(page.getByText(/you live in New York City/)).toBeVisible();
+    await expect(page.getByText(/tax rules yet/)).toHaveCount(0);
+  });
+
   test("shows the grant's price, and the limit that cut a 401(k)", async ({ page }) => {
     await open(page, "grant-price-only");
     await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$80");
@@ -297,7 +307,7 @@ test.describe("hard cases", () => {
     await picture(page, "no-salary");
     await open(page, "unsupported-state");
     await page.reload();
-    await expect(page.getByText("We don’t have New York’s tax rules yet.")).toBeVisible();
+    await expect(page.getByText("We don’t have New Jersey’s tax rules yet.")).toBeVisible();
     await picture(page, "unsupported-state");
     await expectSound(page);
   });

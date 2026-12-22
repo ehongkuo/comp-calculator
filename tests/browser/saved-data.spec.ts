@@ -19,7 +19,14 @@ const enterPay = (page: Page) =>
           id: "job-1",
           type: { value: "offer", source: "assumed" },
           start: null,
-          places: [{ state: { value: "CA", source: "typed" }, taxRatePercent: null, start: null }],
+          places: [
+            {
+              state: { value: "CA", source: "typed" },
+              taxRatePercent: null,
+              livesInNewYorkCity: null,
+              start: null,
+            },
+          ],
           sharePrice: null,
           pay: [
             {

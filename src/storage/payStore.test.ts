@@ -15,8 +15,13 @@ const job: Job = {
   type: typed("offer"),
   start: typed("2026-09-01"),
   places: [
-    { state: typed("CA"), taxRatePercent: null, start: null },
-    { state: typed("OR"), taxRatePercent: typed(8), start: typed("2027-07-01") },
+    { state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+    {
+      state: typed("OR"),
+      taxRatePercent: typed(8),
+      livesInNewYorkCity: null,
+      start: typed("2027-07-01"),
+    },
   ],
   sharePrice: typed(50),
   pay: [
@@ -239,6 +244,35 @@ test("an older version upgrades step by step without losing anything", () => {
   store.update((r) => ({ ...r }));
   expect(JSON.parse(b.text() ?? "")).toEqual({ version: 3, ...upgraded });
   expect(open().get().record).toEqual(upgraded);
+});
+
+test("a complete version 1 record gains the New York City question and keeps everything else", () => {
+  // Version 1 is the same record without the answer in each place.
+  const jobs = record.jobs.map((j) => ({
+    ...j,
+    places: j.places.map(({ livesInNewYorkCity: _, ...place }) => place),
+  }));
+  const older = saved(1, { ...record, jobs, extra: "kept" });
+  expect(older).not.toContain("NewYork");
+  const b = browser(older);
+  const store = b.open();
+  expect(store.get()).toEqual({
+    record: { ...record, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  expect(b.text()).toBe(older);
+  store.update((r) => ({ ...r }));
+  expect(JSON.parse(b.text() ?? "")).toEqual({ version: 2, ...record, extra: "kept" });
+});
+
+test("a damaged version 1 record is left alone", () => {
+  for (const jobs of [null, [null], [{ ...job, places: "CA" }]]) {
+    const older = saved(1, { ...record, jobs });
+    const b = browser(older);
+    expect(b.open().get().problem).toBe("damaged");
+    expect(b.text()).toBe(older);
+  }
 });
 
 test("an upgrade that fails leaves the older data alone", () => {

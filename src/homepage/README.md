@@ -27,7 +27,8 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **A first salary stays while it's being corrected,** at the last number we could use, so the sample doesn't come back.
 - **"From savings" asks what can cause it,** four questions at most. With all five, the HSA is left to its own bar.
 - **The page asks for one state.** Choosing another replaces every saved state, so an old one never stays behind.
-- **A typed tax rate belongs to its state.** Choosing another state asks again.
+- **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.
+- **A state adds one question at most:** its rate, or in New York whether they live in the city.
 
 ## Adding a kind of pay
 

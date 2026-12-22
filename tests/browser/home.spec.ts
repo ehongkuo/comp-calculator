@@ -377,7 +377,7 @@ test.describe("hard cases", () => {
   });
 
   test("a state without rules asks for a rate instead of showing numbers", async ({ page }) => {
-    await start(page, "150000", "NY");
+    await start(page, "150000", "OR");
     await expect(page.getByRole("heading", { name: "Not enough to show yet" })).toBeVisible();
     await expect(sample(page)).toHaveCount(0);
     await expect(flow(page)).toHaveCount(0);
@@ -395,7 +395,7 @@ test.describe("hard cases", () => {
     await state.selectOption("NJ");
     await expect(rate).toHaveValue("");
     await expect(flow(page)).toHaveCount(0);
-    await state.selectOption("NY");
+    await state.selectOption("OR");
     await expect(rate).toHaveValue("6");
     await page.reload();
     await expect(part(page, "State income tax")).toContainText("$750");

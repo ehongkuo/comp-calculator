@@ -1,6 +1,15 @@
 import { stateName } from "../flow/words";
 import { STATES } from "../model/states";
-import { type Answers, bonusIn, type Form, has, needsRate, stockIn, VESTING } from "./answers";
+import {
+  type Answers,
+  asksCity,
+  bonusIn,
+  type Form,
+  has,
+  needsRate,
+  stockIn,
+  VESTING,
+} from "./answers";
 import { removeText } from "./words";
 
 // The words and limits of every question on the home page. Questions.tsx draws them.
@@ -107,6 +116,13 @@ const QUESTIONS: Record<
     example: "5",
     required: "Enter a rate, like 5. Use 0 if you pay none.",
     hint: `We don’t have ${stateName(a.state ?? "")}’s tax rules yet, so we use one flat rate from you. It’s the share of your pay that goes to state income tax.`,
+  }),
+  city: (a) => ({
+    kind: "choice",
+    id: "city",
+    label: "Do you live in New York City?",
+    options: [{ value: "yes", name: "Yes" }, { value: "no", name: "No" }, NOT_SURE],
+    hint: a.city ? undefined : "The city has its own income tax. We’ll assume you live there.",
   }),
   bonus: (a, saved) => ({
     kind: "number",
@@ -329,11 +345,16 @@ const QUESTIONS: Record<
 
 export const STATE_OPTIONS = Object.entries(STATES);
 
+/** One more question at most, for the few states that need it. */
+const aboutState = (state: string | null) => [
+  ...(needsRate(state) ? ["rate" as const] : []),
+  ...(asksCity(state) ? ["city" as const] : []),
+];
 const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
   ({
-    basics: ["salary" as const, "state" as const, ...(needsRate(a.state) ? ["rate" as const] : [])],
+    basics: ["salary" as const, "state" as const, ...aboutState(a.state)],
     salary: ["salary" as const],
-    state: ["state" as const, ...(needsRate(a.state) ? ["rate" as const] : [])],
+    state: ["state" as const, ...aboutState(a.state)],
     bonus: ["bonus" as const],
     stock: [
       "stock" as const,

@@ -87,7 +87,12 @@ function build(p: Package): [Person, Job] {
       type: typed("offer"),
       start: null,
       places: [
-        { state: typed(state), taxRatePercent: state === "NY" ? typed(6) : null, start: null },
+        {
+          state: typed(state),
+          taxRatePercent: state === "NJ" ? typed(6) : null,
+          livesInNewYorkCity: null,
+          start: null,
+        },
       ],
       sharePrice: typed(40),
       pay,
@@ -174,7 +179,7 @@ describe("every flow balances", () => {
       let count = 0;
       for (const salary of [30000, 62350, 180000, 900000])
         for (const stock of [0, 200000, 2000000])
-          for (const state of ["CA", "TX", "NY"])
+          for (const state of ["CA", "TX", "NJ", "NY", "MA"])
             for (const whenSharesVest of ["sellForTax", "sellAll", "keepAll"] as const)
               for (const change of stock ? [-0.8, 0, 1] : [0]) {
                 const p = {
@@ -198,7 +203,10 @@ describe("every flow balances", () => {
     for (const [from, to] of [
       ["CA", "WA"],
       ["WA", "CA"],
+      ["CA", "NJ"],
       ["CA", "NY"],
+      ["NY", "MA"],
+      ["MA", "TX"],
     ] as const) {
       const [who, job] = build({
         salary: 180000,
@@ -211,6 +219,7 @@ describe("every flow balances", () => {
       const places = [from, to].map((state, i) => ({
         state: typed(state),
         taxRatePercent: typed(6),
+        livesInNewYorkCity: null,
         start: i ? typed("2026-07-01") : null,
       }));
       const result = flowYears(who, { ...job, start: typed("2026-01-01"), places });

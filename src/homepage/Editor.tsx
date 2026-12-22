@@ -2,7 +2,7 @@ import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { payStore } from "../storage/usePay";
 import { AddPay } from "./AddPay";
-import { canRemove, type Form, has, type Rates, remove } from "./answers";
+import { canRemove, type Form, has, remove, type StateAnswers } from "./answers";
 import { Questions } from "./Fields";
 import { useAnswers } from "./useAnswers";
 import { NAMES, removeText } from "./words";
@@ -17,13 +17,13 @@ export function Editor(props: {
   isAdding: boolean;
   about: About | null;
   heading: RefObject<HTMLHeadingElement | null>;
-  rates: Rates;
-  setRates: (rates: Rates) => void;
+  byState: StateAnswers;
+  setByState: (answers: StateAnswers) => void;
   onAdd: (form: Form) => void;
   onClose: () => void;
 }) {
   const { form, isAdding, about, onAdd, onClose } = props;
-  const asking = useAnswers(props.rates, props.setRates);
+  const asking = useAnswers(props.byState, props.setByState);
   const { saved } = asking;
   const [attempt, setAttempt] = useState(0);
   const questions = useRef<HTMLFormElement>(null);

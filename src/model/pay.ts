@@ -41,6 +41,8 @@ export type Place = {
   state: Value<string>;
   /** Their own rate, for a state whose tax rules we don't have. null means they haven't given one. */
   taxRatePercent: Value<number> | null;
+  /** Whether they live in New York City, which has its own income tax. null means they haven't said, or it's not New York. */
+  livesInNewYorkCity: Value<boolean> | null;
   /** null means from the start of the job. */
   start: Value<IsoDate> | null;
 };
