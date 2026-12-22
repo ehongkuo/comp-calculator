@@ -1,5 +1,5 @@
 import { type Assumption, type Problem, TAX_YEAR } from "../math/fromPay";
-import type { Job, Person, Step } from "../model/pay";
+import type { Job, Person, Place, Step } from "../model/pay";
 import { STATES } from "../model/states";
 import {
   type Amounts,
@@ -39,6 +39,13 @@ export const percent = (value: number, flow: Flow) =>
   `${Math.round((value / Math.max(1, income(flow))) * 100)}%`;
 
 export const stateName = (code: string) => STATES[code] ?? code;
+const isIn = (state: string) => (place: Place) => place.state.value === state;
+/** The places taxed at a rate the person typed. */
+const typedRates = (year: Year) =>
+  year.places.flatMap((p) =>
+    p.taxRatePercent ? [{ name: stateName(p.state.value), ...p.taxRatePercent }] : [],
+  );
+const joined = (items: string[]) => new Intl.ListFormat("en-US").format([...new Set(items)]);
 
 export function sampleTitle(job: Job) {
   const salary = job.pay.find((p) => p.kind === "salary")?.yearly.value ?? 0;
@@ -52,6 +59,10 @@ export function problemText(problem: Problem, job: Job): string {
     const isStock = job.pay.some((p) => p.id === problem.pieceId && p.kind === "stockGrant");
     return `The ${isStock ? "stock" : "sign-on cash"} schedule doesn’t add up to 100%. Change its amounts until it does.`;
   }
+  if (problem.kind === "taxYear")
+    return problem.why === "beforeJob"
+      ? "This job starts after that year. Choose a later year."
+      : "We don’t have tax rules for a year that early. Choose a later year.";
   return {
     salary: "Enter a yearly salary above $0. We can’t show a job without one yet.",
     state: "Choose the state you work in, so we can work out taxes.",
@@ -67,8 +78,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const { choices } = person;
   const { parts } = year.flow;
   const has = (id: PartId) => isShown(parts[id]);
-  const incomeTaxes: PartId[] =
-    year.place?.state.value === "CA" ? ["federal", "state"] : ["federal"];
+  const incomeTaxes: PartId[] = year.places.some(isIn("CA")) ? ["federal", "state"] : ["federal"];
   const list: Guess[] = [];
   const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
   const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
@@ -100,7 +110,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   if (choices.hsaCoverage.source === "assumed" && has("hsa"))
     guess(`an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`, "hsa");
 
-  const rate = year.place?.taxRatePercent;
+  const rates = typedRates(year);
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
@@ -116,12 +126,19 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     otherIncomeIsSpousePay: () => guess("your other income is a spouse’s pay", "payroll"),
     purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
-    firstStateAllYear: () => guess("no move during this year", "state"),
+    splitBetweenStates: () =>
+      year.places.some(isIn("CA")) &&
+      (has("vesting") || has("bonus") || has("oneTimeCash")) &&
+      guess("stock and bonuses are earned evenly over the months before they arrive", "state"),
+    leftStateStopsTaxing: () =>
+      guess("a state with a flat rate taxes nothing after a move away", "state"),
     statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
     typedStateRate: () =>
       guess(
-        `a flat ${rate?.value}% state tax`,
-        ...(rate?.source === "assumed" ? (["state"] as const) : []),
+        rates.length > 1
+          ? `flat state taxes of ${joined(rates.map((r) => `${r.value}%`))}`
+          : `a flat ${rates[0]?.value}% state tax`,
+        ...(rates.some((r) => r.source === "assumed") ? (["state"] as const) : []),
       ),
     californiaTaxEstimated: () =>
       guess(`California’s ${TAX_YEAR} tax brackets rise with inflation`, "state"),
@@ -132,6 +149,10 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
     onlyFirstMatchCounted: () => guess("one employer 401(k) match"),
     payElsewhereLeftOut: () => guess("no pay from another job this year", "federal", "payroll"),
+    payElsewhereSameState: () => guess("the other job was in the same state", "state"),
+    noSavingsElsewhere: () => guess("nothing was saved at the other job"),
+    bonusForMonthsWorked: () => guess("a first bonus covers only the months worked", "bonus"),
+    federalTaxEstimated: () => guess("federal tax brackets rise with inflation", "federal"),
   };
   for (const a of year.assumptions) fromMath[a]();
   guess(`${TAX_YEAR} taxes for a full year`);
@@ -149,7 +170,7 @@ export function limitText({ limited, flow }: Year): string | null {
 
 /** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
 export function explain(id: PartId, { year, shown, period, person, whose }: Explained): string {
-  const { flow, place } = year;
+  const { flow, places } = year;
   const { parts, links } = flow;
   const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
   const unit = period === "month" ? 10 : 100;
@@ -157,7 +178,11 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     shown.taxes,
     Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
   );
-  const state = place?.state.value ?? "";
+  const inCalifornia = places.some(isIn("CA"));
+  const isEstimate = year.assumptions.includes("californiaTaxEstimated");
+  const taxing = joined(
+    places.filter((p) => isIn("CA")(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
+  );
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
     bonus: "Paid in cash.",
@@ -185,11 +210,13 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     hsa: "A health savings account, which isn’t counted for federal income tax.",
     federal: `Based on ${TAX_YEAR} tax brackets.`,
     state:
-      state === "CA"
-        ? year.assumptions.includes("californiaTaxEstimated")
-          ? `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`
-          : `Based on California’s ${TAX_YEAR} tax brackets.`
-        : `A flat rate, not ${stateName(state)}’s real brackets.`,
+      places.length > 1
+        ? `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, after a move.`
+        : inCalifornia
+          ? isEstimate
+            ? `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`
+            : `Based on California’s ${TAX_YEAR} tax brackets.`
+          : `A flat rate, not ${taxing}’s real brackets.`,
     payroll: "Social Security, Medicare and any state insurance.",
     waiting: "Taken from paychecks for a stock purchase that happens next year.",
     stock: isShown(parts.vesting - parts.stock)
@@ -231,8 +258,6 @@ export function priceText(prices: number[], change: number) {
 
 export function notes(job: Job, year: Year): string[] {
   const has = (id: PartId) => isShown(year.flow.parts[id]);
-  const rate = year.assumptions.includes("typedStateRate");
-  const state = stateName(year.place?.state.value ?? "");
   const list = [
     `Tax rules are for ${TAX_YEAR}, last checked ${RULES_CHECKED}.`,
     "Each year is a year on the job, taxed like a full calendar year. A real first year usually covers part of one.",
@@ -242,9 +267,20 @@ export function notes(job: Job, year: Year): string[] {
     list.push(
       `California hasn’t published its ${TAX_YEAR} tax brackets. We raised its latest ones for inflation.`,
     );
-  if (rate) list.push(`${state}’s tax is one flat rate, with no brackets or deductions.`);
+  for (const { name } of typedRates(year))
+    list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);
+  if (year.places.length > 1 && year.places.some(isIn("CA")))
+    list.push(
+      "In a year with a move, each state taxes the pay from the months lived there. After someone leaves California, it still taxes stock and bonuses for the months worked there.",
+    );
+  if (year.assumptions.includes("leftStateStopsTaxing"))
+    list.push(
+      "A state someone left may still tax some of their stock or bonuses. That isn’t included.",
+    );
   if (year.assumptions.includes("statePayrollTaxLeftOut"))
-    list.push(`${state} takes a small payroll contribution that isn’t included.`);
+    list.push(
+      `${joined(year.places.filter((p) => ["AK", "WA"].includes(p.state.value)).map((p) => stateName(p.state.value)))} takes a small payroll contribution that isn’t included.`,
+    );
   if (has("vesting"))
     list.push(
       "The share price stays the same all year unless you move the slider.",

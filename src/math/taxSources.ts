@@ -144,7 +144,17 @@ export function attributeTaxes(taxes: Taxes, pay: PayYear, estimatedPayments = 0
   };
   // Credits, AMT and the investment tax follow regular federal tax. State tax follows gross pay.
   distribute(taxes.federal - a.regular, "federal", (s) => s.federalOrdinary + s.capitalTax);
-  distribute(taxes.state, "state", (s) => s.gross + s.capitalGross);
+  if (pay.stateShares) {
+    const split = add(a.states, (s) => s.tax);
+    pay.stateShares.forEach((shares, i) => {
+      distribute(
+        a.states[i]?.tax ?? 0,
+        "state",
+        (s) => (s.gross + s.capitalGross) * (shares[s.id] ?? 0),
+      );
+    });
+    distribute(taxes.state - split, "state", (s) => s.gross + s.capitalGross);
+  } else distribute(taxes.state, "state", (s) => s.gross + s.capitalGross);
   // Stock keeps the payroll tax worked out on each vest date. Cash wages share the rest.
   const payrollTax = taxes.fica + taxes.sdi;
   rsu.payroll = Math.min(

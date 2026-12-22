@@ -79,12 +79,31 @@ describe("after a move, the words match the state each year is taxed in", () => 
       places: [place("CA", null, null), place("OR", 9, "2026-07-15")],
     });
     const years = yearsOf(person, what);
-    expect(years.map((y) => y.place?.state.value)).toEqual(["CA", "OR"]);
+    expect(years.map((y) => y.places.map((p) => p.state.value))).toEqual([["CA", "OR"], ["OR"]]);
     expect(years.map((y) => marked(y, what).has("state"))).toEqual([true, false]);
     expect(say("state", years[0] as Year)).toContain(
-      `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`,
+      "An estimate of tax for California and Oregon, after a move.",
+    );
+    expect(notes(what, years[0] as Year).join()).toContain(
+      `California hasn’t published its ${TAX_YEAR} tax brackets.`,
     );
   });
+});
+
+test("after leaving California, the words say what it still taxes", () => {
+  const what = job({
+    start: typed("2026-01-01"),
+    places: [place("CA", null, null), place("WA", null, "2026-07-01")],
+    pay: [salary, grant("a", 40, 2)],
+  });
+  const [first, second] = yearsOf(person, what) as [Year, Year];
+  expect(second.flow.parts.state).toBeGreaterThan(0);
+  for (const year of [first, second]) {
+    expect(say("state", year)).toContain("An estimate of tax for California, after a move.");
+    expect(notes(what, year).join()).toContain("After someone leaves California");
+  }
+  expect(notes(what, first).join()).toContain("Washington takes a small payroll contribution");
+  expect(assumedIn(second, what)).toContain("stock and bonuses are earned evenly");
 });
 
 describe("California's estimated tax is labeled", () => {

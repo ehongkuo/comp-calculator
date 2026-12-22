@@ -23,6 +23,7 @@ showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
 - **One source.** The diagram, bars and table all read the same `Flow` and the same rounded `amounts`.
 - **Money in equals money out** at every part, before and after rounding. The tests check this across thousands of
   made-up packages.
+- **A move:** `places` on each year lists every state that taxes it. California can still tax stock after someone leaves.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point.
