@@ -38,6 +38,7 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 | `src/styles/tokens.css` | Colors, type, spacing and corners from [DESIGN.md](DESIGN.md) |
 | `src/model/` | What a person can enter, from the [data model](docs/data-model.md) |
 | `src/math/` | Tax and pay math |
+| `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
 

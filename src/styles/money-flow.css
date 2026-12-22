@@ -1,0 +1,402 @@
+/* The sample sits on the page, inside a dashed line. The person's own numbers get a solid panel. */
+.money-flow {
+  --back: var(--color-surface);
+  --hover: color-mix(in srgb, var(--color-text) 5%, transparent);
+  max-width: 1040px;
+  margin-top: var(--space-24);
+  padding: var(--space-32);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background: var(--back);
+}
+
+.money-flow[data-sample] {
+  --back: var(--color-page);
+  border-color: var(--color-text-quiet);
+  border-style: dashed;
+}
+
+.money-flow :where(h2, h3, p, ul, fieldset) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.money-flow h2 {
+  font-size: var(--text-32);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+:where(.money-flow) button {
+  color: inherit;
+  cursor: pointer;
+}
+
+.money-flow-quiet {
+  color: var(--color-text-quiet);
+}
+
+.money-flow-quiet b {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.money-flow [data-kind="cash"] {
+  --kind: var(--color-cash);
+}
+
+.money-flow [data-kind="stock"] {
+  --kind: var(--color-stock);
+}
+
+.money-flow [data-kind="savings"] {
+  --kind: var(--color-savings);
+}
+
+.money-flow [data-kind="taxes"] {
+  --kind: var(--color-taxes);
+}
+
+/* Years, monthly or yearly, and the share price */
+.money-flow-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  margin: var(--space-24) 0 var(--space-16);
+}
+
+.money-flow .flow-period {
+  margin-left: auto;
+}
+
+.flow-switch {
+  display: flex;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+.flow-switch button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-quiet);
+  white-space: nowrap;
+}
+
+.flow-switch button[aria-pressed="true"] {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-text-quiet);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.flow-stepper {
+  align-items: center;
+}
+
+.flow-stepper span {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.flow-stepper button {
+  padding: 0;
+  color: var(--color-control);
+}
+
+.flow-stepper button[aria-disabled="true"] {
+  color: var(--color-line);
+  cursor: default;
+}
+
+.flow-stepper path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.flow-price {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(10em, auto);
+  align-items: center;
+  gap: 0 var(--space-16);
+}
+
+.flow-price input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--color-control);
+  cursor: pointer;
+}
+
+.flow-price output {
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+/* The diagram */
+.money-flow-picture {
+  margin: var(--space-16) 0;
+}
+
+.flow-diagram {
+  position: relative;
+}
+
+.flow-diagram svg {
+  display: block;
+  position: absolute;
+}
+
+.flow-diagram :is(path, rect) {
+  fill: var(--kind);
+}
+
+.flow-diagram path {
+  fill-opacity: 0.42;
+  cursor: pointer;
+}
+
+.flow-diagram path[data-off] {
+  fill-opacity: 0.08;
+}
+
+.flow-diagram rect[data-off] {
+  fill-opacity: 0.25;
+}
+
+.flow-diagram button {
+  display: flex;
+  position: absolute;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 0 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  /* Keeps labels readable where a ribbon passes behind them. */
+  -webkit-text-stroke: 4px var(--back);
+  paint-order: stroke;
+}
+
+.flow-diagram button[data-end] {
+  justify-content: center;
+  padding-left: 28px;
+}
+
+.flow-diagram small {
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+  font-weight: var(--weight-regular);
+}
+
+.flow-diagram button[data-off] {
+  color: var(--color-text-quiet);
+  font-weight: var(--weight-regular);
+}
+
+.money-flow-detail {
+  min-height: 3em;
+}
+
+/* The bars */
+.flow-bars h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  margin: var(--space-24) 0 var(--space-8);
+  font-size: var(--text-16);
+  font-weight: var(--weight-semibold);
+}
+
+.flow-bars h3 span {
+  color: var(--color-text-quiet);
+  font-weight: var(--weight-regular);
+}
+
+.flow-bars button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: var(--space-4) var(--space-16);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-8) 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  text-align: left;
+}
+
+.flow-bars button small {
+  font-size: inherit;
+  font-weight: var(--weight-medium);
+  text-align: right;
+}
+
+.flow-bars small span {
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+  font-weight: var(--weight-regular);
+}
+
+.flow-bars i {
+  grid-column: 1 / 3;
+  width: calc((100% + var(--indent, 0px)) * var(--part));
+  height: 12px;
+  border-radius: 0 var(--space-4) var(--space-4) 0;
+  background: var(--kind);
+}
+
+.flow-bars [data-inner] {
+  --indent: 16px;
+  padding-left: var(--indent);
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+}
+
+.flow-bars [data-inner] button {
+  min-height: 44px;
+  padding: var(--space-4) 0;
+}
+
+.flow-bars [data-inner] small {
+  font-weight: var(--weight-regular);
+}
+
+.flow-bars [data-inner] i {
+  height: 6px;
+}
+
+.flow-bars button[data-off] :is(span, small) {
+  color: var(--color-text-quiet);
+}
+
+.flow-bars button[data-off] i {
+  opacity: 0.35;
+}
+
+.flow-bars button[aria-pressed="true"] :is(span, small) {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.flow-bars p {
+  padding-bottom: var(--space-8);
+  font-size: var(--text-16);
+}
+
+/* The chosen switch keeps its own background. */
+:is(.flow-switch, .flow-diagram) button:not([aria-pressed="true"]):hover {
+  background: var(--hover);
+}
+
+.money-flow p + p {
+  margin-top: var(--space-8);
+}
+
+/* The table and notes */
+.money-flow details {
+  border-top: 1px solid var(--color-line);
+}
+
+.money-flow-quiet + details {
+  margin-top: var(--space-24);
+}
+
+.money-flow summary {
+  min-height: 48px;
+  padding: 12px 0;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.money-flow ul {
+  padding: 0 0 var(--space-16) var(--space-24);
+}
+
+.money-flow li {
+  margin-bottom: var(--space-8);
+}
+
+.money-flow table {
+  width: 100%;
+  max-width: 480px;
+  margin-bottom: var(--space-16);
+  border-collapse: collapse;
+}
+
+.money-flow :is(th, td) {
+  padding: var(--space-4) 0;
+  font-weight: var(--weight-regular);
+  text-align: left;
+}
+
+.money-flow td {
+  text-align: right;
+}
+
+.money-flow tr:last-child > * {
+  border-top: 1px solid var(--color-line);
+  font-weight: var(--weight-semibold);
+}
+
+.money-flow tbody + tbody tr:first-child > * {
+  padding-top: var(--space-16);
+}
+
+@media (max-width: 620px) {
+  /* Edge to edge */
+  .money-flow {
+    display: flex;
+    flex-direction: column;
+    margin-inline: calc(-1 * var(--space-16));
+    padding: var(--space-24) var(--space-16);
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .money-flow .flow-price {
+    grid-template-columns: 1fr auto;
+    margin-bottom: var(--space-8);
+  }
+
+  .flow-price input {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+
+  .money-flow h2 {
+    font-size: var(--text-24);
+  }
+
+  .money-flow-controls {
+    gap: var(--space-8);
+    margin: var(--space-16) 0 0;
+  }
+
+  .flow-period button {
+    padding: 0 var(--space-8);
+  }
+
+  .money-flow-detail {
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flow-diagram :is(path, rect) {
+    transition: fill-opacity 0.2s;
+  }
+}

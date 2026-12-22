@@ -1,0 +1,216 @@
+import { describe, expect, test } from "vitest";
+import { TAX_YEAR } from "../math/fromPay";
+import { limits } from "../math/taxEngine";
+import type { Job, Person, Piece, Place, Value } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
+import { explain, guesses, limitText, notes, priceText } from "./words";
+
+// Every number here is made up.
+const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
+const assumed = <T>(value: T): Value<T> => ({ value, source: "assumed" });
+const { person } = emptyRecord();
+const place = (state: string, rate: number | null, start: string | null): Place => ({
+  state: typed(state),
+  taxRatePercent: rate == null ? null : typed(rate),
+  start: start == null ? null : typed(start),
+});
+const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), start: null };
+const grant = (id: string, price: number | null, year = 1): Piece => ({
+  kind: "stockGrant",
+  id,
+  total: typed({ unit: "dollars", amount: 60000 }),
+  grantPrice: price == null ? null : typed(price),
+  start: null,
+  vesting: typed([{ monthsAfterStart: 12 * year, percent: 100 }]),
+});
+const job = (changes: Partial<Job> = {}): Job => ({
+  id: "job",
+  type: typed("offer"),
+  start: null,
+  places: [place("CA", null, null)],
+  sharePrice: typed(40),
+  pay: [salary],
+  ...changes,
+});
+const choosing = (choices: Partial<Person["choices"]>, changes: Partial<Person> = {}): Person => ({
+  ...person,
+  ...changes,
+  choices: { ...person.choices, ...choices },
+});
+function yearsOf(who: Person, what: Job): Year[] {
+  const result = flowYears(who, what);
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.years;
+}
+const say = (id: PartId, year: Year, who = person) =>
+  explain(id, {
+    year,
+    shown: amounts(year.flow, "month"),
+    period: "month",
+    person: who,
+    whose: "your",
+  });
+const assumedIn = (year: Year, what: Job, who = person) =>
+  guesses(who, what, year)
+    .map((g) => g.text)
+    .join(", ");
+const marked = (year: Year, what: Job, who = person) =>
+  new Set(guesses(who, what, year).flatMap((g) => g.marks));
+
+describe("after a move, the words match the state each year is taxed in", () => {
+  test("from one typed rate to another, whatever order they were entered in", () => {
+    const places = [place("NY", 6, null), place("OR", 9, "2027-01-01")];
+    for (const entered of [places, places.toReversed()]) {
+      const what = job({ start: typed("2026-01-01"), places: entered });
+      const [first, second] = yearsOf(person, what) as [Year, Year];
+      expect(first.flow.parts.state).toBeCloseTo(180000 * 0.06, 0);
+      expect(assumedIn(first, what)).toContain("a flat 6% state tax");
+      expect(say("state", first)).toContain("New York");
+      expect(second.flow.parts.state).toBeCloseTo(180000 * 0.09, 0);
+      expect(assumedIn(second, what)).toContain("a flat 9% state tax");
+      expect(say("state", second)).toContain("Oregon");
+      expect(notes(what, second).join()).toContain("Oregon’s tax is one flat rate");
+    }
+  });
+  test("into and out of California", () => {
+    const what = job({
+      start: typed("2026-01-01"),
+      places: [place("CA", null, null), place("OR", 9, "2026-07-15")],
+    });
+    const years = yearsOf(person, what);
+    expect(years.map((y) => y.place?.state.value)).toEqual(["CA", "OR"]);
+    expect(years.map((y) => marked(y, what).has("state"))).toEqual([true, false]);
+    expect(say("state", years[0] as Year)).toContain(
+      `An estimate, because California hasn’t published its ${TAX_YEAR} tax brackets.`,
+    );
+  });
+});
+
+describe("California's estimated tax is labeled", () => {
+  const who = (sale: "sellForTax" | "sellAll" | "keepAll") =>
+    choosing({ whenSharesVest: typed(sale) }, { filing: typed("single"), age: typed(30) });
+  const brackets = `California’s ${TAX_YEAR} tax brackets rise with inflation`;
+  const withheld = `California withholds tax from stock at its ${TAX_YEAR - 1} rate`;
+  const see = (what: Job, sale: "sellForTax" | "sellAll" | "keepAll" = "sellForTax") => {
+    const year = yearsOf(who(sale), what)[0] as Year;
+    return { text: assumedIn(year, what, who(sale)), marks: marked(year, what, who(sale)), year };
+  };
+  test("beside the state tax and the total, but not the federal tax", () => {
+    const { text, marks, year } = see(job());
+    expect(text).toContain(brackets);
+    expect([...marks].sort()).toEqual(["state", "taxes"]);
+    expect(notes(job(), year).join()).toContain("We raised its latest ones for inflation.");
+  });
+  test("and beside the stock kept, only when shares are sold for tax", () => {
+    const stock = job({ pay: [salary, grant("a", 40)] });
+    expect(see(stock).text).toContain(withheld);
+    expect(see(stock).marks).toContain("stock");
+    for (const sale of ["sellAll", "keepAll"] as const)
+      expect(see(stock, sale).text).not.toContain(withheld);
+    // A bonus is withheld from too, but nothing shown here depends on it.
+    const bonus: Piece = {
+      kind: "bonus",
+      id: "bonus",
+      amount: typed({ unit: "percent", amount: 10 }),
+      paidInMonth: null,
+    };
+    expect(see(job({ pay: [salary, bonus] })).text).not.toContain(withheld);
+  });
+  test("and nowhere else", () => {
+    const texas = job({ places: [place("TX", null, null)], pay: [salary, grant("a", 40)] });
+    const { text, marks, year } = see(texas);
+    expect(text).not.toContain("California");
+    expect(marks.size).toBe(0);
+    expect(notes(texas, year).join()).not.toContain("California");
+  });
+});
+
+describe("the share price behind the stock is always shown", () => {
+  test("the grant's own price, when no one entered today's", () => {
+    const what = job({ sharePrice: null, pay: [salary, grant("a", 80)] });
+    const [year] = yearsOf(person, what) as [Year];
+    expect(year.prices).toEqual([80]);
+    expect(priceText(year.prices, 0)).toBe("$80");
+    expect(assumedIn(year, what)).toContain("shares are worth their $80 grant price");
+  });
+  test("grants with different prices, by the year they vest", () => {
+    const pay = [salary, grant("a", 80), grant("b", 50), grant("c", 20, 2)];
+    const years = yearsOf(person, job({ sharePrice: null, pay }));
+    expect(years.map((y) => y.prices)).toEqual([[50, 80], [20]]);
+    const what = job({ sharePrice: null, pay });
+    expect(assumedIn(years[0] as Year, what)).toContain("their $50 to $80 grant prices");
+    expect(priceText([50, 80], -50)).toBe("$25 to $40, 50% lower");
+  });
+  test("today's price first, and no invented price when there is none", () => {
+    expect(yearsOf(person, job({ pay: [salary, grant("a", 80)] }))[0]?.prices).toEqual([40]);
+    const none = yearsOf(person, job({ sharePrice: null, pay: [salary, grant("a", null)] }));
+    expect(none[0]?.prices).toEqual([]);
+    expect(priceText([], 0)).toBe("Same as at grant");
+  });
+  test("with two digits of cents, or none", () => {
+    expect(priceText([50], -5)).toBe("$47.50, 5% lower");
+    expect(priceText([50], 0)).toBe("$50");
+    expect(priceText([1200.25], 0)).toBe("$1,200.25");
+  });
+});
+
+test("spending that draws on savings isn't called a share of pay", () => {
+  const spending = (monthly: number) => choosing({}, { monthlySpending: typed(monthly) });
+  const over = yearsOf(spending(18000), job())[0] as Year;
+  expect(say("spending", over)).toBe("$18,000 a month. The amount entered for spending.");
+  expect(say("cashPay", over)).not.toContain("%");
+  const under = yearsOf(spending(3000), job())[0] as Year;
+  expect(say("spending", under)).toContain("20% of your pay");
+});
+
+describe("a yearly limit that cuts savings is named", () => {
+  const limit = limits(TAX_YEAR);
+  const said = (choices: Partial<Person["choices"]>) =>
+    limitText(yearsOf(choosing(choices), job())[0] as Year);
+  const money = (value: number) => `$${value.toLocaleString("en-US")}`;
+  for (const type of ["traditional", "roth"] as const)
+    test(`${type} 401(k)`, () => {
+      expect(said({ percent401k: typed(30), type401k: typed(type) })).toBe(
+        `401(k) stops at ${money(limit.deferral)} a year, the most allowed.`,
+      );
+    });
+  test("after-tax 401(k) and HSA", () => {
+    const text = said({ afterTax401kYearly: typed(100000), hsaYearly: typed(20000) });
+    expect(text).toContain(`After-tax 401(k) stops at ${money(limit.total401k)}`);
+    expect(text).toContain(`HSA stops at ${money(limit.hsaSingle)}`);
+  });
+  test("and nothing is said when nothing was cut", () => {
+    expect(said({ percent401k: typed(5), hsaYearly: typed(1000) })).toBeNull();
+  });
+});
+
+test("a guessed schedule marks the taxes it drives, and their total", () => {
+  const who = choosing({}, { filing: typed("single"), age: typed(30) });
+  const guessed = { ...grant("a", 40), vesting: assumed([{ monthsAfterStart: 12, percent: 100 }]) };
+  const what = job({ pay: [salary, guessed as Piece] });
+  const marks = marked(yearsOf(who, what)[0] as Year, what, who);
+  for (const id of ["vesting", "stock", "taxes", "federal", "state", "payroll"] as const)
+    expect(marks, id).toContain(id);
+  expect(marks).not.toContain("salary");
+  const known = job({ pay: [salary, grant("a", 40)] });
+  expect(marked(yearsOf(who, known)[0] as Year, known, who)).not.toContain("federal");
+});
+
+test("explanations are two sentences at most", () => {
+  const sentences = (text: string) => text.match(/[.!?](?=\s|$)/g)?.length ?? 0;
+  const people = [
+    person,
+    choosing(
+      { type401k: typed("roth"), whenSharesVest: typed("keepAll") },
+      { monthlySpending: typed(20000) },
+    ),
+  ];
+  for (const who of people)
+    for (const places of [[place("CA", null, null)], [place("NY", 6, null)]]) {
+      const what = job({ places, pay: [salary, grant("a", 40)] });
+      const year = yearsOf(who, what)[0] as Year;
+      for (const id of PART_IDS) expect(sentences(say(id, year, who)), id).toBeLessThanOrEqual(2);
+      for (const note of notes(what, year)) expect(sentences(note), note).toBeLessThanOrEqual(2);
+    }
+});

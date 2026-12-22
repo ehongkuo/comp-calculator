@@ -1,0 +1,339 @@
+import { describe, expect, test } from "vitest";
+import type { Job, Person, Piece, Step, Value } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import {
+  amounts,
+  between,
+  type Flow,
+  flowYears,
+  INS,
+  isShown,
+  OUTS,
+  PART_IDS,
+  PARTS,
+  type PartId,
+  PRICE_RANGE,
+  scaleFor,
+  TAXES,
+  trace,
+  yearCount,
+} from "./flow";
+import { layout } from "./layout";
+import { sampleJob, samplePerson } from "./sample";
+
+// Every number here is made up.
+const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
+const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
+const yearly = (...percents: number[]): Step[] =>
+  percents.map((percent, i) => ({ monthsAfterStart: 12 * (i + 1), percent }));
+
+type Package = {
+  salary: number;
+  bonus?: number;
+  stock?: number;
+  steps?: Step[];
+  signOn?: number;
+  state?: string;
+  extras?: Piece[];
+  person?: Partial<Person>;
+  choices?: Partial<Person["choices"]>;
+};
+function build(p: Package): [Person, Job] {
+  const { person } = emptyRecord();
+  const pay: Piece[] = [
+    { kind: "salary", id: "salary", yearly: typed(p.salary), start: null },
+    ...(p.bonus
+      ? [
+          {
+            kind: "bonus" as const,
+            id: "bonus",
+            amount: typed({ unit: "percent" as const, amount: p.bonus }),
+            paidInMonth: null,
+          },
+        ]
+      : []),
+    ...(p.signOn
+      ? [
+          {
+            kind: "oneTimeCash" as const,
+            id: "sign-on",
+            total: typed(p.signOn),
+            payments: typed([{ monthsAfterStart: 0, percent: 100 }]),
+          },
+        ]
+      : []),
+    ...(p.stock
+      ? [
+          {
+            kind: "stockGrant" as const,
+            id: "grant",
+            total: typed({ unit: "dollars" as const, amount: p.stock }),
+            grantPrice: typed(40),
+            start: null,
+            vesting: typed(p.steps ?? yearly(25, 25, 25, 25)),
+          },
+        ]
+      : []),
+    ...(p.extras ?? []),
+  ];
+  const state = p.state ?? "CA";
+  return [
+    { ...person, ...p.person, choices: { ...person.choices, ...p.choices } },
+    {
+      id: "job",
+      type: typed("offer"),
+      start: null,
+      places: [
+        { state: typed(state), taxRatePercent: state === "NY" ? typed(6) : null, start: null },
+      ],
+      sharePrice: typed(40),
+      pay,
+    },
+  ];
+}
+function flows(p: Package, change = 0): Flow[] {
+  const result = flowYears(...build(p), change);
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.years.map((y) => y.flow);
+}
+const first = (p: Package, change = 0) => flows(p, change)[0] as Flow;
+
+/** Every dollar into a part leaves it, the ends match the starts, and so do the amounts on screen. */
+function expectBalanced(flow: Flow, where: string) {
+  const { parts, links } = flow;
+  for (const id of PART_IDS) {
+    expect(parts[id], `${id} below zero, ${where}`).toBeGreaterThan(-0.01);
+    const into = sum(links.filter((l) => l.to === id).map((l) => l.value));
+    const out = sum(links.filter((l) => l.from === id).map((l) => l.value));
+    const { side } = PARTS[id];
+    if (side !== "in")
+      expect(Math.abs(into - parts[id]), `into ${id}, ${where}`).toBeLessThan(0.01);
+    if (side !== "out")
+      expect(Math.abs(out - parts[id]), `out of ${id}, ${where}`).toBeLessThan(0.01);
+  }
+  for (const link of links)
+    expect(link.value, `${link.from} to ${link.to}, ${where}`).toBeGreaterThan(-0.01);
+  const total = (ids: PartId[]) => sum(ids.map((id) => parts[id]));
+  expect(Math.abs(total(INS) - total(OUTS)), `in and out, ${where}`).toBeLessThan(0.01);
+
+  for (const period of ["month", "year"] as const) {
+    const shown = amounts(flow, period);
+    const add = (ids: PartId[]) => sum(ids.map((id) => shown[id]));
+    expect(add(INS), `shown in, ${where}`).toBe(shown.total);
+    expect(add(OUTS), `shown out, ${where}`).toBe(shown.total);
+    expect(add(TAXES), `shown taxes, ${where}`).toBe(shown.taxes);
+    const [months, unit] = period === "month" ? [12, 10] : [1, 100];
+    for (const id of [...INS, ...OUTS])
+      expect(
+        Math.abs(shown[id] - parts[id] / months),
+        `${id} rounded too far, ${where}`,
+      ).toBeLessThan(unit + 0.01);
+  }
+}
+
+describe("every flow balances", () => {
+  const plan: Piece = {
+    kind: "stockPurchasePlan",
+    id: "plan",
+    discountPercent: typed(15),
+    looksBack: typed(true),
+    purchaseMonths: typed([5, 11]),
+  };
+  const deductions: Piece[] = [true, false].map((beforeTax) => ({
+    kind: "deduction",
+    id: `deduction-${beforeTax}`,
+    yearly: typed(1800),
+    beforeTax: typed(beforeTax),
+  }));
+  const extras: Record<string, Partial<Package>> = {
+    nothing: {},
+    "a sign-on and spending": { signOn: 30000, person: { monthlySpending: typed(4000) } },
+    "every kind of saving": {
+      choices: {
+        percent401k: typed(15),
+        afterTax401kYearly: typed(12000),
+        hsaYearly: typed(3000),
+      },
+    },
+    "a purchase plan and deductions": {
+      extras: [plan, ...deductions],
+      choices: { stockPurchasePercent: typed(10) },
+    },
+    "more savings than pay": {
+      choices: { percent401k: typed(100), afterTax401kYearly: typed(40000) },
+    },
+    "a household filing together": {
+      person: { filing: typed("marriedJointly"), otherHouseholdIncome: typed(90000) },
+    },
+  };
+  for (const [name, extra] of Object.entries(extras))
+    test(`with ${name}`, () => {
+      let count = 0;
+      for (const salary of [30000, 62350, 180000, 900000])
+        for (const stock of [0, 200000, 2000000])
+          for (const state of ["CA", "TX", "NY"])
+            for (const whenSharesVest of ["sellForTax", "sellAll", "keepAll"] as const)
+              for (const change of stock ? [-0.8, 0, 1] : [0]) {
+                const p = {
+                  ...extra,
+                  salary,
+                  stock,
+                  state,
+                  bonus: 12,
+                  steps: yearly(40, 30, 20, 10),
+                };
+                const choices = { ...extra.choices, whenSharesVest: typed(whenSharesVest) };
+                flows({ ...p, choices }, change).forEach((flow, i) => {
+                  count++;
+                  const where = { salary, stock, state, whenSharesVest, change, year: i + 1 };
+                  expectBalanced(flow, JSON.stringify(where));
+                });
+              }
+      expect(count).toBeGreaterThan(300);
+    });
+  test("and every step of the motion between two years", () => {
+    const [a, b] = flows({ salary: 180000, bonus: 10, stock: 300000, steps: yearly(70, 30) });
+    if (!a || !b) throw new Error("two years expected");
+    for (const t of [0, 0.3, 0.77, 1]) expectBalanced(between(a, b, t), `${t} of the way`);
+  });
+});
+
+test("salary only, Texas, worked by hand", () => {
+  // 120,000 - 16,600 = 103,400: 5,987 + 22% of the amount over 52,025 = 17,289.50. Payroll tax is 7.65%.
+  const flow = first({ salary: 120000, state: "TX" });
+  expect(flow.parts.federal).toBeCloseTo(17289.5, 1);
+  expect(flow.parts.payroll).toBeCloseTo(9180, 0);
+  expect(flow.parts.cash).toBeCloseTo(93530.5, 1);
+  expect(amounts(flow, "month")).toMatchObject({
+    salary: 10000,
+    federal: 1440,
+    payroll: 770,
+    cash: 7790,
+    total: 10000,
+  });
+});
+
+test("the share price changes stock, not the number of shares or the salary", () => {
+  const p = { salary: 180000, stock: 200000 };
+  const [low, same, high] = [-0.5, 0, 1].map((change) => first(p, change).parts);
+  expect([low?.vesting, same?.vesting, high?.vesting].map((v) => Math.round(v ?? 0))).toEqual([
+    25000, 50000, 100000,
+  ]);
+  expect(low?.salary).toBe(same?.salary);
+  expect(low?.taxes).toBeLessThan(same?.taxes ?? 0);
+  // Also when no one has entered a price.
+  const [person, job] = build(p);
+  const result = flowYears(person, { ...job, sharePrice: null }, -0.5);
+  expect(result.ok && Math.round(result.years[0]?.flow.parts.vesting ?? 0)).toBe(25000);
+});
+
+test("spending more than what's left comes from savings", () => {
+  const { parts } = first({ salary: 60000, person: { monthlySpending: typed(6000) } });
+  expect(parts.spending).toBe(72000);
+  expect(parts.cash).toBe(0);
+  expect(parts.fromSavings).toBeGreaterThan(20000);
+});
+
+test("tracing follows a part both ways", () => {
+  const flow = first({ salary: 180000, bonus: 10, stock: 200000 });
+  expect([...trace(flow, "stock")].sort()).toEqual(["stock", "vesting"]);
+  expect([...trace(flow, "cash")].sort()).toEqual(["bonus", "cash", "cashPay", "salary"]);
+  expect([...trace(flow, "federal")].sort()).toEqual(
+    ["bonus", "cashPay", "federal", "salary", "taxes", "vesting"].sort(),
+  );
+});
+
+describe("how many years there are", () => {
+  const count = (changes: Partial<Job>, p: Partial<Package> = {}) =>
+    yearCount({ ...build({ salary: 180000, ...p })[1], ...changes });
+  test("one when nothing changes", () => expect(count({})).toBe(1));
+  test("until the last stock vests", () => {
+    expect(count({}, { stock: 1000 })).toBe(4);
+    expect(count({}, { stock: 1000, steps: yearly(50, 25, 25) })).toBe(3);
+  });
+  test("one past a sign-on", () => expect(count({}, { signOn: 5000 })).toBe(2));
+  test("until a raise counts for the whole year", () => {
+    const raise = (date: string): Partial<Job> => ({
+      start: typed("2026-01-01"),
+      pay: [
+        { kind: "salary", id: "a", yearly: typed(100000), start: null },
+        { kind: "salary", id: "b", yearly: typed(110000), start: typed(date) },
+      ],
+    });
+    expect(count(raise("2027-01-01"))).toBe(2);
+    expect(count(raise("2027-07-01"))).toBe(3);
+  });
+  test("so every share of a grant vests in a year that's shown, whenever it started", () => {
+    const start = typed("2026-03-31");
+    for (const from of ["2023-06-15", "2024-12-31", "2026-03-30", "2026-04-30", "2027-09-01"])
+      for (const steps of [yearly(25, 25, 25, 25), [{ monthsAfterStart: 0, percent: 100 }]]) {
+        const [person, job] = build({ salary: 180000, stock: 200000, steps });
+        const pay = job.pay.map((p) =>
+          p.kind === "stockGrant" ? { ...p, start: typed(from) } : p,
+        );
+        const result = flowYears(person, { ...job, start, pay });
+        if (!result.ok) throw new Error(JSON.stringify(result.problems));
+        const vested = result.years.map((y) => y.flow.parts.vesting);
+        expect(sum(vested), `granted ${from}`).toBeCloseTo(200000, 0);
+        expect(vested.at(-1), `the last year, granted ${from}`).toBeGreaterThan(0);
+      }
+  });
+});
+
+test("the scale has room for every price below the highest one", () => {
+  const packages: Package[] = [
+    { salary: 180000, bonus: 10, stock: 200000 },
+    { salary: 40000, stock: 2000000, person: { monthlySpending: typed(20000) } },
+    {
+      salary: 60000,
+      stock: 400000,
+      person: { monthlySpending: typed(12000) },
+      choices: { whenSharesVest: typed("sellAll") },
+    },
+  ];
+  const { min, max } = PRICE_RANGE;
+  for (const p of packages) {
+    const at = (change: number) => {
+      const result = flowYears(...build(p), change / 100);
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      return result.years;
+    };
+    for (const highest of [0, max]) {
+      const most = scaleFor([at(0), at(highest), at(min)].flat());
+      for (let change = min; change <= highest; change += 5) {
+        const needed = scaleFor(at(change));
+        expect(needed.tallest).toBeLessThanOrEqual(most.tallest + 1);
+        expect(needed.longest).toBeLessThanOrEqual(most.longest + 1);
+      }
+    }
+  }
+});
+
+test("parts never overlap, however small", () => {
+  for (const p of [
+    { salary: 180000, bonus: 1, signOn: 500, stock: 2000000 },
+    { salary: 900000, bonus: 50, stock: 400, choices: { hsaYearly: typed(100) } },
+  ]) {
+    const flow = first(p);
+    const { boxes, height } = layout(flow, 900, sum(INS.map((id) => flow.parts[id])));
+    expect(boxes).toHaveLength(PART_IDS.filter((id) => isShown(flow.parts[id])).length);
+    for (const a of boxes) {
+      expect(a.y + a.height).toBeLessThanOrEqual(height);
+      for (const b of boxes)
+        if (a !== b && a.x === b.x && a.slotY <= b.slotY)
+          expect(a.slotY + a.slot, `${a.id} and ${b.id}`).toBeLessThanOrEqual(b.slotY);
+    }
+  }
+});
+
+test("the sample is worth showing: four years, every main part, no guesses", () => {
+  const result = flowYears(samplePerson, sampleJob);
+  if (!result.ok) throw new Error("the sample has a problem");
+  expect(result.years).toHaveLength(4);
+  const parts = result.years[0]?.flow.parts;
+  expect(Math.round(parts?.salary ?? 0)).toBe(180000);
+  expect(Math.round(parts?.bonus ?? 0)).toBe(18000);
+  expect(result.years.map((y) => Math.round(y.flow.parts.vesting))).toEqual([
+    80000, 60000, 40000, 20000,
+  ]);
+});
