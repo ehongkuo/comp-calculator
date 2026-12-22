@@ -1,0 +1,235 @@
+import { type ReactNode, useId, useRef, useState } from "react";
+import type { Form } from "./answers";
+import {
+  type ChoiceQuestion,
+  errorIn,
+  LIKELY_SALARY,
+  type NumberQuestion,
+  questionsIn,
+  readTyped,
+  STATE_OPTIONS,
+  type StateQuestion,
+  showIn,
+} from "./questions";
+import type { Asking } from "./useAnswers";
+
+type Props = {
+  form: Form | "basics";
+  asking: Asking;
+  /** Goes up each time they press Done, which shows what still needs fixing. */
+  attempt?: number;
+};
+
+/** A group of questions in one column, each with its label above it. */
+export function Questions({ form, asking, attempt = 0 }: Props) {
+  const { answers, saved, change } = asking;
+  const [opened] = useState(saved);
+  return questionsIn(form, answers, saved, opened).map((q) => {
+    if (q.kind === "state")
+      return <StateField key={q.id} q={q} value={answers.state} onChange={change} />;
+    if (q.kind === "choice")
+      return <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={change} />;
+    // A tax rate's field starts over with each state, along with anything half typed in it.
+    const key = q.id === "rate" ? `rate ${answers.state}` : q.id;
+    return <NumberField key={key} q={q} value={answers[q.id]} attempt={attempt} asking={asking} />;
+  });
+}
+
+function Field(props: {
+  id: string;
+  label: string;
+  bad?: boolean;
+  below?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={props.id}>{props.label}</label>
+      <div className="field-box" data-bad={props.bad || undefined}>
+        {props.children}
+      </div>
+      {props.below}
+    </div>
+  );
+}
+
+let isPressed = false;
+document.addEventListener("mousedown", () => (isPressed = true), true);
+document.addEventListener("mouseup", () => (isPressed = false), true);
+/** An error that appears mid-click moves the button they're pressing, and the click is lost. So it waits. */
+function afterClick(show: () => void) {
+  if (isPressed) document.addEventListener("mouseup", () => setTimeout(show), { once: true });
+  else show();
+}
+
+function NumberField(props: {
+  q: NumberQuestion;
+  value: number | null;
+  attempt: number;
+  asking: Asking;
+}) {
+  const { q, value, attempt } = props;
+  const { change, start, undo } = props.asking;
+  const id = useId();
+  /** What they're typing. Null once it's saved, so the field shows the answer itself. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const [left, setLeft] = useState(false);
+  const [seen, setSeen] = useState(attempt);
+  const isTyping = useRef(false);
+  if (seen !== attempt) {
+    setSeen(attempt);
+    setLeft(true);
+  }
+
+  const text = typed ?? showIn(q, value);
+  const error = errorIn(q, text);
+  const shownError = left ? error : null;
+  /** The picture follows the typing. Until there's a number we can use, it goes back to what it was. */
+  const save = (next: string, isDone: boolean) => {
+    const { n, unit } = next.trim() ? readTyped(q, next) : { n: null };
+    const isHalfTyped = q.id === "salary" && !isDone && (n ?? 0) < LIKELY_SALARY;
+    if (errorIn(q, next) || isHalfTyped || (n == null && q.isAmount)) undo(q.id);
+    else change({ [q.id]: n, ...(unit && q.units && { [q.units.id]: unit }) });
+  };
+  const finish = () => {
+    isTyping.current = false;
+    if (typed == null || error) return;
+    save(typed, true);
+    setTyped(null);
+  };
+  return (
+    <Field
+      id={id}
+      label={q.label}
+      bad={!!shownError}
+      below={
+        <>
+          {shownError && (
+            <p className="field-error" id={`${id}-error`}>
+              {shownError}
+            </p>
+          )}
+          {q.hint && (
+            <p className="field-hint" id={`${id}-hint`}>
+              {q.hint}
+            </p>
+          )}
+        </>
+      }
+    >
+      {q.before && <span aria-hidden="true">{q.before}</span>}
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={text}
+        aria-invalid={!!shownError}
+        aria-describedby={
+          `${shownError ? `${id}-error ` : ""}${q.hint ? `${id}-hint` : ""}` || undefined
+        }
+        onChange={(e) => {
+          if (!isTyping.current) start();
+          isTyping.current = true;
+          setTyped(e.target.value);
+          setLeft(false);
+          save(e.target.value, false);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && finish()}
+        onBlur={() => {
+          finish();
+          afterClick(() => setLeft(true));
+        }}
+      />
+      {q.after && <span aria-hidden="true">{q.after}</span>}
+      {q.units && (
+        <div className="field-units" role="radiogroup" aria-label={`${q.label}, unit`}>
+          {q.units.options.map((o) => (
+            <label key={o.value}>
+              <input
+                type="radio"
+                name={`${id}-unit`}
+                aria-label={o.name}
+                checked={q.units?.chosen === o.value}
+                onChange={() => {
+                  setLeft(false);
+                  setTyped(null);
+                  change(o.changes);
+                }}
+              />
+              <b aria-hidden="true">{o.short}</b>
+            </label>
+          ))}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+function ChoiceField(props: {
+  q: ChoiceQuestion;
+  value: string | null;
+  onChange: Asking["change"];
+}) {
+  const { q, value, onChange } = props;
+  const name = useId();
+  return (
+    <fieldset className="field field-choice" aria-describedby={q.hint && `${name}-hint`}>
+      <legend>{q.label}</legend>
+      <div>
+        {q.options.map((o) => (
+          <label key={o.name}>
+            <input
+              type="radio"
+              name={name}
+              checked={value === o.value}
+              onChange={() => onChange({ [q.id]: o.value })}
+            />
+            <span>
+              {o.name}
+              {o.heights && (
+                <i aria-hidden="true">
+                  {o.heights.map((percent, year) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: One bar for each year, always in this order.
+                    <i key={year} style={{ height: `${percent * 2.4}%` }} />
+                  ))}
+                </i>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+      {q.hint && (
+        <p className="field-hint" id={`${name}-hint`}>
+          {q.hint}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function StateField(props: { q: StateQuestion; value: string | null; onChange: Asking["change"] }) {
+  const id = useId();
+  return (
+    <Field id={id} label={props.q.label}>
+      <select
+        id={id}
+        autoComplete="off"
+        value={props.value ?? ""}
+        onChange={(e) => props.onChange({ state: e.target.value })}
+      >
+        <option value="" disabled>
+          Choose a state
+        </option>
+        {STATE_OPTIONS.map(([code, name]) => (
+          <option key={code} value={code}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
+        <path d="m2 2 6 6 6-6" />
+      </svg>
+    </Field>
+  );
+}

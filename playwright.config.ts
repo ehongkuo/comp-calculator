@@ -18,7 +18,7 @@ export default defineConfig({
       url,
       reuseExistingServer: false,
     },
-    // The unbuilt app, so saved-data.spec.ts can call the storage code directly until there are questions to fill in.
+    // The unbuilt app, for tests that call the storage code directly or show jobs the page can't enter.
     {
       command: "npm run dev -- --host 127.0.0.1 --port 4318 --strictPort",
       url: sourceUrl,

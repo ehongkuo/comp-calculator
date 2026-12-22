@@ -1,0 +1,405 @@
+import { fromPay } from "../math/fromPay";
+import type {
+  Choices,
+  DollarsOrShares,
+  Job,
+  PayRecord,
+  PercentOrDollars,
+  Person,
+  Piece,
+  Step,
+  Value,
+} from "../model/pay";
+import { emptyRecord } from "../model/start";
+
+// Turns the saved record into answers to the questions on the home page, and answers back into the record.
+// `null` means not answered, or "Not sure". The record then holds our default, marked as assumed.
+
+export type Vesting = "even" | "later" | "front";
+export type Paid = "first" | "split";
+
+export type Answers = {
+  salary: number | null;
+  state: string | null;
+  rate: number | null;
+  bonus: number | null;
+  bonusUnit: PercentOrDollars["unit"];
+  stock: number | null;
+  stockUnit: DollarsOrShares["unit"];
+  vesting: Vesting | null;
+  price: number | null;
+  grantPrice: number | null;
+  sales: Choices["whenSharesVest"]["value"] | null;
+  signOn: number | null;
+  paid: Paid | null;
+  k401: number | null;
+  k401Type: Choices["type401k"]["value"] | null;
+  afterTax: number | null;
+  hsa: number | null;
+  hsaCovers: Choices["hsaCoverage"]["value"] | null;
+  spending: number | null;
+  filing: Person["filing"]["value"] | null;
+  age: number | null;
+};
+
+/** The groups of questions someone can open. */
+export type Form =
+  | "salary"
+  | "state"
+  | "bonus"
+  | "stock"
+  | "signOn"
+  | "k401"
+  | "hsa"
+  | "prices"
+  | "sales"
+  | "spending"
+  | "filing"
+  | "age"
+  /** Everything that can make more go out than comes in. */
+  | "shortfall";
+
+/** What "What else do you get?" offers, in order. Add new kinds of pay here. */
+export const PIECES = ["bonus", "stock", "signOn", "k401", "hsa"] as const satisfies Form[];
+
+const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
+const assumed = <T>(value: T): Value<T> => ({ value, source: "assumed" });
+/** Their answer. One that hasn't changed keeps where it came from. */
+const answer = <T>(given: T | null, old: Value<T> | null | undefined, otherwise: Value<T>) => {
+  if (given == null) return otherwise;
+  const isSame =
+    old && old.source !== "assumed" && JSON.stringify(old.value) === JSON.stringify(given);
+  return isSame ? old : typed(given);
+};
+const answerOrNull = <T>(given: T | null, old: Value<T> | null | undefined) =>
+  given == null ? null : answer(given, old, typed(given));
+/** What they told us. Null when it's only our default. */
+const given = <T>(value: Value<T> | null | undefined) =>
+  value && value.source !== "assumed" ? value.value : null;
+
+/** The percent that arrives in each year of a grant. */
+export const VESTING: Record<Vesting, number[]> = {
+  even: [25, 25, 25, 25],
+  later: [5, 15, 40, 40],
+  front: [40, 30, 20, 10],
+};
+/** Every 3 months. Unless more comes up front, the first stock waits until the end of year 1. */
+export const vestingSteps = (pattern: Vesting): Step[] =>
+  VESTING[pattern].flatMap((percent, year) =>
+    year === 0 && pattern !== "front"
+      ? [{ monthsAfterStart: 12, percent }]
+      : [3, 6, 9, 12].map((m) => ({ monthsAfterStart: 12 * year + m, percent: percent / 4 })),
+  );
+export const paidSteps = (paid: Paid): Step[] =>
+  paid === "split"
+    ? [
+        { monthsAfterStart: 0, percent: 50 },
+        { monthsAfterStart: 12, percent: 50 },
+      ]
+    : [{ monthsAfterStart: 0, percent: 100 }];
+
+/** Which of our patterns a schedule is. Null for a guess, or a schedule of their own. */
+function patternOf<T extends string>(
+  schedule: Value<Step[]> | undefined,
+  patterns: readonly T[],
+  steps: (pattern: T) => Step[],
+): T | null {
+  const list = given(schedule);
+  return (list && patterns.find((p) => JSON.stringify(steps(p)) === JSON.stringify(list))) ?? null;
+}
+/** Leaves a schedule alone unless its answer changed, so one we have no name for isn't lost. */
+function schedule<T extends string>(
+  old: Value<Step[]> | undefined,
+  chosen: T | null,
+  patterns: readonly [T, ...T[]],
+  steps: (pattern: T) => Step[],
+): Value<Step[]> {
+  if (old && chosen === patternOf(old, patterns, steps)) return old;
+  return chosen ? typed(steps(chosen)) : assumed(steps(patterns[0]));
+}
+const VESTINGS = ["even", "later", "front"] as const;
+const PAID = ["first", "split"] as const;
+
+const newJob = (): Job => ({
+  id: "job-1",
+  type: assumed("offer"),
+  start: null,
+  places: [],
+  sharePrice: null,
+  pay: [],
+});
+const find = <K extends Piece["kind"]>(job: Job | undefined, kind: K) =>
+  job?.pay.find((p): p is Extract<Piece, { kind: K }> => p.kind === kind);
+
+export function read({ person, jobs: [job] }: PayRecord): Answers {
+  const { choices } = person;
+  const bonus = find(job, "bonus")?.amount.value;
+  const grant = find(job, "stockGrant");
+  const signOn = find(job, "oneTimeCash");
+  return {
+    salary: find(job, "salary")?.yearly.value ?? null,
+    state: job?.places[0]?.state.value ?? null,
+    rate: job?.places[0]?.taxRatePercent?.value ?? null,
+    bonus: bonus?.amount ?? null,
+    bonusUnit: bonus?.unit ?? "percent",
+    stock: grant?.total.value.amount ?? null,
+    stockUnit: grant?.total.value.unit ?? "dollars",
+    vesting: patternOf(grant?.vesting, VESTINGS, vestingSteps),
+    price: job?.sharePrice?.value ?? null,
+    grantPrice: grant?.grantPrice?.value ?? null,
+    sales: given(choices.whenSharesVest),
+    signOn: signOn?.total.value ?? null,
+    paid: patternOf(signOn?.payments, PAID, paidSteps),
+    k401: given(choices.percent401k),
+    k401Type: given(choices.type401k),
+    afterTax: choices.afterTax401kYearly.value || null,
+    hsa: given(choices.hsaYearly),
+    hsaCovers: given(choices.hsaCoverage),
+    spending: person.monthlySpending?.value ?? null,
+    filing: given(person.filing),
+    age: person.age?.value ?? null,
+  };
+}
+
+type Owner = Exclude<Form, "prices" | "shortfall">;
+/** The group that saves each answer. */
+export const OWNER: Record<keyof Answers, Owner> = {
+  salary: "salary",
+  state: "state",
+  rate: "state",
+  bonus: "bonus",
+  bonusUnit: "bonus",
+  stock: "stock",
+  stockUnit: "stock",
+  vesting: "stock",
+  price: "stock",
+  grantPrice: "stock",
+  sales: "sales",
+  signOn: "signOn",
+  paid: "signOn",
+  k401: "k401",
+  k401Type: "k401",
+  afterTax: "k401",
+  hsa: "hsa",
+  hsaCovers: "hsa",
+  spending: "spending",
+  filing: "filing",
+  age: "age",
+};
+
+/**
+ * The record with one group's answers changed. Answers from other groups are never touched.
+ * A piece of pay or savings without an amount changes nothing. Only `remove` takes one away.
+ */
+export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
+  const defaults = emptyRecord().person;
+  const { choices } = record.person;
+  const job = record.jobs[0] ?? newJob();
+  const withJob = (changes: Partial<Job>): PayRecord => ({
+    ...record,
+    jobs: [{ ...job, ...changes }, ...record.jobs.slice(1)],
+  });
+  const withPerson = (changes: Partial<Person>): PayRecord => ({
+    ...record,
+    person: { ...record.person, ...changes },
+  });
+  const withChoices = (changes: Partial<Choices>) =>
+    withPerson({ choices: { ...record.person.choices, ...changes } });
+  /** Changes the first piece of its kind, adds one, or takes it away. */
+  const withPiece = (kind: Piece["kind"], piece: Piece | null, changes: Partial<Job> = {}) => {
+    const at = job.pay.findIndex((p) => p.kind === kind);
+    const pay = job.pay.filter((_, i) => i !== at);
+    if (piece) pay.splice(at < 0 ? pay.length : at, 0, piece);
+    return withJob({ pay, ...changes });
+  };
+
+  switch (form) {
+    case "salary": {
+      const old = find(job, "salary") ?? { kind: "salary", id: "salary", start: null };
+      return withPiece(
+        "salary",
+        a.salary
+          ? { ...old, yearly: answer(a.salary, find(job, "salary")?.yearly, typed(a.salary)) }
+          : null,
+      );
+    }
+    case "state": {
+      if (!a.state) return record;
+      const place = {
+        state: answer(a.state, job.places[0]?.state, typed(a.state)),
+        taxRatePercent: answerOrNull(a.rate, job.places[0]?.taxRatePercent),
+        start: job.places[0]?.start ?? null,
+      };
+      // Another state is where they work for the whole job, so it replaces any move saved before.
+      if (a.state !== job.places[0]?.state.value)
+        return withJob({ places: [{ ...place, start: null }] });
+      return withJob({ places: [place, ...job.places.slice(1)] });
+    }
+    case "bonus": {
+      if (!a.bonus) return record;
+      const old = find(job, "bonus");
+      const amount = { unit: a.bonusUnit, amount: a.bonus };
+      return withPiece("bonus", {
+        ...(old ?? { kind: "bonus", id: "bonus", paidInMonth: null }),
+        amount: answer(amount, old?.amount, typed(amount)),
+      });
+    }
+    case "stock": {
+      // Shares can't be counted until there's a price, so what was there before stays.
+      if (!a.stock || (a.stockUnit === "shares" && a.price == null)) return record;
+      const total = { unit: a.stockUnit, amount: a.stock };
+      const old = find(job, "stockGrant");
+      return withPiece(
+        "stockGrant",
+        {
+          ...(old ?? { kind: "stockGrant", id: "stock", start: null }),
+          total: answer(total, old?.total, typed(total)),
+          grantPrice: answerOrNull(a.grantPrice, old?.grantPrice),
+          vesting: schedule(old?.vesting, a.vesting, VESTINGS, vestingSteps),
+        },
+        { sharePrice: answerOrNull(a.price, job.sharePrice) },
+      );
+    }
+    case "signOn": {
+      if (!a.signOn) return record;
+      const old = find(job, "oneTimeCash");
+      return withPiece("oneTimeCash", {
+        ...(old ?? { kind: "oneTimeCash", id: "sign-on" }),
+        total: answer(a.signOn, old?.total, typed(a.signOn)),
+        payments: schedule(old?.payments, a.paid, PAID, paidSteps),
+      });
+    }
+    case "k401":
+      if (!hasAmount(form, a)) return record;
+      return withChoices({
+        percent401k:
+          a.k401 == null && a.afterTax ? typed(0) : answer(a.k401, choices.percent401k, assumed(0)),
+        type401k: answer(a.k401Type, choices.type401k, defaults.choices.type401k),
+        afterTax401kYearly: answer(a.afterTax, choices.afterTax401kYearly, assumed(0)),
+      });
+    case "hsa":
+      if (!hasAmount(form, a)) return record;
+      return withChoices({
+        hsaYearly: answer(a.hsa, choices.hsaYearly, assumed(0)),
+        hsaCoverage: answer(a.hsaCovers, choices.hsaCoverage, defaults.choices.hsaCoverage),
+      });
+    case "sales":
+      return withChoices({
+        whenSharesVest: answer(a.sales, choices.whenSharesVest, defaults.choices.whenSharesVest),
+      });
+    case "spending":
+      return withPerson({
+        monthlySpending: answerOrNull(a.spending || null, record.person.monthlySpending),
+      });
+    case "filing":
+      return withPerson({ filing: answer(a.filing, record.person.filing, defaults.filing) });
+    case "age":
+      return withPerson({ age: answerOrNull(a.age, record.person.age) });
+  }
+}
+
+/** The amount each of these needs, and the piece of the job it's kept in, if any. */
+const AMOUNTS = {
+  bonus: "bonus",
+  stock: "stockGrant",
+  signOn: "oneTimeCash",
+  k401: null,
+  hsa: null,
+  spending: null,
+} as const;
+const isRemovable = (form: Form): form is keyof typeof AMOUNTS => form in AMOUNTS;
+export const canRemove = isRemovable;
+/** A bonus, grant or sign-on, which isn't there at all without its amount. */
+export const isPiece = (form: string) => form === "bonus" || form === "stock" || form === "signOn";
+export function remove(record: PayRecord, form: Form): PayRecord {
+  if (!isRemovable(form)) return record;
+  const { person } = record;
+  const defaults = emptyRecord().person.choices;
+  const withChoices = (changes: Partial<Choices>) => ({
+    ...record,
+    person: { ...person, choices: { ...person.choices, ...changes } },
+  });
+  if (form === "spending") return { ...record, person: { ...person, monthlySpending: null } };
+  if (form === "k401")
+    return withChoices({
+      percent401k: defaults.percent401k,
+      type401k: defaults.type401k,
+      afterTax401kYearly: defaults.afterTax401kYearly,
+    });
+  if (form === "hsa")
+    return withChoices({ hsaYearly: defaults.hsaYearly, hsaCoverage: defaults.hsaCoverage });
+  const kind = AMOUNTS[form];
+  const jobs = record.jobs.map((job, i) =>
+    i > 0
+      ? job
+      : {
+          ...job,
+          pay: job.pay.filter((p) => p !== find(job, kind)),
+          ...(form === "stock" && { sharePrice: null }),
+        },
+  );
+  return { ...record, jobs };
+}
+/** Whether there's an amount, without which the other answers in the group mean nothing. 0 counts for savings. */
+function hasAmount(form: keyof typeof AMOUNTS, a: Answers): boolean {
+  if (form === "k401") return a.k401 != null || a.afterTax != null;
+  return isPiece(form) ? !!a[form] : a[form] != null;
+}
+
+/** Puts some answers in a group back to what they were, including not being there at all. */
+export function restore(record: PayRecord, form: Owner, before: Partial<Answers>): PayRecord {
+  const answers = { ...read(record), ...before };
+  const isGone = isRemovable(form) && !hasAmount(form, answers);
+  return isGone ? remove(record, form) : write(record, form, answers);
+}
+
+/** Whether they've told us about this. */
+export function has(form: Form, a: Answers): boolean {
+  if (form === "k401") return a.k401 != null || a.afterTax != null;
+  if (form === "stock") return !!a.stock;
+  if (form === "prices") return !!a.stock && a.stockUnit === "dollars" && a.price != null;
+  if (form === "shortfall") return false;
+  if (form === "sales") return !!a.stock && a.sales != null;
+  return !!a[form];
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** The bonus in the other unit, keeping what it's worth. */
+export function bonusIn(unit: Answers["bonusUnit"], a: Answers): Partial<Answers> {
+  if (unit === a.bonusUnit || a.bonus == null || !a.salary) return { bonusUnit: unit };
+  const bonus =
+    unit === "dollars"
+      ? cents((a.salary * a.bonus) / 100)
+      : // Not rounded, so switching back gives the same dollars.
+        (a.bonus / a.salary) * 100;
+  return { bonusUnit: unit, bonus };
+}
+/** The grant in the other unit, keeping what it was worth at grant. Blank when there's no price to work it out. */
+export function stockIn(unit: Answers["stockUnit"], a: Answers): Partial<Answers> {
+  if (unit === a.stockUnit) return {};
+  const price = a.grantPrice ?? a.price;
+  const stock =
+    a.stock && price ? (unit === "dollars" ? cents(a.stock * price) : a.stock / price) : null;
+  return { stockUnit: unit, stock };
+}
+
+/** Tax rates typed for each state, so going back to a state brings its rate back. */
+export type Rates = Record<string, number | null>;
+/** A tax rate belongs to its state, so choosing another state doesn't carry it over. */
+export function chooseState(
+  a: Answers,
+  state: string,
+  rates: Rates,
+): [Pick<Answers, "state" | "rate">, Rates] {
+  const known = a.state ? { ...rates, [a.state]: a.rate } : rates;
+  return [{ state, rate: known[state] ?? null }, known];
+}
+
+/** Whether we need the person's own tax rate for this state, because we don't have its rules. */
+export function needsRate(state: string | null): boolean {
+  if (!state) return false;
+  const places = [{ state: typed(state), taxRatePercent: null, start: null }];
+  const result = fromPay(emptyRecord().person, { ...newJob(), places });
+  return !result.ok && result.problems.some((p) => p.kind === "unsupportedState");
+}

@@ -11,6 +11,7 @@ export function Bars(props: Drawn & { shown: { total: number }; about: string | 
     <div key={id} data-inner={TAXES.includes(id) || undefined}>
       <button
         type="button"
+        data-part={id}
         aria-pressed={selected === id}
         data-off={(selected && selected !== id) || undefined}
         onClick={() => onSelect(id)}
@@ -21,7 +22,7 @@ export function Bars(props: Drawn & { shown: { total: number }; about: string | 
           style={{ "--part": Math.max(0.006, flow.parts[id] / longest) } as React.CSSProperties}
         />
       </button>
-      {selected === id && <p className="money-flow-quiet">{about}</p>}
+      {selected === id && about && <p className="money-flow-quiet">{about}</p>}
     </div>
   );
   // The three taxes sit under their total.

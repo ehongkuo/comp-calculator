@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { MoneyFlow } from "../../src/flow/MoneyFlow";
+import { sampleJob, samplePerson } from "../../src/flow/sample";
 import type { Job, Person, Piece, StockGrant, Value } from "../../src/model/pay";
 import { emptyRecord } from "../../src/model/start";
 import "../../src/styles/tokens.css";
@@ -67,6 +68,8 @@ const everything: Piece[] = [
 ];
 
 const CASES: Record<string, [Person, Job]> = {
+  // The sample's numbers as someone's own job, which has the years, the share price and the guesses.
+  "full-job": [samplePerson, { ...sampleJob, id: "job" }],
   "no-stock-or-bonus": [person, job("TX", [salary(120000)])],
   "huge-grant": [person, job("CA", [salary(180000), bonus, grant(2000000)])],
   "no-salary": [person, job("CA", [grant(200000)])],

@@ -1,0 +1,105 @@
+import type { PartId } from "../flow/flow";
+import { dollars, stateName } from "../flow/words";
+import type { Answers, Form } from "./answers";
+import { showNumber } from "./questions";
+
+/** Each group's name in the list of answers, and as a heading. */
+export const NAMES: Record<Form, { name: string; title?: string; intro?: string }> = {
+  salary: { name: "Salary" },
+  state: { name: "State" },
+  bonus: { name: "Bonus", intro: "Cash paid once a year, on top of salary." },
+  stock: { name: "Stock", intro: "Shares your employer gives you over time, also called RSUs." },
+  signOn: { name: "Sign-on cash", intro: "One-time cash for joining or moving." },
+  k401: { name: "401(k)", intro: "Retirement savings that come out of your paycheck." },
+  hsa: {
+    name: "HSA",
+    title: "Health savings account (HSA)",
+    intro: "Money set aside for health costs before income tax.",
+  },
+  prices: { name: "Share price", intro: "What your stock is worth depends on both prices." },
+  sales: { name: "New shares", title: "When shares arrive" },
+  spending: { name: "Monthly spending" },
+  filing: { name: "Taxes filed", title: "How you file taxes" },
+  age: { name: "Age", title: "Your age" },
+  shortfall: { name: "From savings" },
+};
+
+/** What "Remove" takes away. */
+export const removeText = (form: Form) =>
+  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", spending: "spending" }[form as string] ?? NAMES[form].name}`;
+
+/** The questions behind each part of the flow. Null when nothing there can be changed. */
+export const BEHIND: Record<PartId, Form | null> = {
+  salary: "salary",
+  bonus: "bonus",
+  oneTimeCash: "signOn",
+  otherIncome: null,
+  purchasePlan: null,
+  fromSavings: "shortfall",
+  vesting: "stock",
+  cashPay: null,
+  taxes: "filing",
+  spending: "spending",
+  cash: "spending",
+  deductions: null,
+  k401: "k401",
+  afterTax401k: "k401",
+  hsa: "hsa",
+  federal: "filing",
+  state: "state",
+  payroll: null,
+  waiting: null,
+  stock: "sales",
+};
+
+/** The part to point out while a group is open. */
+export const PART_OF: Record<Form, PartId | null> = {
+  salary: "salary",
+  state: "state",
+  bonus: "bonus",
+  stock: "vesting",
+  signOn: "oneTimeCash",
+  k401: "k401",
+  hsa: "hsa",
+  prices: "vesting",
+  sales: "stock",
+  spending: "spending",
+  filing: "federal",
+  age: null,
+  shortfall: "fromSavings",
+};
+
+export function answerText(form: Form, a: Answers): string {
+  switch (form) {
+    case "salary":
+      return dollars(a.salary ?? 0);
+    case "state":
+      return stateName(a.state ?? "") + (a.rate == null ? "" : `, ${showNumber(a.rate, 3)}%`);
+    case "bonus":
+      return a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0);
+    case "stock":
+      return a.stockUnit === "shares" ? `${showNumber(a.stock)} shares` : dollars(a.stock ?? 0);
+    case "signOn":
+      return dollars(a.signOn ?? 0);
+    case "k401": {
+      const extra = a.afterTax ? ` + ${dollars(a.afterTax)}` : "";
+      return `${showNumber(a.k401 ?? 0, 3)}%${extra}`;
+    }
+    case "hsa":
+      return dollars(a.hsa ?? 0);
+    case "prices":
+      return `$${showNumber(a.price)}`;
+    case "sales":
+      return { sellForTax: "Some sold for tax", sellAll: "All sold", keepAll: "All kept" }[
+        a.sales ?? "sellForTax"
+      ];
+    case "spending":
+      return dollars(a.spending ?? 0);
+    case "filing":
+      return a.filing === "marriedJointly" ? "Married, together" : "Single";
+    case "age":
+      return showNumber(a.age);
+    case "shortfall":
+      return "";
+  }
+}

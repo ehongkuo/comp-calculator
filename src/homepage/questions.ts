@@ -1,0 +1,420 @@
+import { stateName } from "../flow/words";
+import { STATES } from "../model/states";
+import { type Answers, bonusIn, type Form, has, needsRate, stockIn, VESTING } from "./answers";
+import { removeText } from "./words";
+
+// The words and limits of every question on the home page. Questions.tsx draws them.
+
+/** Answers that are a number, a choice from a list, or one of a few options. */
+type Of<T> = { [K in keyof Answers]: [Answers[K]] extends [T | null] ? K : never }[keyof Answers];
+type NumberId = Of<number>;
+type ChoiceId = Exclude<Of<string>, "state" | "bonusUnit" | "stockUnit">;
+
+export type NumberQuestion = {
+  kind: "number";
+  id: NumberId;
+  label: string;
+  before?: "$";
+  after?: "%";
+  most: number;
+  /** What to say when it's too large, if there's more to say than the limit. */
+  tooMuch?: string;
+  /** What to say when it's 0, for the ones that can't be. */
+  notZero?: string;
+  example: string;
+  /** Left blank, it goes back to what it was. Otherwise blank means none. */
+  isAmount?: boolean;
+  /** What to say when it's left blank, for the few that can't be. */
+  required?: string | undefined;
+  hint?: string | undefined;
+  units?: {
+    id: "bonusUnit" | "stockUnit";
+    chosen: string;
+    options: {
+      value: string;
+      short: string;
+      name: string;
+      most: number;
+      changes: Partial<Answers>;
+    }[];
+  };
+};
+export type ChoiceQuestion = {
+  kind: "choice";
+  id: ChoiceId;
+  label: string;
+  /** `null` is "Not sure". `heights` draws a small picture of the years. */
+  options: { value: string | null; name: string; heights?: number[] }[];
+  hint?: string | undefined;
+};
+export type StateQuestion = { kind: "state"; id: "state"; label: string };
+export type Question = NumberQuestion | ChoiceQuestion | StateQuestion;
+
+/** Below this, a salary is probably half typed, so it waits until they leave the field. */
+export const LIKELY_SALARY = 10_000;
+const NO_SALARY = "Enter a yearly salary above $0. We can’t show a job without one yet.";
+
+const NOT_SURE = { value: null, name: "Not sure" };
+const list = new Intl.ListFormat("en-US");
+
+/** What to say when an amount is blank or 0. `also` is another answer that means nothing without it. */
+function needs(form: "bonus" | "stock" | "signOn", example: string, also: unknown, saved: Answers) {
+  const isSaved = has(form, saved);
+  const instead = isSaved ? `or choose “${removeText(form)}”` : "or leave it blank";
+  return {
+    isAmount: true,
+    notZero: `Enter more than 0, ${instead}.`,
+    required: isSaved
+      ? `Enter an amount, ${instead}.`
+      : also != null
+        ? `Enter an amount, like ${example}.`
+        : undefined,
+  };
+}
+/** The grant in the other unit. When there's no price to work it out, the saved amount if it's in that unit. */
+function grantIn(unit: Answers["stockUnit"], a: Answers, saved: Answers): Partial<Answers> {
+  const grant = stockIn(unit, a);
+  const isBack = unit !== a.stockUnit && unit === saved.stockUnit && grant.stock == null;
+  return isBack ? { ...grant, stock: saved.stock } : grant;
+}
+/** The same for amounts that can be 0. */
+const needsOrZero = (isNeeded: boolean) => ({
+  isAmount: true,
+  required: isNeeded ? "Enter a number, or 0 if you put in nothing." : undefined,
+});
+
+const QUESTIONS: Record<
+  Exclude<keyof Answers, `${string}Unit`>,
+  (a: Answers, saved: Answers) => Question
+> = {
+  salary: () => ({
+    kind: "number",
+    id: "salary",
+    label: "Yearly salary",
+    before: "$",
+    most: 1e7,
+    example: "150,000 or 150k",
+    required: NO_SALARY,
+    notZero: NO_SALARY,
+  }),
+  state: () => ({ kind: "state", id: "state", label: "State you work in" }),
+  rate: (a) => ({
+    kind: "number",
+    id: "rate",
+    label: "Your state income tax rate",
+    after: "%",
+    most: 20,
+    example: "5",
+    required: "Enter a rate, like 5. Use 0 if you pay none.",
+    hint: `We don’t have ${stateName(a.state ?? "")}’s tax rules yet, so we use one flat rate from you. It’s the share of your pay that goes to state income tax.`,
+  }),
+  bonus: (a, saved) => ({
+    kind: "number",
+    id: "bonus",
+    label: "Yearly bonus",
+    most: a.bonusUnit === "percent" ? 500 : 1e7,
+    ...(a.bonusUnit === "percent" && {
+      tooMuch: "Enter 500% or less, or switch to $ for dollars.",
+    }),
+    example: a.bonusUnit === "percent" ? "10" : "15,000 or 15k",
+    ...needs("bonus", "10", null, saved),
+    units: {
+      id: "bonusUnit",
+      chosen: a.bonusUnit,
+      options: [
+        {
+          value: "percent",
+          short: "%",
+          name: "Percent of salary",
+          most: 500,
+          changes: bonusIn("percent", a),
+        },
+        {
+          value: "dollars",
+          short: "$",
+          name: "Dollars",
+          most: 1e7,
+          changes: bonusIn("dollars", a),
+        },
+      ],
+    },
+  }),
+  stock: (a, saved) => ({
+    kind: "number",
+    id: "stock",
+    label: "Stock grant, total over 4 years",
+    most: 1e8,
+    example: a.stockUnit === "dollars" ? "200,000 or 200k" : "2,000",
+    ...needs(
+      "stock",
+      a.stockUnit === "dollars" ? "200,000 or 200k" : "2,000",
+      a.vesting ?? a.price,
+      saved,
+    ),
+    units: {
+      id: "stockUnit",
+      chosen: a.stockUnit,
+      options: [
+        {
+          value: "dollars",
+          short: "$",
+          name: "Dollars",
+          most: 1e8,
+          changes: grantIn("dollars", a, saved),
+        },
+        {
+          value: "shares",
+          short: "Shares",
+          name: "Shares",
+          most: 1e8,
+          changes: grantIn("shares", a, saved),
+        },
+      ],
+    },
+  }),
+  price: (a) => ({
+    kind: "number",
+    id: "price",
+    label: "Share price today",
+    before: "$",
+    most: 1e6,
+    example: "50",
+    notZero: "Enter a share price above $0.",
+    ...(a.stockUnit === "shares" && {
+      required: a.stock ? "Enter a share price, like 50." : undefined,
+      hint: "Turns your shares into dollars.",
+    }),
+  }),
+  grantPrice: () => ({
+    kind: "number",
+    id: "grantPrice",
+    label: "Share price when it was granted",
+    before: "$",
+    most: 1e6,
+    example: "50",
+    notZero: "Enter a share price above $0, or leave it blank.",
+    hint: "Leave this blank if it’s the same as today.",
+  }),
+  vesting: (a) => ({
+    kind: "choice",
+    id: "vesting",
+    label: "How it arrives",
+    options: [
+      { value: "even", name: "Same amount each year", heights: VESTING.even },
+      { value: "later", name: "More later", heights: VESTING.later },
+      { value: "front", name: "More up front", heights: VESTING.front },
+      NOT_SURE,
+    ],
+    hint: a.vesting
+      ? `${list.format(VESTING[a.vesting].map((p) => `${p}%`))} in years 1 to 4.`
+      : "We’ll assume the same amount each year.",
+  }),
+  sales: () => ({
+    kind: "choice",
+    id: "sales",
+    label: "What happens when shares arrive",
+    options: [
+      { value: "sellForTax", name: "Some are sold for tax" },
+      { value: "sellAll", name: "All are sold" },
+      { value: "keepAll", name: "None are sold" },
+      NOT_SURE,
+    ],
+    hint: "Most employers sell some shares to cover the tax.",
+  }),
+  signOn: (a, saved) => ({
+    kind: "number",
+    id: "signOn",
+    label: "Sign-on or relocation cash",
+    before: "$",
+    most: 1e7,
+    example: "20,000 or 20k",
+    ...needs("signOn", "20,000 or 20k", a.paid, saved),
+  }),
+  paid: (a) => ({
+    kind: "choice",
+    id: "paid",
+    label: "When it’s paid",
+    options: [
+      { value: "first", name: "All when you start" },
+      { value: "split", name: "Half when you start, half a year later" },
+      NOT_SURE,
+    ],
+    hint: a.paid ? undefined : "We’ll assume all of it when you start.",
+  }),
+  k401: (a, saved) => ({
+    kind: "number",
+    id: "k401",
+    label: "Share of salary you put in",
+    after: "%",
+    most: 100,
+    example: "10",
+    // For someone new to it, an after-tax amount is enough by itself.
+    ...needsOrZero(saved.k401 != null || (!a.afterTax && a.k401Type != null)),
+  }),
+  k401Type: (a) => ({
+    kind: "choice",
+    id: "k401Type",
+    label: "Type",
+    options: [
+      { value: "traditional", name: "Traditional, taxed later" },
+      { value: "roth", name: "Roth, taxed now" },
+      NOT_SURE,
+    ],
+    hint: a.k401Type ? undefined : "We’ll assume traditional.",
+  }),
+  afterTax: () => ({
+    kind: "number",
+    id: "afterTax",
+    label: "Extra after-tax 401(k), per year",
+    before: "$",
+    most: 1e6,
+    example: "10,000 or 10k",
+    hint: "Also called a mega backdoor Roth. Leave it blank if you don’t use one.",
+  }),
+  hsa: (a, saved) => ({
+    kind: "number",
+    id: "hsa",
+    label: "What you put in, per year",
+    before: "$",
+    most: 1e5,
+    example: "3,000 or 3k",
+    ...needsOrZero(saved.hsa != null || a.hsaCovers != null),
+  }),
+  hsaCovers: (a) => ({
+    kind: "choice",
+    id: "hsaCovers",
+    label: "Who the health plan covers",
+    options: [
+      { value: "self", name: "Just me" },
+      { value: "family", name: "Me and family" },
+      NOT_SURE,
+    ],
+    hint: a.hsaCovers ? undefined : "We’ll assume just you.",
+  }),
+  spending: () => ({
+    kind: "number",
+    id: "spending",
+    label: "Monthly spending",
+    before: "$",
+    most: 1e6,
+    example: "4,000 or 4k",
+    hint: "Splits take-home cash into what you spend and what’s left over.",
+  }),
+  filing: (a) => ({
+    kind: "choice",
+    id: "filing",
+    label: "How you file taxes",
+    options: [
+      { value: "single", name: "Single" },
+      { value: "marriedJointly", name: "Married, filing together" },
+      NOT_SURE,
+    ],
+    hint:
+      a.filing === "marriedJointly"
+        ? "Assumes no income from your spouse."
+        : a.filing
+          ? undefined
+          : "We’ll assume single.",
+  }),
+  age: () => ({
+    kind: "number",
+    id: "age",
+    label: "Your age",
+    most: 120,
+    notZero: "Enter your age, or leave it blank.",
+    example: "35",
+    hint: "The most you can save rises at 50 for a 401(k), and at 55 for an HSA.",
+  }),
+};
+
+export const STATE_OPTIONS = Object.entries(STATES);
+
+const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
+  ({
+    basics: ["salary" as const, "state" as const, ...(needsRate(a.state) ? ["rate" as const] : [])],
+    salary: ["salary" as const],
+    state: ["state" as const, ...(needsRate(a.state) ? ["rate" as const] : [])],
+    bonus: ["bonus" as const],
+    stock: [
+      "stock" as const,
+      ...(a.stockUnit === "shares" ? ["price" as const] : []),
+      "vesting" as const,
+    ],
+    signOn: ["signOn" as const, "paid" as const],
+    k401: ["k401" as const, "k401Type" as const, "afterTax" as const],
+    hsa: ["hsa" as const, "hsaCovers" as const],
+    prices: ["price" as const, "grantPrice" as const],
+    sales: ["sales" as const],
+    spending: ["spending" as const],
+    filing: ["filing" as const],
+    age: ["age" as const],
+    // Four at most. The HSA gives way, since its limit is the smallest and its own part of the flow asks too.
+    shortfall: [
+      ...(a.k401 ? ["k401" as const] : []),
+      ...(a.afterTax ? ["afterTax" as const] : []),
+      ...(a.hsa && !(a.k401 && a.afterTax && a.stock) ? ["hsa" as const] : []),
+      ...(a.stock ? ["sales" as const] : []),
+      "spending" as const,
+    ],
+  })[form];
+
+/** Other groups have a heading that says what these are for. */
+const LABELS_ALONE: Partial<Record<keyof Answers, string>> = {
+  k401: "Share of salary you put in a 401(k)",
+  hsa: "What you put in an HSA, per year",
+};
+/**
+ * What a group asks right now. Never more than four. `opened` is the answers when it opened: what's behind a
+ * shortfall is settled then, so a question doesn't leave while they're answering it.
+ */
+export const questionsIn = (form: Form | "basics", a: Answers, saved: Answers, opened = a) =>
+  ids(form, form === "shortfall" ? opened : a).map((id): Question => {
+    const question = QUESTIONS[id](a, saved);
+    const label = form === "shortfall" && LABELS_ALONE[id];
+    return label ? { ...question, label } : question;
+  });
+
+/**
+ * Reads "150,000", "$150k" and "1.5m". NaN when it isn't clearly a number: "180.000,50" and "180.000" could be read
+ * two ways, so neither is guessed at.
+ */
+export function parseNumber(text: string, decimals = 2): number {
+  const match = text
+    .replace(/[$%\s]/g, "")
+    .match(/^(\d{1,3}(?:,\d{3})+|\d+|(?=\.\d))(?:\.(\d*))?([km]?)$/i);
+  if (!match) return Number.NaN;
+  const [, whole = "", part = "", letter = ""] = match;
+  if (!letter && part.length > decimals) return Number.NaN;
+  const times = { k: 1e3, m: 1e6 }[letter.toLowerCase()] ?? 1;
+  return Math.round(Number(`${whole.replaceAll(",", "")}.${part}0`) * times * 1000) / 1000;
+}
+const PERCENT_DECIMALS = 3;
+const isPercent = (q: NumberQuestion) => (q.units ? q.units.chosen === "percent" : q.after === "%");
+
+/** What they typed, and the unit when they typed a $ or % that isn't the one chosen. */
+export function readTyped(q: NumberQuestion, text: string): { n: number; unit?: string } {
+  const symbols = [...new Set(text.match(/[$%]/g))];
+  if (!symbols.length) return { n: parseNumber(text, isPercent(q) ? PERCENT_DECIMALS : 2) };
+  const option = q.units?.options.find((o) => o.short === symbols[0]);
+  const fits = q.units ? option : symbols[0] === (q.before ?? q.after);
+  if (symbols.length > 1 || !fits) return { n: Number.NaN };
+  const n = parseNumber(text, symbols[0] === "%" ? PERCENT_DECIMALS : 2);
+  return option && option.value !== q.units?.chosen ? { n, unit: option.value } : { n };
+}
+/** How an answer looks in its field. */
+export const showIn = (q: NumberQuestion, n: number | null) =>
+  showNumber(n, isPercent(q) ? PERCENT_DECIMALS : 2);
+export const showNumber = (n: number | null, decimals = 2) =>
+  n == null ? "" : n.toLocaleString("en-US", { maximumFractionDigits: decimals });
+
+/** How to fix what's in the field, or null when it's fine. */
+export function errorIn(q: NumberQuestion, text: string): string | null {
+  if (!text.trim()) return q.required ?? null;
+  const { n, unit } = readTyped(q, text);
+  if (Number.isNaN(n)) return `Enter a number, like ${q.example}.`;
+  const other = unit && q.units?.options.find((o) => o.value === unit);
+  const most = other ? other.most : q.most;
+  if (n > most) return (!other && q.tooMuch) || `Enter ${showNumber(most)} or less.`;
+  if (n === 0 && q.notZero) return q.notZero;
+  return null;
+}
