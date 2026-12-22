@@ -341,7 +341,7 @@ test("mistakes are explained beside the field, once typing is finished", async (
   await expectSound(page);
   await bonus.fill("900");
   await bonus.blur();
-  await expect(page.getByText("Enter 500 or less.")).toBeVisible();
+  await expect(page.getByText("Enter 500% or less, or switch to $ for dollars.")).toBeVisible();
   await bonus.fill("10");
   await button(page, "Done").click();
   await expect(part(page, "Bonus")).toContainText("$1,250");
@@ -428,11 +428,9 @@ test.describe("hard cases", () => {
     const guesses = page.getByRole("region", { name: "We assumed" }).getByRole("listitem");
     await picture(page, "hard-everything", true);
     await expectSound(page);
-    if (isPhone(page)) {
-      await expect(guesses).toHaveCount(5);
-      await page.getByRole("button", { name: /^Show \d more guesses$/ }).click();
-      await expect(guesses.nth(3).getByRole("button")).toBeFocused();
-    }
+    await expect(guesses).toHaveCount(5);
+    await page.getByRole("button", { name: /^Show \d more guesses$/ }).click();
+    await expect(guesses.nth(3).getByRole("button")).toBeFocused();
     await expect(guesses).toHaveCount(9);
     await expectSound(page);
   });

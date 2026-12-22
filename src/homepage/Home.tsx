@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { PartId } from "../flow/flow";
 import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import { fromPay } from "../math/fromPay";
 import { SavedData, SaveProblem } from "../SavedData";
-import { payStore, usePay } from "../storage/usePay";
+import { usePay } from "../storage/usePay";
 import "../styles/home.css";
 import { AddPay } from "./AddPay";
-import { type Answers, chooseState, type Form, has, type Rates, read, write } from "./answers";
-import { type About, Editor } from "./Editor";
+import { type Form, has, PIECES, type Rates } from "./answers";
+import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
+import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
 /** Wide enough for the questions beside the flow. The same width is in home.css. */
@@ -42,7 +44,9 @@ const LISTED: Form[] = [
 export function Home() {
   const { record } = usePay();
   const [job] = record.jobs;
-  const answers = useMemo(() => read(record), [record]);
+  const [rates, setRates] = useState<Rates>({});
+  const asking = useAnswers(rates, setRates);
+  const answers = asking.saved;
   const isWide = useIsWide();
   /** The sample stays until both are answered. */
   const isOwn = answers.salary != null && answers.state != null;
@@ -56,13 +60,21 @@ export function Home() {
   const [movedOn, setMovedOn] = useState(isOwn);
   const [wasSample, setWasSample] = useState(!isOwn);
   const [about, setAbout] = useState<About | null>(null);
-  const [rates, setRates] = useState<Rates>({});
+  const [hadJob, setHadJob] = useState(job != null);
+  /** A new number starts the first questions over, with nothing left in them. */
+  const [visit, setVisit] = useState(0);
+  if (hadJob !== (job != null)) {
+    setHadJob(job != null);
+    if (!job) {
+      // Cleared, here or in another tab. Nothing they typed stays behind, saved or not.
+      setRates({});
+      setVisit(visit + 1);
+    }
+  }
   if (!isOwn && (open || movedOn || !wasSample)) {
-    // Cleared here or in another tab.
     setOpen(null);
     setMovedOn(false);
     setWasSample(true);
-    setRates({});
   }
 
   const editor = useRef<HTMLDivElement>(null);
@@ -77,7 +89,6 @@ export function Home() {
       const first = open.isAdding || wide.matches ? field : null;
       (first ?? heading.current)?.focus({ preventScroll: true });
       first?.select();
-      if (!wide.matches) keepInView(editor.current, !open.isAdding);
     } else if (!open && before) {
       const places = [before.from, `[data-edit="${before.form}"]`, "[data-edit]", ".basics input"];
       for (const place of places) {
@@ -89,9 +100,46 @@ export function Home() {
     }
   }, [open]);
 
+  // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
+  // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
+  useLayoutEffect(() => {
+    const panel = editor.current?.querySelector(".editor");
+    if (!open || isWide || !panel) return;
+    const uncover = (reached: Element) => {
+      const { top, bottom } = reached.getBoundingClientRect();
+      const room = panel.getBoundingClientRect().top - FOCUS_OUTLINE;
+      if (bottom > room) scrollBy({ top: bottom - room, behavior: "instant" });
+      else if (top < 0) scrollBy({ top: top - FOCUS_OUTLINE, behavior: "instant" });
+    };
+    /** What Tab reached outside the questions, if it has left them. */
+    const outside = () => {
+      const at = document.activeElement;
+      return at && at !== document.body && !panel.contains(at) ? at : null;
+    };
+    const observer = new ResizeObserver(() => {
+      const reached = outside();
+      if (reached) uncover(reached);
+      else keepInView(panel.getBoundingClientRect().height, !open.isAdding);
+    });
+    observer.observe(panel, { box: "border-box" });
+    const onFocus = () => {
+      const reached = outside();
+      if (reached) uncover(reached);
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", onFocus);
+    };
+  }, [open, isWide]);
+
   useEffect(() => {
     if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      flushSync(finishTyping);
+      setOpen(null);
+    };
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
   }, [open]);
@@ -101,28 +149,20 @@ export function Home() {
     setOpen(next);
   };
   const edit = (form: Form, from: string) => {
-    const isAdding = isPiece(form) && !has(form, answers);
+    const isAdding = PIECES.some((p) => p === form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
-  const withChanges = (before: Answers, changes: Partial<Answers>): Answers => {
-    if (!changes.state) return { ...before, ...changes };
-    const [after, known] = chooseState(before, changes.state, rates);
-    setRates(known);
-    return after;
-  };
-  /** The first questions save straight away. */
-  const change = (changes: Partial<Answers>) => {
-    const next = withChanges(answers, changes);
-    const form = "salary" in changes ? "salary" : "state";
-    payStore.update((latest) => write(latest, form, next));
-  };
-
   const asksBasics = !movedOn || !isReady;
   const basics = asksBasics && !open && (
-    <form key="basics" className="basics" noValidate onSubmit={(e) => e.preventDefault()}>
-      <Questions form="basics" answers={answers} onChange={change} />
+    <form
+      key={`basics ${visit}`}
+      className="basics"
+      noValidate
+      onSubmit={(e) => e.preventDefault()}
+    >
+      <Questions form="basics" asking={asking} />
     </form>
   );
   const listed = !asksBasics && (
@@ -158,7 +198,8 @@ export function Home() {
         isAdding={open.isAdding}
         about={about}
         heading={heading}
-        withChanges={withChanges}
+        rates={rates}
+        setRates={setRates}
         onAdd={(form) => edit(form, "[data-add]")}
         onClose={() => setOpen(null)}
       />
@@ -189,7 +230,7 @@ export function Home() {
                 onPart: (part) =>
                   part
                     ? show({
-                        form: part === "fromSavings" && !answers.spending ? "k401" : BEHIND[part],
+                        form: BEHIND[part],
                         part,
                         isAdding: false,
                         from: `[data-part="${part}"]`,
@@ -217,18 +258,15 @@ export function Home() {
   );
 }
 
-const isPiece = (form: Form) =>
-  form === "bonus" || form === "stock" || form === "signOn" || form === "k401" || form === "hsa";
+const FOCUS_OUTLINE = 8;
 
 /** On phones the questions cover the bottom of the screen, so move what they change above them. */
-function keepInView(editor: HTMLElement | null, isPart: boolean) {
-  const panel = editor?.querySelector(".editor");
-  if (!panel) return;
+function keepInView(covered: number, isPart: boolean) {
   const part = isPart && document.querySelector('[data-part][aria-pressed="true"]');
   const shown = part || document.querySelector(".money-flow-picture");
   if (!shown) return;
   const { top, height } = shown.getBoundingClientRect();
-  const room = innerHeight - panel.getBoundingClientRect().height;
+  const room = innerHeight - covered;
   const by = part ? Math.max(top + Math.min(height, 80) + 16 - room, Math.min(0, top - 16)) : top;
   const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (Math.abs(by) > 1) scrollBy({ top: by, behavior: isCalm ? "auto" : "smooth" });

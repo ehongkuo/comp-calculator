@@ -21,6 +21,7 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
   spending: { name: "Monthly spending" },
   filing: { name: "Taxes filed", title: "How you file taxes" },
   age: { name: "Age", title: "Your age" },
+  shortfall: { name: "From savings" },
 };
 
 /** What "Remove" takes away. */
@@ -34,7 +35,7 @@ export const BEHIND: Record<PartId, Form | null> = {
   oneTimeCash: "signOn",
   otherIncome: null,
   purchasePlan: null,
-  fromSavings: "spending",
+  fromSavings: "shortfall",
   vesting: "stock",
   cashPay: null,
   taxes: "filing",
@@ -65,6 +66,7 @@ export const PART_OF: Record<Form, PartId | null> = {
   spending: "spending",
   filing: "federal",
   age: null,
+  shortfall: "fromSavings",
 };
 
 export function answerText(form: Form, a: Answers): string {
@@ -72,16 +74,16 @@ export function answerText(form: Form, a: Answers): string {
     case "salary":
       return dollars(a.salary ?? 0);
     case "state":
-      return stateName(a.state ?? "") + (a.rate == null ? "" : `, ${showNumber(a.rate)}%`);
+      return stateName(a.state ?? "") + (a.rate == null ? "" : `, ${showNumber(a.rate, 3)}%`);
     case "bonus":
-      return a.bonusUnit === "percent" ? `${showNumber(a.bonus)}%` : dollars(a.bonus ?? 0);
+      return a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0);
     case "stock":
       return a.stockUnit === "shares" ? `${showNumber(a.stock)} shares` : dollars(a.stock ?? 0);
     case "signOn":
       return dollars(a.signOn ?? 0);
     case "k401": {
       const extra = a.afterTax ? ` + ${dollars(a.afterTax)}` : "";
-      return `${showNumber(a.k401 ?? 0)}%${extra}`;
+      return `${showNumber(a.k401 ?? 0, 3)}%${extra}`;
     }
     case "hsa":
       return dollars(a.hsa ?? 0);
@@ -97,5 +99,7 @@ export function answerText(form: Form, a: Answers): string {
       return a.filing === "marriedJointly" ? "Married, together" : "Single";
     case "age":
       return showNumber(a.age);
+    case "shortfall":
+      return "";
   }
 }

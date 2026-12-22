@@ -412,6 +412,8 @@
     inset: auto 0 0;
     max-height: 72vh;
     overflow: auto;
+    /* Tab stops above the row of buttons that stays at the bottom. */
+    scroll-padding-bottom: 5rem;
     padding: var(--space-16) max(var(--space-16), 50vw - 15rem) var(--below);
     border-top: 2px solid var(--color-control);
     background: var(--color-page);

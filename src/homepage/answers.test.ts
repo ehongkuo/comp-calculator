@@ -7,7 +7,6 @@ import {
   type Answers,
   bonusIn,
   chooseState,
-  type Form,
   has,
   needsRate,
   PIECES,
@@ -18,12 +17,13 @@ import {
   vestingSteps,
   write,
 } from "./answers";
-import { errorIn, parseNumber, questionsIn } from "./questions";
+import { errorIn, parseNumber, questionsIn, readTyped } from "./questions";
 
 // Every number here is made up.
-const change = (record: PayRecord, form: Form, changes: Partial<Answers>) =>
+type Owner = Parameters<typeof write>[1];
+const change = (record: PayRecord, form: Owner, changes: Partial<Answers>) =>
   write(record, form, { ...read(record), ...changes });
-const build = (...steps: [Form, Partial<Answers>][]) =>
+const build = (...steps: [Owner, Partial<Answers>][]) =>
   steps.reduce((record, [form, changes]) => change(record, form, changes), emptyRecord());
 
 const full = () =>
@@ -32,7 +32,7 @@ const full = () =>
     ["state", { state: "CA" }],
     ["bonus", { bonus: 12 }],
     ["stock", { stock: 240000, vesting: "later" }],
-    ["prices", { price: 60, grantPrice: 40 }],
+    ["stock", { price: 60, grantPrice: 40 }],
     ["sales", { sales: "sellAll" }],
     ["signOn", { signOn: 20000, paid: "split" }],
     ["k401", { k401: 8, k401Type: "roth", afterTax: 5000 }],
@@ -74,7 +74,7 @@ test("every answer reads back as it was given, in a record the app can save and 
 
 test("changing one group never touches another's answers", () => {
   const before = read(full());
-  const changes: [Form, Partial<Answers>][] = [
+  const changes: [Owner, Partial<Answers>][] = [
     ["salary", { salary: 90000 }],
     ["state", { state: "TX" }],
     ["bonus", { bonus: 7000, bonusUnit: "dollars" }],
@@ -103,6 +103,21 @@ test("saying there's no 401(k) counts as an answer", () => {
   const none = build(["k401", { k401: 0 }]);
   expect(none.person.choices.percent401k).toEqual({ value: 0, source: "typed" });
   expect(has("k401", read(none))).toBe(true);
+});
+
+test("an answer that didn't change keeps where it came from", () => {
+  const record = full();
+  record.person.choices.percent401k = { value: 8, source: "document" };
+  const { choices } = change(record, "k401", { k401Type: "traditional" }).person;
+  expect(choices.percent401k.source).toBe("document");
+  expect(choices.type401k).toEqual({ value: "traditional", source: "typed" });
+});
+
+test("a missing amount never takes a piece away", () => {
+  const record = full();
+  expect(change(record, "stock", { stock: null, vesting: "front" })).toBe(record);
+  expect(change(record, "bonus", { bonus: null })).toBe(record);
+  expect(change(record, "signOn", { signOn: null, paid: null })).toBe(record);
 });
 
 test("a schedule we have no name for is kept", () => {
@@ -149,6 +164,12 @@ describe("units", () => {
       bonus: 12,
     });
   });
+  test("switching back gives the same dollars", () => {
+    const b = { ...a, salary: 187000, bonusUnit: "dollars", bonus: 15000 } as const;
+    expect(bonusIn("dollars", { ...b, ...bonusIn("percent", b) }).bonus).toBe(15000);
+    const s = { ...a, stock: 200000, price: 70, grantPrice: null };
+    expect(stockIn("dollars", { ...s, ...stockIn("shares", s) }).stock).toBe(200000);
+  });
   test("a grant keeps its worth when there's a price, and goes blank when there isn't", () => {
     expect(stockIn("shares", a)).toEqual({ stockUnit: "shares", stock: 6000 });
     expect(stockIn("shares", { ...a, price: null, grantPrice: null }).stock).toBeNull();
@@ -169,7 +190,10 @@ describe("states", () => {
     const start = { ...read(full()), state: "NY", rate: 6 };
     const [jersey, rates] = chooseState(start, "NJ", {});
     expect(jersey).toMatchObject({ state: "NJ", rate: null });
-    expect(chooseState(jersey, "NY", rates)[0]).toMatchObject({ state: "NY", rate: 6 });
+    expect(chooseState({ ...start, ...jersey }, "NY", rates)[0]).toMatchObject({
+      state: "NY",
+      rate: 6,
+    });
   });
 });
 
@@ -187,17 +211,50 @@ describe("questions", () => {
     ] as const;
     for (const form of forms)
       expect(
-        questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }).length,
+        questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
+          .length,
       ).toBeLessThanOrEqual(3);
   });
   test("numbers can be written the way people write them", () => {
-    expect(["150,000", "$150k", "1.5m", " 12 % ", ".5"].map(parseNumber)).toEqual([
-      150000, 150000, 1500000, 12, 0.5,
-    ]);
-    for (const text of ["abc", "-5", "1e5", "", "5 5x"]) expect(parseNumber(text)).toBeNaN();
+    expect(
+      ["150,000", "$150k", "1.5m", " 12 % ", ".5", "1.525m", "180 000"].map(parseNumber),
+    ).toEqual([150000, 150000, 1500000, 12, 0.5, 1525000, 180000]);
+    for (const text of ["abc", "-5", "1e5", "", "5 5x", "180.000,50", "180.000", "1,50", "."])
+      expect(parseNumber(text)).toBeNaN();
+  });
+  test("a share price or a piece of pay can't be 0", () => {
+    const answers = read(full());
+    for (const [form, id] of [
+      ["prices", "price"],
+      ["prices", "grantPrice"],
+      ["stock", "stock"],
+      ["bonus", "bonus"],
+    ] as const) {
+      const q = questionsIn(form, answers, answers).find((x) => x.id === id);
+      if (q?.kind !== "number") throw new Error(`${id} is a number`);
+      expect(errorIn(q, "0"), id).toMatch(/above \$0|more than 0/);
+    }
+  });
+  test("a typed symbol says which unit it is", () => {
+    const answers = read(full());
+    const bonus = (unit: "percent" | "dollars") => {
+      const [q] = questionsIn("bonus", { ...answers, bonusUnit: unit }, answers);
+      if (q?.kind !== "number") throw new Error("A bonus is a number");
+      return q;
+    };
+    expect(readTyped(bonus("dollars"), "15%")).toEqual({ n: 15, unit: "percent" });
+    expect(readTyped(bonus("percent"), "$400")).toEqual({ n: 400, unit: "dollars" });
+    expect(readTyped(bonus("percent"), "15%")).toEqual({ n: 15 });
+    expect(readTyped(bonus("percent"), "$15%").n).toBeNaN();
+    expect(errorIn(bonus("percent"), "15000")).toBe(
+      "Enter 500% or less, or switch to $ for dollars.",
+    );
+    const [k401] = questionsIn("k401", answers, answers);
+    if (k401?.kind !== "number") throw new Error("A 401(k) percent is a number");
+    expect(errorIn(k401, "$500")).toContain("Enter a number");
   });
   test("errors say how to fix it", () => {
-    const [salary] = questionsIn("salary", read(full()));
+    const [salary] = questionsIn("salary", read(full()), read(full()));
     if (salary?.kind !== "number") throw new Error("Salary is a number");
     expect(errorIn(salary, "0")).toContain("above $0");
     expect(errorIn(salary, "")).toContain("above $0");

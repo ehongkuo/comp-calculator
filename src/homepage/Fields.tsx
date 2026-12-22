@@ -1,35 +1,36 @@
-import { type ReactNode, useId, useState } from "react";
-import type { Answers, Form } from "./answers";
+import { type ReactNode, useId, useRef, useState } from "react";
+import type { Form } from "./answers";
 import {
   type ChoiceQuestion,
   errorIn,
   LIKELY_SALARY,
   type NumberQuestion,
-  parseNumber,
   questionsIn,
+  readTyped,
   STATE_OPTIONS,
   type StateQuestion,
-  showNumber,
+  showIn,
 } from "./questions";
+import type { Asking } from "./useAnswers";
 
 type Props = {
   form: Form | "basics";
-  answers: Answers;
-  onChange: (changes: Partial<Answers>) => void;
+  asking: Asking;
   /** Goes up each time they press Done, which shows what still needs fixing. */
   attempt?: number;
 };
 
 /** A group of questions in one column, each with its label above it. */
-export function Questions({ form, answers, onChange, attempt = 0 }: Props) {
-  return questionsIn(form, answers).map((q) => {
+export function Questions({ form, asking, attempt = 0 }: Props) {
+  const { answers, saved, change } = asking;
+  return questionsIn(form, answers, saved).map((q) => {
     if (q.kind === "state")
-      return <StateField key={q.id} q={q} value={answers.state} onChange={onChange} />;
+      return <StateField key={q.id} q={q} value={answers.state} onChange={change} />;
     if (q.kind === "choice")
-      return <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={onChange} />;
-    return (
-      <NumberField key={q.id} q={q} value={answers[q.id]} attempt={attempt} onChange={onChange} />
-    );
+      return <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={change} />;
+    // A tax rate's field starts over with each state, along with anything half typed in it.
+    const key = q.id === "rate" ? `rate ${answers.state}` : q.id;
+    return <NumberField key={key} q={q} value={answers[q.id]} attempt={attempt} asking={asking} />;
   });
 }
 
@@ -51,35 +52,49 @@ function Field(props: {
   );
 }
 
+let isPressed = false;
+document.addEventListener("mousedown", () => (isPressed = true), true);
+document.addEventListener("mouseup", () => (isPressed = false), true);
+/** An error that appears mid-click moves the button they're pressing, and the click is lost. So it waits. */
+function afterClick(show: () => void) {
+  if (isPressed) document.addEventListener("mouseup", () => setTimeout(show), { once: true });
+  else show();
+}
+
 function NumberField(props: {
   q: NumberQuestion;
   value: number | null;
   attempt: number;
-  onChange: Props["onChange"];
+  asking: Asking;
 }) {
-  const { q, value, attempt, onChange } = props;
+  const { q, value, attempt } = props;
+  const { change, start, undo } = props.asking;
   const id = useId();
-  const [text, setText] = useState(showNumber(value));
+  /** What they're typing. Null once it's saved, so the field shows the answer itself. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
-  const [seen, setSeen] = useState({ value, attempt });
-  // The answer changed some other way, such as in another tab or by switching units.
-  if (seen.value !== value) {
-    setSeen({ value, attempt: seen.attempt });
-    if (parseNumber(text) !== value) setText(showNumber(value));
-  }
-  if (seen.attempt !== attempt) {
-    setSeen({ value, attempt });
+  const [seen, setSeen] = useState(attempt);
+  const isTyping = useRef(false);
+  if (seen !== attempt) {
+    setSeen(attempt);
     setLeft(true);
   }
 
+  const text = typed ?? showIn(q, value);
   const error = errorIn(q, text);
   const shownError = left ? error : null;
-  /** The picture follows the typing. A number we can't use changes nothing until it's fixed. */
+  /** The picture follows the typing. Until there's a number we can use, it goes back to what it was. */
   const save = (next: string, isDone: boolean) => {
-    if (errorIn(q, next)) return;
-    const n = next.trim() ? parseNumber(next) : null;
-    if (q.id === "salary" && !isDone && (n ?? 0) < LIKELY_SALARY) return;
-    if (n !== value) onChange({ [q.id]: n });
+    const { n, unit } = next.trim() ? readTyped(q, next) : { n: null };
+    const isHalfTyped = q.id === "salary" && !isDone && (n ?? 0) < LIKELY_SALARY;
+    if (errorIn(q, next) || isHalfTyped || (n == null && q.isAmount)) undo(q.id);
+    else change({ [q.id]: n, ...(unit && q.units && { [q.units.id]: unit }) });
+  };
+  const finish = () => {
+    isTyping.current = false;
+    if (typed == null || error) return;
+    save(typed, true);
+    setTyped(null);
   };
   return (
     <Field
@@ -113,15 +128,16 @@ function NumberField(props: {
           `${shownError ? `${id}-error ` : ""}${q.hint ? `${id}-hint` : ""}` || undefined
         }
         onChange={(e) => {
-          setText(e.target.value);
+          if (!isTyping.current) start();
+          isTyping.current = true;
+          setTyped(e.target.value);
           setLeft(false);
           save(e.target.value, false);
         }}
+        onKeyDown={(e) => e.key === "Enter" && finish()}
         onBlur={() => {
-          setLeft(true);
-          if (error) return;
-          save(text, true);
-          if (text.trim()) setText(showNumber(parseNumber(text)));
+          finish();
+          afterClick(() => setLeft(true));
         }}
       />
       {q.after && <span aria-hidden="true">{q.after}</span>}
@@ -136,7 +152,8 @@ function NumberField(props: {
                 checked={q.units?.chosen === o.value}
                 onChange={() => {
                   setLeft(false);
-                  onChange(o.changes);
+                  setTyped(null);
+                  change(o.changes);
                 }}
               />
               <b aria-hidden="true">{o.short}</b>
@@ -151,7 +168,7 @@ function NumberField(props: {
 function ChoiceField(props: {
   q: ChoiceQuestion;
   value: string | null;
-  onChange: Props["onChange"];
+  onChange: Asking["change"];
 }) {
   const { q, value, onChange } = props;
   const name = useId();
@@ -190,11 +207,7 @@ function ChoiceField(props: {
   );
 }
 
-function StateField(props: {
-  q: StateQuestion;
-  value: string | null;
-  onChange: Props["onChange"];
-}) {
+function StateField(props: { q: StateQuestion; value: string | null; onChange: Asking["change"] }) {
   const id = useId();
   return (
     <Field id={id} label={props.q.label}>
