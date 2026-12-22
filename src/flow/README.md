@@ -24,6 +24,7 @@ showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
 - **Money in equals money out** at every part, before and after rounding. The tests check this across thousands of
   made-up packages.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
-- **The scale** fits the largest year at today's price. It only grows when the share price goes up.
+- **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
+  when the price falls, and only changes when the price passes that highest point.
 - **To see hard cases,** run `npm run dev` and open `/tests/browser/money-flow.html#everything`. The others are listed in
   `tests/browser/money-flow.tsx`.

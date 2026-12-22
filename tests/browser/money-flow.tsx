@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { MoneyFlow } from "../../src/flow/MoneyFlow";
-import type { Job, Person, Piece, Value } from "../../src/model/pay";
+import type { Job, Person, Piece, StockGrant, Value } from "../../src/model/pay";
 import { emptyRecord } from "../../src/model/start";
 import "../../src/styles/tokens.css";
 import "../../src/styles/global.css";
@@ -23,7 +23,7 @@ const bonus: Piece = {
   amount: typed({ unit: "percent", amount: 15 }),
   paidInMonth: null,
 };
-const grant = (amount: number, years = 4): Piece => ({
+const grant = (amount: number, years = 4): StockGrant => ({
   kind: "stockGrant",
   id: "grant",
   total: typed({ unit: "dollars", amount }),
@@ -93,6 +93,10 @@ const CASES: Record<string, [Person, Job]> = {
       },
     },
     job("CA", everything),
+  ],
+  "grant-price-only": [
+    { ...person, choices: { ...person.choices, percent401k: typed(30) } },
+    job("CA", [salary(180000), { ...grant(200000), grantPrice: typed(80) }], { sharePrice: null }),
   ],
   "all-shares-sold": [
     { ...person, choices: { ...person.choices, whenSharesVest: typed("sellAll") } },

@@ -1,4 +1,4 @@
-import type { Period } from "./flow";
+import { type Period, PRICE_RANGE } from "./flow";
 import { priceText } from "./words";
 
 /** More years than this don't fit side by side. */
@@ -62,21 +62,21 @@ export function PeriodSwitch(props: { period: Period; onChange: (period: Period)
   );
 }
 
-/** A "what if" on top of the share price they entered. `change` is a percent. */
+/** A "what if" on top of the share prices the math uses. `change` is a percent. */
 export function SharePrice(props: {
-  price: number | undefined;
+  prices: number[];
   change: number;
   onChange: (change: number) => void;
 }) {
-  const text = priceText(props.price, props.change);
+  const text = priceText(props.prices, props.change);
   return (
     <div className="flow-price">
       <label htmlFor="flow-price">Share price</label>
       <input
         id="flow-price"
         type="range"
-        min={-80}
-        max={100}
+        min={PRICE_RANGE.min}
+        max={PRICE_RANGE.max}
         step={5}
         value={props.change}
         aria-valuetext={text}

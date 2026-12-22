@@ -10,11 +10,12 @@ import {
   type Flow,
   flowYears,
   INS,
-  income,
   isShown,
   OUTS,
   type PartId,
   type Period,
+  PRICE_RANGE,
+  scaleFor,
   shown as shownParts,
   type Year,
 } from "./flow";
@@ -26,6 +27,7 @@ import {
   explain,
   guesses,
   label,
+  limitText,
   notes,
   per,
   percent,
@@ -58,32 +60,27 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
   const [chosenYear, setYear] = useState(0);
   const [period, setPeriod] = useState<Period>("month");
   const [chosenPrice, setPrice] = useState(0);
+  const [highest, setHighest] = useState(0);
   const [chosenPart, setPart] = useState<PartId | null>(null);
   const [ref, size] = useSize<HTMLDivElement>();
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
-  const years = useMemo(() => {
-    if (!price) return base;
-    const changed = flowYears(person, job, price / 100);
-    return changed.ok ? changed.years : base;
-  }, [person, job, base, price]);
+  const [years, scale] = useMemo(() => {
+    const at = (change: number) => {
+      const changed = change ? flowYears(person, job, change / 100) : null;
+      return changed?.ok ? changed.years : base;
+    };
+    // Room for the highest price so far, so nothing rescales between years or as the price falls.
+    // Falling can mean drawing more from savings, so there's room for the lowest price too.
+    const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
+    return [at(price), scaleFor(all)];
+  }, [person, job, base, hasStock, price, highest]);
   const at = Math.min(chosenYear, years.length - 1);
   const [year, before] = [years[at] as Year, base[at] as Year];
   const { flow } = year;
 
-  const { picture, animate, stop } = useMotion({
-    flow,
-    // The largest of any year, at today's price too, so nothing rescales between years or as the price falls.
-    ...useMemo(() => {
-      const flows = [...base, ...years].map((y) => y.flow);
-      const parts = (f: Flow) => [...INS, ...OUTS, "taxes" as const].map((id) => f.parts[id]);
-      return {
-        tallest: Math.max(...flows.map((f) => income(f) + f.parts.fromSavings)),
-        longest: Math.max(...flows.flatMap(parts)),
-      };
-    }, [base, years]),
-  });
+  const { picture, animate, stop } = useMotion({ flow, ...scale });
 
   const isSample = job.id === SAMPLE_JOB_ID;
   const whose = isSample ? "this" : "your";
@@ -106,7 +103,8 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
     onSelect: (id: PartId) => setPart(id === selected ? null : id),
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
-  const about = selected ? explain(selected, { flow, shown, period, person, job, whose }) : null;
+  const about = selected ? explain(selected, { year, shown, period, person, whose }) : null;
+  const limit = limitText(year);
   const taxes = `${percent(flow.parts.taxes, flow)} of ${whose} ${pool(flow)} goes to taxes`;
   const effect = price ? priceEffect(price, shown, amounts(before.flow, period), period) : null;
   const detail =
@@ -118,6 +116,15 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
       (effect ?? `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`)
     );
 
+  const drawing = size && (
+    <div className="money-flow-picture">
+      {isPhone ? (
+        <Bars {...drawn} about={about} />
+      ) : (
+        <Diagram {...drawn} width={size.width} text={size.text} />
+      )}
+    </div>
+  );
   return (
     <section
       className="money-flow"
@@ -146,28 +153,28 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
           }}
         />
       </div>
-      {hasStock && (
-        <SharePrice
-          price={job.sharePrice?.value}
-          change={price}
-          onChange={(next) => {
-            stop();
-            setPrice(next);
-          }}
-        />
-      )}
-      <div ref={ref} className="money-flow-picture">
-        {size &&
-          (isPhone ? (
-            <Bars {...drawn} about={about} />
-          ) : (
-            <Diagram {...drawn} width={size.width} text={size.text} />
-          ))}
+      <div ref={ref}>
+        {/* The slider sits below the bars and above the diagram. The picture is what moves, so the slider
+            keeps keyboard focus when a turned or resized screen switches between them. */}
+        {isPhone && drawing}
+        {hasStock && (
+          <SharePrice
+            prices={year.prices}
+            change={price}
+            onChange={(next) => {
+              stop();
+              setPrice(next);
+              setHighest((highest) => Math.max(highest, next));
+            }}
+          />
+        )}
+        {!isPhone && drawing}
       </div>
       <p className="money-flow-detail money-flow-quiet">{detail}</p>
       <p className="money-flow-quiet">
         We assumed {new Intl.ListFormat("en-US").format(guessed.map((g) => g.text))}.
       </p>
+      {limit && <p className="money-flow-quiet">{limit}</p>}
       <details>
         <summary>See these numbers as a table</summary>
         <Table flow={flow} period={period} />

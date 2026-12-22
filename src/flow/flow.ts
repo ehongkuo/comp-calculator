@@ -2,7 +2,7 @@ import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import { type Assumption, fromPay, type Problem } from "../math/fromPay";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
-import type { Job, Person } from "../model/pay";
+import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
 // Every screen reads this, so the diagram, the bars and the table can't disagree.
@@ -52,7 +52,16 @@ const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 export const income = (flow: Flow) =>
   sum(INS.filter((id) => id !== "fromSavings").map((id) => flow.parts[id]));
 
-export type Year = { flow: Flow; assumptions: Assumption[] };
+export type Year = {
+  flow: Flow;
+  assumptions: Assumption[];
+  /** Where this year's taxes are worked out. */
+  place: Place | undefined;
+  /** Savings the math cut because more was asked for than the rules allow. */
+  limited: PartId[];
+  /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
+  prices: number[];
+};
 export type Years = { ok: true; years: Year[] } | { ok: false; problems: Problem[] };
 
 /** Every year of the job worth showing. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
@@ -63,9 +72,51 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     if (!translated.ok) return translated;
     const pay = calculatePay(atPrice(translated.input, 1 + priceChange));
     const flow = toFlow(pay, translated.cash, translated.yearlySpending ?? 0);
-    years.push({ flow, assumptions: translated.assumptions });
+    years.push({
+      flow,
+      assumptions: translated.assumptions,
+      place: placeIn(job, year),
+      limited: LIMITED.flatMap(([warning, id]) =>
+        pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
+      ),
+      prices: sharePrices(job, translated.input),
+    });
   }
   return { ok: true, years };
+}
+
+/** How the math's warnings name the savings a limit can cut. */
+const LIMITED: [string, PartId][] = [
+  ["Traditional 401(k)", "k401"],
+  ["Roth 401(k)", "k401"],
+  ["After-tax 401(k)", "afterTax401k"],
+  ["Employee HSA", "hsa"],
+];
+
+/** From the grants that vest this year, or from every grant when none do. */
+function sharePrices(job: Job, { grants }: PayInput): number[] {
+  if (job.sharePrice) return [job.sharePrice.value];
+  const vesting = grants.filter((g) => g.steps?.length).map((g) => g.name);
+  const prices = job.pay.flatMap((p) =>
+    p.kind === "stockGrant" && p.grantPrice && (!vesting.length || vesting.includes(p.id))
+      ? [p.grantPrice.value]
+      : [],
+  );
+  return [...new Set(prices)].sort((a, b) => a - b);
+}
+
+/** How far the share price can be moved, in percent. */
+export const PRICE_RANGE = { min: -80, max: 100 };
+
+export type Scale = { tallest: number; longest: number };
+/** The values that fill the diagram's height and the longest bar, with room for all of these years. */
+export function scaleFor(years: Year[]): Scale {
+  const flows = years.map((y) => y.flow);
+  const ids = [...INS, ...OUTS, "taxes" as const];
+  return {
+    tallest: Math.max(...flows.map((f) => income(f) + f.parts.fromSavings)),
+    longest: Math.max(...flows.flatMap((f) => ids.map((id) => f.parts[id]))),
+  };
 }
 
 /** Shares are worth this much more or less all year. The number of shares stays the same. */
@@ -83,20 +134,36 @@ function atPrice(input: PayInput, times: number): PayInput {
   };
 }
 
+// Dates count the way fromPay counts them, so the years shown and the words match its numbers.
+
+/** Whole months into the job, rounded up. Anything earlier counts as the first day. */
+function monthOfJob(job: Job, date: Value<IsoDate> | null): number {
+  const start = job.start?.value;
+  if (!start || !date || date.value <= start) return 0;
+  const part = (from: number, to: number) =>
+    Number(date.value.slice(from, to)) - Number(start.slice(from, to));
+  const months = part(0, 4) * 12 + part(5, 7);
+  return addMonths(start, months) < date.value ? months + 1 : months;
+}
+const byStart = <T extends { start: Value<IsoDate> | null }>(job: Job, items: T[]) =>
+  items
+    .map((item) => ({ item, from: monthOfJob(job, item.start) }))
+    .sort((a, b) => a.from - b.from);
+
+/** The place they work as a year of the job begins, which is the one taxed for all of it. */
+function placeIn(job: Job, year: number): Place | undefined {
+  const places = byStart(job, job.places);
+  return (places.findLast((p) => p.from <= 12 * (year - 1)) ?? places[0])?.item;
+}
+
+const MOST_YEARS = 60;
 /** The last year of the job in which something changes. */
 export function yearCount(job: Job): number {
-  // Without a start date nothing else has one either, so any date gives the same years.
-  const start = job.start?.value ?? "2026-01-01";
-  /** Anniversaries before a date. Stock that vests on an anniversary belongs to the year just finished. */
-  const yearsBefore = (date: string) => {
-    let n = 0;
-    while (n < 60 && addMonths(start, 12 * (n + 1)) < date) n++;
-    return n;
-  };
   const ends = job.pay.flatMap((piece) => {
+    // Stock that vests on an anniversary belongs to the year just finished.
     if (piece.kind === "stockGrant") {
-      const from = piece.start?.value ?? start;
-      return piece.vesting.value.map((s) => yearsBefore(addMonths(from, s.monthsAfterStart)) + 1);
+      const from = monthOfJob(job, piece.start);
+      return piece.vesting.value.map((s) => Math.ceil((from + s.monthsAfterStart) / 12));
     }
     // One more year, to show it without the one-time cash.
     if (piece.kind === "oneTimeCash")
@@ -104,10 +171,11 @@ export function yearCount(job: Job): number {
     return [];
   });
   // A raise or a move partway through a year only counts in full the year after.
-  const changes = [...job.pay.filter((p) => p.kind === "salary"), ...job.places]
-    .flatMap((x) => (x.start && x.start.value > start ? [x.start.value] : []))
-    .map((date) => yearsBefore(date) + 2);
-  return Math.max(1, ...ends, ...changes);
+  const salaries = job.pay.filter((p) => p.kind === "salary");
+  const changes = [byStart(job, salaries), byStart(job, job.places)].flatMap((all) =>
+    all.slice(1).map(({ from }) => Math.ceil(from / 12) + 1),
+  );
+  return Math.min(MOST_YEARS, Math.max(1, ...ends, ...changes));
 }
 
 export function toFlow(

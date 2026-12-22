@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { TAX_YEAR } from "../../src/math/fromPay";
 
 const picture = (page: Page, name: string) =>
   page.screenshot({
@@ -9,6 +10,18 @@ const picture = (page: Page, name: string) =>
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 const flow = (page: Page) => page.getByRole("group", { name: "Where the money goes" });
 const part = (page: Page, name: string) => flow(page).getByRole("button", { name });
+/** How long a part's bar is on phones, or how tall it is in the diagram. */
+const size = (page: Page, name: string) =>
+  isPhone(page)
+    ? part(page, name)
+        .locator("i")
+        .evaluate((e) => e.getBoundingClientRect().width)
+    : page.evaluate((label) => {
+        const all = [...document.querySelectorAll<HTMLElement>(".flow-diagram button")];
+        const button = all.find((b) => b.textContent?.startsWith(label));
+        // Its button also covers the 44px label above it.
+        return Number.parseFloat(button?.style.height ?? "") - 44;
+      }, name);
 const dollars = (text: string | null) => Number((text ?? "").replace(/[^\d]/g, ""));
 
 /** Nothing cut off, no sideways scroll, big enough targets and nothing axe can find. */
@@ -63,7 +76,7 @@ test.describe("the sample", () => {
     await page.goto("/");
     await page.getByText("See these numbers as a table").click();
     await page.getByText("How we worked this out").click();
-    await expect(page.getByText("Tax rules are for 2026, last checked")).toBeVisible();
+    await expect(page.getByText(`Tax rules are for ${TAX_YEAR}, last checked`)).toBeVisible();
     await picture(page, "details");
     for (const period of ["Monthly", "Yearly"]) {
       await page.getByRole("button", { name: period }).click();
@@ -89,7 +102,7 @@ test.describe("the sample", () => {
     await page.goto("/");
     await part(page, "Stock you keep").click();
     await expect(part(page, "Stock you keep")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("What’s left after some shares are sold.").first()).toBeVisible();
+    await expect(page.getByText("What’s left after some shares are sold").first()).toBeVisible();
     await expect(part(page, "Salary")).toHaveAttribute("data-off", "true");
     if (!isPhone(page))
       await expect(part(page, "Stock vesting")).not.toHaveAttribute("data-off", "true");
@@ -101,7 +114,7 @@ test.describe("the sample", () => {
     await part(page, "Federal income tax").focus();
     await page.keyboard.press("Enter");
     await expect(part(page, "Federal income tax")).toBeFocused();
-    await expect(page.getByText("Based on 2026 tax brackets.").first()).toBeVisible();
+    await expect(page.getByText(`Based on ${TAX_YEAR} tax brackets.`).first()).toBeVisible();
     await page.keyboard.press("Space");
     await expect(part(page, "Federal income tax")).toHaveAttribute("aria-pressed", "false");
   });
@@ -110,26 +123,60 @@ test.describe("the sample", () => {
     page,
   }) => {
     await page.goto("/");
-    const size = (name: string) =>
-      isPhone(page)
-        ? part(page, name)
-            .locator("i")
-            .evaluate((e) => e.getBoundingClientRect().width)
-        : page.evaluate((label) => {
-            const button = [...document.querySelectorAll(".flow-diagram button")];
-            const at = button.find((b) => b.textContent?.startsWith(label));
-            return Number.parseFloat((at as HTMLElement).style.height);
-          }, name);
-    const before = [await size("Salary"), await size("Stock vesting")] as const;
+    const before = [await size(page, "Salary"), await size(page, "Stock vesting")] as const;
     const slider = page.getByRole("slider", { name: "Share price" });
     await slider.focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowLeft");
     await expect(slider).toHaveAttribute("aria-valuetext", "$30, 40% lower");
     await expect(page.getByText(/With the share price 40% lower, stock is worth \$/)).toBeVisible();
-    expect(await size("Salary")).toBeCloseTo(before[0], 1);
-    expect(await size("Stock vesting")).toBeLessThan(before[1] * 0.8);
+    expect(await size(page, "Salary")).toBeCloseTo(before[0], 1);
+    expect(await size(page, "Stock vesting")).toBeLessThan(before[1] * 0.8);
     await picture(page, "price-down");
     await expectSound(page);
+  });
+
+  test("the scale holds still as the price falls from above today's", async ({ page }) => {
+    await page.goto("/");
+    const slider = page.getByRole("slider", { name: "Share price" });
+    await slider.focus();
+    await page.keyboard.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", "$100, 100% higher");
+    await picture(page, "price-up");
+    const [salary, stock] = [await size(page, "Salary"), await size(page, "Stock vesting")];
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press("ArrowLeft");
+      expect(await size(page, "Salary"), `${i + 1} steps down`).toBeCloseTo(salary, 1);
+    }
+    await expect(slider).toHaveAttribute("aria-valuetext", "$37.50, 25% lower");
+    expect(await size(page, "Stock vesting")).toBeLessThan(stock * 0.5);
+  });
+
+  test("the slider keeps focus when the screen turns", async ({ page }) => {
+    await page.goto("/");
+    const slider = page.getByRole("slider", { name: "Share price" });
+    await slider.focus();
+    for (const [width, picture] of [
+      [1000, ".flow-diagram"],
+      [500, ".flow-bars"],
+      [1000, ".flow-diagram"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.locator(picture)).toBeVisible();
+      await expect(slider).toBeFocused();
+    }
+  });
+
+  test("Tab reaches things in the order they appear", async ({ page }) => {
+    await page.goto("/");
+    await expect(flow(page)).toBeVisible();
+    const tops = await page.locator(".money-flow").evaluate((all) =>
+      [".money-flow-controls", ".flow-price", ".money-flow-picture", ".money-flow-detail"]
+        .flatMap((c) => all.querySelector(c) ?? [])
+        .sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1))
+        .map((e) => e.getBoundingClientRect().top),
+    );
+    expect(tops).toHaveLength(4);
+    expect(tops).toEqual(tops.toSorted((a, b) => a - b));
   });
 
   test("moves between years by keyboard", async ({ page }) => {
@@ -194,6 +241,7 @@ test.describe("hard cases", () => {
     "more-out-than-in",
     "everything",
     "all-shares-sold",
+    "grant-price-only",
   ])
     test(name, async ({ page }) => {
       await open(page, name);
@@ -211,6 +259,15 @@ test.describe("hard cases", () => {
     await expect(part(page, "Salary")).not.toContainText("guess");
     await expect(
       page.getByText(/^We assumed you file as single, stock arrives over 4/),
+    ).toBeVisible();
+  });
+
+  test("shows the grant's price, and the limit that cut a 401(k)", async ({ page }) => {
+    await open(page, "grant-price-only");
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$80");
+    await expect(page.getByText("shares are worth their $80 grant price")).toBeVisible();
+    await expect(
+      page.getByText(/^401\(k\) stops at \$[\d,]+ a year, the most allowed\.$/),
     ).toBeVisible();
   });
 

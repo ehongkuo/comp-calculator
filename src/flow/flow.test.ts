@@ -12,6 +12,8 @@ import {
   PART_IDS,
   PARTS,
   type PartId,
+  PRICE_RANGE,
+  scaleFor,
   TAXES,
   trace,
   yearCount,
@@ -261,6 +263,50 @@ describe("how many years there are", () => {
     expect(count(raise("2027-01-01"))).toBe(2);
     expect(count(raise("2027-07-01"))).toBe(3);
   });
+  test("so every share of a grant vests in a year that's shown, whenever it started", () => {
+    const start = typed("2026-03-31");
+    for (const from of ["2023-06-15", "2024-12-31", "2026-03-30", "2026-04-30", "2027-09-01"])
+      for (const steps of [yearly(25, 25, 25, 25), [{ monthsAfterStart: 0, percent: 100 }]]) {
+        const [person, job] = build({ salary: 180000, stock: 200000, steps });
+        const pay = job.pay.map((p) =>
+          p.kind === "stockGrant" ? { ...p, start: typed(from) } : p,
+        );
+        const result = flowYears(person, { ...job, start, pay });
+        if (!result.ok) throw new Error(JSON.stringify(result.problems));
+        const vested = result.years.map((y) => y.flow.parts.vesting);
+        expect(sum(vested), `granted ${from}`).toBeCloseTo(200000, 0);
+        expect(vested.at(-1), `the last year, granted ${from}`).toBeGreaterThan(0);
+      }
+  });
+});
+
+test("the scale has room for every price below the highest one", () => {
+  const packages: Package[] = [
+    { salary: 180000, bonus: 10, stock: 200000 },
+    { salary: 40000, stock: 2000000, person: { monthlySpending: typed(20000) } },
+    {
+      salary: 60000,
+      stock: 400000,
+      person: { monthlySpending: typed(12000) },
+      choices: { whenSharesVest: typed("sellAll") },
+    },
+  ];
+  const { min, max } = PRICE_RANGE;
+  for (const p of packages) {
+    const at = (change: number) => {
+      const result = flowYears(...build(p), change / 100);
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      return result.years;
+    };
+    for (const highest of [0, max]) {
+      const most = scaleFor([at(0), at(highest), at(min)].flat());
+      for (let change = min; change <= highest; change += 5) {
+        const needed = scaleFor(at(change));
+        expect(needed.tallest).toBeLessThanOrEqual(most.tallest + 1);
+        expect(needed.longest).toBeLessThanOrEqual(most.longest + 1);
+      }
+    }
+  }
 });
 
 test("parts never overlap, however small", () => {

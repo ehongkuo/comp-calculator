@@ -357,7 +357,7 @@
 }
 
 @media (max-width: 620px) {
-  /* Edge to edge, with the share price below the bars it changes. */
+  /* Edge to edge */
   .money-flow {
     display: flex;
     flex-direction: column;
@@ -367,17 +367,8 @@
     border-radius: 0;
   }
 
-  .money-flow > * {
-    order: 2;
-  }
-
-  .money-flow > :is(h2, h2 + p, .money-flow-controls, .money-flow-picture) {
-    order: 0;
-  }
-
-  .money-flow > .flow-price {
+  .money-flow .flow-price {
     grid-template-columns: 1fr auto;
-    order: 1;
     margin-bottom: var(--space-8);
   }
 

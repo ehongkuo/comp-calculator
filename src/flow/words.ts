@@ -9,6 +9,7 @@ import {
   PARTS,
   type PartId,
   type Period,
+  TAXES,
   type Year,
 } from "./flow";
 
@@ -17,9 +18,16 @@ import {
 /** When someone last compared src/math with the official sources in its README. */
 const RULES_CHECKED = "December 21, 2026";
 
-const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const dollars = (value: number) =>
   `${value < 0 ? "−" : ""}$${number.format(Math.abs(value))}`;
+/** A share price, which can have cents: $50 or $47.50. */
+const priceOf = (value: number) =>
+  `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(".00", "")}`;
+const priceRange = (prices: number[], change = 0) => {
+  const [low, high] = [prices[0], prices.at(-1)].map((p) => priceOf((p ?? 0) * (1 + change / 100)));
+  return low === high ? low : `${low} to ${high}`;
+};
 export const per = (period: Period) => (period === "month" ? "a month" : "a year");
 /** A rounded amount. One too small to round up to anything still says it's there. */
 export const amount = (value: number, period: Period) =>
@@ -30,12 +38,11 @@ export const label = (id: PartId, flow: Flow) =>
 export const percent = (value: number, flow: Flow) =>
   `${Math.round((value / Math.max(1, income(flow))) * 100)}%`;
 
-const firstState = (job: Job) => job.places[0]?.state.value ?? "";
 export const stateName = (code: string) => STATES[code] ?? code;
 
 export function sampleTitle(job: Job) {
   const salary = job.pay.find((p) => p.kind === "salary")?.yearly.value ?? 0;
-  return `Sample: a ${dollars(salary)} job in ${stateName(firstState(job))}`;
+  return `Sample: a ${dollars(salary)} job in ${stateName(job.places[0]?.state.value ?? "")}`;
 }
 
 export function problemText(problem: Problem, job: Job): string {
@@ -60,7 +67,8 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const { choices } = person;
   const { parts } = year.flow;
   const has = (id: PartId) => isShown(parts[id]);
-  const incomeTaxes: PartId[] = firstState(job) === "CA" ? ["federal", "state"] : ["federal"];
+  const incomeTaxes: PartId[] =
+    year.place?.state.value === "CA" ? ["federal", "state"] : ["federal"];
   const list: Guess[] = [];
   const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
   const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
@@ -73,9 +81,9 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     );
   for (const p of job.pay) {
     if (p.kind === "stockGrant" && p.vesting.source === "assumed")
-      guess(`stock arrives ${over(years(p.vesting.value))}`, "vesting", "stock");
+      guess(`stock arrives ${over(years(p.vesting.value))}`, "vesting", "stock", ...TAXES);
     if (p.kind === "oneTimeCash" && p.payments.source === "assumed")
-      guess(`sign-on cash is paid ${over(years(p.payments.value))}`, "oneTimeCash");
+      guess(`sign-on cash is paid ${over(years(p.payments.value))}`, "oneTimeCash", ...TAXES);
   }
   if (has("vesting") && choices.whenSharesVest.source === "assumed")
     guess(
@@ -92,11 +100,19 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   if (choices.hsaCoverage.source === "assumed" && has("hsa"))
     guess(`an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`, "hsa");
 
-  const rate = job.places.find((p) => p.taxRatePercent)?.taxRatePercent;
+  const rate = year.place?.taxRatePercent;
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
-    vestsAtGrantPrice: () => guess("shares are worth their grant price", "vesting", "stock"),
+    vestsAtGrantPrice: () =>
+      guess(
+        year.prices.length
+          ? `shares are worth their ${priceRange(year.prices)} grant price${year.prices.length > 1 ? "s" : ""}`
+          : "shares are worth their grant price",
+        "vesting",
+        "stock",
+        ...TAXES,
+      ),
     otherIncomeIsSpousePay: () => guess("your other income is a spouse’s pay", "payroll"),
     purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
@@ -112,14 +128,21 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   };
   for (const a of year.assumptions) fromMath[a]();
   guess(`${TAX_YEAR} taxes for a full year`);
+  // The total is as much of a guess as the taxes in it.
+  for (const g of list) if (g.marks.some((id) => TAXES.includes(id))) g.marks.push("taxes");
   return list;
 }
 
-/** What a part is, and how much of the pay it is. */
-export function explain(
-  id: PartId,
-  { flow, shown, period, person, job, whose }: Explained,
-): string {
+/** Says so when someone asked to save more than the rules allow. */
+export function limitText({ limited, flow }: Year): string | null {
+  if (!limited.length) return null;
+  const stops = limited.map((id) => `${label(id, flow)} stops at ${dollars(flow.parts[id])}`);
+  return `${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`;
+}
+
+/** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
+export function explain(id: PartId, { year, shown, period, person, whose }: Explained): string {
+  const { flow, place } = year;
   const { parts, links } = flow;
   const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
   const unit = period === "month" ? 10 : 100;
@@ -127,12 +150,12 @@ export function explain(
     shown.taxes,
     Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
   );
-  const state = firstState(job);
+  const state = place?.state.value ?? "";
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
     bonus: "Paid in cash.",
     oneTimeCash: "Paid once, not every year.",
-    otherIncome: "Income from outside this job. It changes how much tax is due.",
+    otherIncome: "Income from outside this job, which changes how much tax is due.",
     purchasePlan: "What shares sold for beyond the discounted price paid for them.",
     fromSavings:
       "More goes out than comes in this year, so the rest has to come from somewhere else.",
@@ -152,7 +175,7 @@ export function explain(
         ? "Taxed now, not when it’s taken out."
         : "Lowers income tax now, and is taxed when it’s taken out.",
     afterTax401k: "Saved from money that’s already taxed.",
-    hsa: "A health savings account. It isn’t counted for federal income tax.",
+    hsa: "A health savings account, which isn’t counted for federal income tax.",
     federal: `Based on ${TAX_YEAR} tax brackets.`,
     state:
       state === "CA"
@@ -161,19 +184,20 @@ export function explain(
     payroll: "Social Security, Medicare and any state insurance.",
     waiting: "Taken from paychecks for a stock purchase that happens next year.",
     stock: isShown(parts.vesting - parts.stock)
-      ? "What’s left after some shares are sold. Its value moves with the share price."
+      ? "What’s left after some shares are sold, worth more or less as the share price moves."
       : "Its value moves with the share price.",
   };
-  const share =
-    id === "fromSavings" ? "" : `, ${percent(parts[id], flow)} of ${whose} ${pool(flow)}`;
+  // Money from savings isn't pay, so what it helps cover isn't a share of pay.
+  const usesSavings =
+    id === "fromSavings" || (isShown(parts.fromSavings) && (id === "cashPay" || id === "spending"));
+  const share = usesSavings ? "" : `, ${percent(parts[id], flow)} of ${whose} ${pool(flow)}`;
   return `${amount(shown[id], period)} ${per(period)}${share}. ${why[id]}`;
 }
 export type Explained = {
-  flow: Flow;
+  year: Year;
   shown: Amounts;
   period: Period;
   person: Person;
-  job: Job;
   whose: "your" | "this";
 };
 /** Other income isn't pay from this job, so the total needs another name. */
@@ -188,17 +212,18 @@ export function priceEffect(change: number, now: Amounts, before: Amounts, perio
   return `With the share price ${change > 0 ? `${change}% higher` : `${-change}% lower`}, stock is worth ${difference("vesting")} ${per(period)} and taxes are ${difference("taxes")}.`;
 }
 
-export function priceText(price: number | undefined, change: number) {
+/** `prices` are the ones before the change. Grants can each have their own. */
+export function priceText(prices: number[], change: number) {
   const moved = change ? `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"}` : "";
-  if (price == null) return moved || "No change";
-  const now = dollars(price * (1 + change / 100));
+  if (!prices.length) return moved || "Same as at grant";
+  const now = priceRange(prices, change);
   return moved ? `${now}, ${moved}` : now;
 }
 
 export function notes(job: Job, year: Year): string[] {
   const has = (id: PartId) => isShown(year.flow.parts[id]);
   const rate = year.assumptions.includes("typedStateRate");
-  const state = stateName(firstState(job));
+  const state = stateName(year.place?.state.value ?? "");
   const list = [
     `Tax rules are for ${TAX_YEAR}, last checked ${RULES_CHECKED}.`,
     "Each year is a year on the job, taxed like a full calendar year. A real first year usually covers part of one.",
