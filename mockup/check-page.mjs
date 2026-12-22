@@ -49,11 +49,14 @@ async function look(name, full) {
     labels.forEach(([a, r], i) => labels.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3 && q.top < r.bottom - 3) hit.push(a + " / " + b); }));
     return { wide: document.documentElement.scrollWidth - innerWidth, small, cut, hit, questions: [...document.querySelectorAll(".field")].filter(seen).length }; })()`);
   assert(c.wide <= 0, `${size} ${name} scrolls sideways by ${c.wide}`); assert(c.questions <= 4, `${name}: ${c.questions} questions`);
-  if (phone) assert(await js("(() => { const f = document.querySelector('#flow'), r = f.getBoundingClientRect(), p = [...f.querySelectorAll('path')].map((e) => e.getBoundingClientRect()); return !f.clientWidth || (r.width >= innerWidth - 32 && p.every((e) => e.left >= r.left - 1 && e.right <= r.right + 1)); })()"), `${name}: the flow stays inside the phone's width`);
+  // The amounts on screen add up, whichever chart is showing.
+  const sums = await js(`(() => { const v = {}; document.querySelectorAll(":is(g,button)[data-n]").forEach((e) => (v[e.dataset.n] = +e.getAttribute("aria-label").match(/\\$([\\d,]+)/)[1].replace(/,/g, ""))); const t = (l) => l.reduce((n, k) => n + (v[k] || 0), 0); return [t(["salary", "bonus", "signOn", "short", "vest"]), t(["spend", "cash", "k401", "afterTax", "hsa", "federal", "state", "payroll", "stock"]), v.taxes || 0, t(["federal", "state", "payroll"])]; })()`);
+  assert.equal(sums[0], sums[1], `${size} ${name}: in and out`); assert.equal(sums[2], sums[3], `${size} ${name}: taxes`);
+  assert.equal(await js("document.querySelector('#flow').checkVisibility() && document.querySelector('#bars').checkVisibility()"), false, "one chart at a time");
   for (const k of ["small", "cut", "hit"]) assert.deepEqual(c[k], [], `${size} ${name} ${k}`);
   if (shots) { const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: !!full, ...(full ? { clip: { x: 0, y: 0, ...(await js("({ width: innerWidth, height: document.documentElement.scrollHeight })")), scale: 1 } } : {}) }); writeFileSync(join(shots, `${size}-${name}.png`), Buffer.from(r.data, "base64")); }
 }
-const parts = () => js(`Object.fromEntries([...document.querySelectorAll("#flow g[data-n]")].map((g) => [g.dataset.n, g.getAttribute("aria-label")]))`);
+const parts = () => js(`Object.fromEntries([...document.querySelectorAll(":is(g,button)[data-n]")].map((g) => [g.dataset.n, g.getAttribute("aria-label")]))`);
 const start = async (w, h, state = "CA", salary = "180000") => { await load(w, h); await type("#salary", salary); await choose(state); };
 
 try {
@@ -72,10 +75,10 @@ try {
     console.log(`${size}: full job in ${taps} interactions, counting every tap`); assert(taps <= 10);
     await look("5-full"); await look("5-full-page", true); p = await parts(); assert(p.bonus && p.vest && p.k401);
     // Edit from the flow. Other answers stay.
-    await tap('g[data-n="bonus"] .hit'); await look("6-edit-from-flow"); await tap("#bonus-unit-\\$"); assert.equal(await js("document.querySelector('#bonus').value"), "18,000"); await tap("#done"); assert.equal((await parts()).vest, p.vest);
-    await tap('g[data-n="federal"] .hit'); await look("7-federal"); await tap("#filing-married"); await tap("#done"); assert.doesNotMatch((await parts()).state, /guess/);
+    await tap('button[data-n="bonus"], g[data-n="bonus"] .hit'); await look("6-edit-from-flow"); await tap("#bonus-unit-\\$"); assert.equal(await js("document.querySelector('#bonus').value"), "18,000"); await tap("#done"); assert.equal((await parts()).vest, p.vest);
+    await tap('button[data-n="federal"], g[data-n="federal"] .hit'); await look("7-federal"); await tap("#filing-married"); await tap("#done"); assert.doesNotMatch((await parts()).state, /guess/);
     await js(`{ const e = document.querySelector("#price"); e.value = -60; e.dispatchEvent(new Event("input", { bubbles: true })); }`); await tap('[data-y="3"]'); await look("8-price-down", true);
-    for (const n of Object.keys(await parts())) { await tap(`g[data-n="${n}"] .hit`); assert.equal(await js("!document.querySelector('#panel').hidden"), true, n); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" }); await wait(50); assert.equal(await js("document.activeElement.dataset?.n"), n, "focus returns to the part"); }
+    for (const n of Object.keys(await parts())) { await tap(`button[data-n="${n}"], g[data-n="${n}"] .hit`); assert.equal(await js("!document.querySelector('#panel').hidden"), true, n); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" }); await wait(50); assert.equal(await js("document.activeElement.dataset?.n"), n, "focus returns to the part"); }
     await tap("#clear"); assert.match(await text("#title"), /^Sample/); await tap("#clear"); assert.match(await text("#title"), /your pay/);
     // Hard cases.
     await start(w, h, "TX"); assert(!(await parts()).state); await look("hard-no-bonus-no-stock");
@@ -83,7 +86,7 @@ try {
     await start(w, h); await tap('#adds [data-add="stock"]'); await type("#stock", "2m"); await tap("#done"); await look("hard-2m-grant", true);
     await start(w, h, "CA", "0"); await wait(100); await js("document.querySelector('#salary').blur()"); await look("hard-no-salary-empty"); await tap('#adds [data-add="stock"]'); await type("#stock", "200000"); await tap("#done"); await look("hard-no-salary", true);
     await start(w, h); for (const [k, v] of [["bonus", "10"], ["signOn", "30000"], ["stock", "200000"], ["k401", "10"], ["hsa", "4000"]]) { await tap(`#adds [data-add="${k}"]`); await type("#" + k, v); await tap("#done"); }
-    await tap('g[data-n="cash"] .hit'); await type("#spend", "5000"); await tap("#done"); await look("hard-everything", true);
+    await tap('button[data-n="cash"], g[data-n="cash"] .hit'); await type("#spend", "5000"); await tap("#done"); await look("hard-everything", true);
     await tap('#ledger [data-edit="k401"]'); await type("#afterTax", "20000"); await tap("#done"); await tap('[data-m="1"]'); await look("hard-three-savings", true);
     // Mistakes.
     await start(w, h); await tap('#adds [data-add="bonus"]'); await type("#bonus", "abc"); assert.equal(await text("#bonus-e"), ""); await js("document.querySelector('#bonus').blur()"); assert.match(await text("#bonus-e"), /Enter a number/); await look("mistake");

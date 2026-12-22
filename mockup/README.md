@@ -18,4 +18,5 @@ math is a small estimate written for this mockup, not the app's engine.
 | Tap part of the flow | Follows it from start to finish, and opens the questions behind it |
 | "We assumed" | Lists each guess. Tapping one changes it, and it leaves the list |
 
-On a phone the money flows top to bottom, where width is dollars. Questions open over the bottom of the screen so the flow stays in view.
+Phones show bars instead of the money flow: the same parts, order, colors and amounts on one scale. Questions open over
+the bottom of the screen so the bars stay in view.

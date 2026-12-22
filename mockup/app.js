@@ -30,7 +30,7 @@ const PIECES = {
   k401: { name: "401(k)", title: "401(k)", has: (j) => j.k401.n > 0 || j.k401.afterTax > 0, value: (j) => `${show(j.k401.n || 0)}%${j.k401.afterTax ? ` + ${exact(j.k401.afterTax)}` : ""}` },
   hsa: { name: "HSA", title: "Health savings account (HSA)", has: (j) => j.hsa.n > 0, value: (j) => exact(j.hsa.n) },
 };
-const bars = (list) => `<i class="bars" aria-hidden="true">${list.map((p) => `<i style="height:${p * 2.4}%"></i>`).join("")}</i>`;
+const steps = (list) => `<i class="bars" aria-hidden="true">${list.map((p) => `<i style="height:${p * 2.4}%"></i>`).join("")}</i>`;
 const V = Estimate.VEST;
 const Q = {
   salary: { label: "Yearly salary", pre: "$", max: 1e7, need: "Enter your yearly salary, or 0 if there isn’t one.", get: () => job.salary, set: (n) => (job.salary = n) },
@@ -41,7 +41,7 @@ const Q = {
   stock: { label: "Stock grant, total over 4 years", units: [["$", "$", "Dollars"], ["shares", "Shares", "Shares"]], max: 1e8, optional: true, get: () => job.stock.n, set: (n) => (job.stock.n = n), unit: () => job.stock.unit,
     setUnit(u) { const s = job.stock, was = s.other; s.other = s.n; s.n = s.n && s.price ? Math.round(u === "$" ? s.n * s.price : s.n / s.price) : was ?? null; s.unit = u; } },
   price: { label: "Price per share", pre: "$", max: 1e6, optional: true, hint: () => (job.stock.price ? "" : "Needed to turn shares into dollars."), get: () => job.stock.price, set: (n) => (job.stock.price = n) },
-  vest: { label: "How it arrives", pick: [["even", "Same amount each year", bars(V.even)], ["later", "More later", bars(V.later)], ["front", "More up front", bars(V.front)], ["", "Not sure"]], get: () => job.stock.vest, set: (v) => (job.stock.vest = v),
+  vest: { label: "How it arrives", pick: [["even", "Same amount each year", steps(V.even)], ["later", "More later", steps(V.later)], ["front", "More up front", steps(V.front)], ["", "Not sure"]], get: () => job.stock.vest, set: (v) => (job.stock.vest = v),
     hint: () => (job.stock.vest ? `${V[job.stock.vest].join("%, ").replace(/, (\d+)$/, " and $1")}% in years 1 to 4.` : "We’ll assume the same amount each year.") },
   signOn: { label: "Sign-on or relocation cash", pre: "$", max: 1e7, optional: true, get: () => job.signOn.n, set: (n) => (job.signOn.n = n) },
   when: { label: "When it’s paid", pick: [["first", "All in year 1"], ["split", "Half in year 1, half in year 2"], ["", "Not sure"]], get: () => job.signOn.when, set: (v) => (job.signOn.when = v), hint: () => (job.signOn.when ? "" : "We’ll assume all in year 1.") },
@@ -59,7 +59,7 @@ const asks = (form) => ({ basics: ["salary", "state", ...(guessState() ? ["rate"
   stock: ["stock", ...(job.stock.unit === "shares" ? ["price"] : []), "vest"], signOn: ["signOn", "when"], k401: ["k401", "type", "afterTax"], hsa: ["hsa", "cover"], spend: ["spend"], filing: ["filing"] })[form] || [];
 const guessState = () => !!job.state && Estimate.kind(job.state) === "guess";
 // Which questions each part of the flow opens.
-const OPENS = { salary: "salary", bonus: "bonus", signOn: "signOn", vest: "stock", stock: "stock", k401: "k401", afterTax: "k401", hsa: "hsa", cash: "spend", spend: "spend", savings: "k401", taxes: "filing", federal: "filing", state: "state" };
+const OPENS = { salary: "salary", bonus: "bonus", signOn: "signOn", vest: "stock", stock: "stock", k401: "k401", afterTax: "k401", hsa: "hsa", cash: "spend", spend: "spend", taxes: "filing", federal: "filing", state: "state" };
 const CLEARS = { bonus: "bonus", stock: "stock", signOn: "sign-on cash", k401: "401(k)", hsa: "HSA", spend: "spending" };
 const PART_OF = { bonus: "bonus", stock: "vest", signOn: "signOn", k401: "k401", hsa: "hsa", spend: "spend", salary: "salary", state: "state", filing: "federal" };
 
@@ -116,8 +116,9 @@ function open(form, part, adding, from) {
   if (first && document.activeElement === first) first.select();
   if (phone) { // Keep the part being changed in view above the panel.
     document.body.style.paddingBottom = p.offsetHeight + "px";
-    const n = nodeOf(sel), box = $("flow").getBoundingClientRect(), room = innerHeight - p.offsetHeight, y = n && !adding ? Math.max(box.top + n.y + 80 - room, Math.min(0, box.top + n.y - 60)) : box.top - 8;
-    if (adding || (n && (box.top + n.y < 60 || box.top + n.y + 80 > room))) scrollBy({ top: y, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    const at = !adding && document.querySelector(partAt(sel))?.getBoundingClientRect(), room = innerHeight - p.offsetHeight;
+    const y = at ? Math.max(at.top + Math.min(at.height, 80) + 16 - room, Math.min(0, at.top - 16)) : (isPhone() ? $("bars") : $("title")).getBoundingClientRect().top;
+    if (Math.abs(y) > 1) scrollBy({ top: y, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   }
 }
 function close() {
@@ -128,7 +129,7 @@ function close() {
 }
 
 const nodeOf = (id) => scene?.nodes.find((n) => n.id === id);
-let now = null, fitTo = []; // fitTo: every year the phone's scale has to fit, so it holds still
+let now = null
 function explain(id) {
   const n = nodeOf(id); if (!n || !now) return "";
   const { y, j } = now, share = `${exact(lab[id])} ${perText()}, ${Math.round((n.value / y.gross) * 100)}% of ${own ? "your" : "this"} pay.`;
@@ -138,39 +139,38 @@ function explain(id) {
     taxes: fromStock ? `${exact(lab.taxes - fromStock)} comes out of cash and ${exact(fromStock)} from selling shares.` : "Taken out of your paycheck.",
     federal: "Based on 2026 tax brackets.", payroll: "Social Security, Medicare and any state insurance. Set by law, so there’s nothing to change.",
     state: { CA: "An estimate for 2026.", guess: j.rate == null ? `A guess, using a flat ${GUESS_RATE}%.` : `Uses the flat ${show(j.rate)}% you entered.` }[Estimate.kind(j.state)] || "",
-    k401: j.k401.type === "roth" ? "Taxed now, not when you take it out." : "Lowers income tax now, and is taxed when you take it out.", savings: `${Flow.outs(scene).filter((p) => p.kind === "save").map((p) => `${exact(lab[p.id])} to ${p.label}`).join(", ")}.`, afterTax: "Saved from money that’s already taxed.", hsa: "Saved for health costs before federal income tax.",
+    k401: j.k401.type === "roth" ? "Taxed now, not when you take it out." : "Lowers income tax now, and is taxed when you take it out.", afterTax: "Saved from money that’s already taxed.", hsa: "Saved for health costs before federal income tax.",
     cash: j.spend.n ? "Cash left after spending." : "Cash that reaches your bank account.", spend: "The amount you entered." }[id];
   return `${share} ${why}`;
 }
 // Parts whose amount depends on something the person hasn't told us.
 const guesses = (j) => ({ federal: !j.filing || (PIECES.k401.has(j) && !j.k401.type), state: (Estimate.kind(j.state) === "guess" && j.rate == null) || (Estimate.kind(j.state) === "CA" && !j.filing), vest: !j.stock.vest, stock: !j.stock.vest, signOn: !j.signOn.when });
 
-function paint(y, spend, top) {
-  const W = $("flow").clientWidth || 800, phone = W < 560, bar = 12, g = Flow.graph(y, spend * 12), mark = own ? guesses(job) : {};
-  const o = { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar, scale: 300 / Math.max(top, 1) };
-  scene = phone ? Flow.down(g, { W, per, lift: mark.vest || mark.signOn, scale: Flow.fit([...fitTo.map((v) => Flow.graph(v, spend * 12)), g], per, W) }) : Flow.layout(g, o); lab = Flow.amounts(scene, per);
-  const on = sel && nodeOf(sel) ? Flow.trace(scene, sel) : null, svg = $("flow"), focus = document.activeElement?.dataset?.n;
-  svg.setAttribute("viewBox", `0 0 ${W} ${scene.height}`); svg.style.height = scene.height + "px";
-  const part = (n) => {
-    const wide = phone && !n.end && !Flow.SOURCES.includes(n.id) && n.w > n.min;
-    const text = (x, y, anchor = "", name = n.label) => `<text${wide ? ' class="on"' : ""} x="${x}" y="${y}"${anchor} pointer-events="none">${name}<tspan class="v" x="${x}" dy="18">${phone ? Flow.brief(lab[n.id]) : exact(lab[n.id])}${mark[n.id] && !phone ? " · guess" : ""}</tspan>${mark[n.id] && phone ? `<tspan class="v" x="${x}" dy="17">guess</tspan>` : ""}</text>`;
-    let hit, box, words;
-    if (phone) { // Money falls from top to bottom, and width is dollars.
-      const mid = n.slotX + n.slotW / 2, source = Flow.SOURCES.includes(n.id);
-      box = [n.x, n.y, Math.max(n.w, 2), n.h];
-      hit = n.id === "pay" ? [n.x, n.y - 12, Math.max(n.w, 44), 44] : source ? [n.slotX, 0, n.slotW, n.y + n.h + 4] : [n.slotX, n.y - 4, n.slotW, n.end ? 66 : 52];
-      words = n.id === "pay" ? "" : text(mid, source ? n.y - (mark[n.id] ? 43 : 26) : n.y + n.h + 17, ' text-anchor="middle"', n.name);
-    } else {
-      box = [n.x, n.y, bar, Math.max(n.h, 2)];
-      hit = n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, 132, Math.max(44, n.h + 44)];
-      words = n.end ? text(n.x + bar + 12, n.slotY + n.slotH / 2 - 3) : text(n.x, n.y - 26);
-    }
-    const rect = ([x, y, w, h], rest) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${rest}/>`;
-    return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}"${on && !on.has(n.id) ? ' class="off"' : ""}>${rect(hit, 'class="hit" rx="6"')}${rect(box, `rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"`)}${words}</g>`;
-  };
-  const target = (l) => (l.b === "pay" ? l.a : l.b);
-  svg.innerHTML = scene.links.map((l) => `<path d="${phone ? Flow.fall(l) : Flow.ribbon(l)}" fill="${Flow.COLOR[l.kind]}" data-n="${target(l)}"${on && !(on.has(l.a) && on.has(l.b)) ? ' class="off"' : ""}/>`).join("") + scene.nodes.map(part).join("");
-  if (focus) svg.querySelector(`g[data-n="${focus}"]`)?.focus({ preventScroll: true });
+const isPhone = () => $("title").clientWidth < 560, partAt = (id) => `:is(g,button)[data-n="${id}"]`;
+function paint(y, spend, top, most) {
+  const W = $("title").clientWidth || 800, bar = 12, phone = isPhone(), mark = own ? guesses(job) : {}, focus = document.activeElement?.dataset?.n, svg = $("flow"), empty = !(y.gross > 0);
+  scene = Flow.layout(Flow.graph(y, spend * 12), { x: [0, W * 0.25, W * 0.5, W - 190], top: 52, gap: 8, slot: 52, group: 20, srcGap: 52, bar, scale: 300 / Math.max(top, 1) });
+  lab = Flow.amounts(scene, per);
+  svg.style.display = phone || empty ? "none" : ""; $("bars").hidden = !phone || empty;
+  if (phone) { svg.innerHTML = ""; $("bars").innerHTML = bars(y, most, mark); }
+  else {
+    const on = sel && nodeOf(sel) ? Flow.trace(scene, sel) : null;
+    svg.setAttribute("viewBox", `0 0 ${W} ${scene.height}`); svg.style.height = scene.height + "px"; $("bars").innerHTML = "";
+    svg.innerHTML = scene.links.map((l) => `<path d="${Flow.ribbon(l)}" fill="${Flow.COLOR[l.kind]}" data-n="${l.b === "pay" ? l.a : l.b}"${on && !(on.has(l.a) && on.has(l.b)) ? ' class="off"' : ""}/>`).join("") +
+      scene.nodes.map((n) => {
+        const x = n.end ? n.x + bar + 12 : n.x, ty = n.end ? n.slotY + n.slotH / 2 - 3 : n.y - 26, hit = n.end ? [n.x - 4, n.slotY, W - n.x + 4, n.slotH] : [n.x - 4, n.y - 44, 132, Math.max(44, n.h + 44)];
+        return `<g role="button" tabindex="0" data-n="${n.id}" aria-label="${named(n, mark)}"${on && !on.has(n.id) ? ' class="off"' : ""}><rect class="hit" x="${hit[0]}" y="${hit[1]}" width="${hit[2]}" height="${hit[3]}" rx="6"/><rect x="${n.x}" y="${n.y}" width="${bar}" height="${Math.max(n.h, 2)}" rx="2" fill="${Flow.COLOR[n.kind]}" pointer-events="none"/><text x="${x}" y="${ty}" pointer-events="none">${n.label}<tspan class="v" x="${x}" dy="18">${exact(lab[n.id])}${mark[n.id] ? " · guess" : ""}</tspan></text></g>`;
+      }).join("");
+  }
+  if (focus) document.querySelector(partAt(focus))?.focus({ preventScroll: true });
+}
+const named = (n, mark) => `${n.label}, ${exact(lab[n.id])} ${perText()}${mark[n.id] ? ", includes a guess" : ""}`;
+// Phones are too narrow for the flow, so they get bars: the same parts, order, colors and amounts, all on one scale.
+function bars(y, most, mark) {
+  const row = (n, inner) => `<button type="button" data-n="${n.id}" aria-label="${named(n, mark)}" class="${inner ? "inner" : ""}${sel && sel !== n.id ? " off" : ""}"><span>${n.label}</span><b>${exact(lab[n.id])}${mark[n.id] ? "<small> · guess</small>" : ""}</b><i style="width:calc((100% + ${inner ? 16 : 0}px) * ${Math.max(0.006, n.value / most)});background:${Flow.COLOR[n.kind]}"></i></button>${!own && sel === n.id ? `<p>${explain(n.id)}</p>` : ""}`;
+  const group = (title, rows) => `<h3><span>${title}</span><span>${exact(lab.total)} ${perText()}</span></h3>${rows}`, ends = scene.nodes.filter((n) => n.end), taxes = nodeOf("taxes");
+  return group("Where it goes", ends.map((n) => (n.kind === "tax" ? (n === ends.find((e) => e.kind === "tax") ? row(taxes) : "") + row(n, true) : row(n))).join("")) +
+    group("What comes in", scene.nodes.filter((n) => Flow.SOURCES.includes(n.id)).map((n) => row(n)).join(""));
 }
 const NUMBERS = ["salary", "bonus", "signOn", "vested", "sold", "gross", "tax", "k401", "afterTax", "hsa", "saved", "stock", "cash", "federal", "state", "payroll"];
 function draw(jump) {
@@ -180,19 +180,20 @@ function draw(jump) {
   if (!hasStock || !own) $("price").value = 0;
   const change = +$("price").value / 100, base = Estimate.years(e), ys = change ? Estimate.years(e, change) : base;
   const differ = ys.some((v) => Math.abs(v.gross - ys[0].gross) > 1), used = own && (hasStock || differ) ? year : 0, y = ys[used];
-  now = { y, j }; fitTo = [...base, ...ys].filter((v) => v.gross > 0);
+  now = { y, j };
   const top = Math.max(...base.map((v) => v.gross), ...ys.map((v) => v.gross)); // Held still as the share price falls.
-  const to = { top, spend: j.spend.n || 0 }; NUMBERS.forEach((k) => (to[k] = y[k]));
+  const biggest = (v) => Math.max(v.salary, v.bonus, v.signOn, v.vested, v.cash, v.tax, v.stock, v.saved, -v.cash);
+  const to = { top, most: Math.max(1, ...base.map(biggest), ...ys.map(biggest)), spend: j.spend.n || 0 }; NUMBERS.forEach((k) => (to[k] = y[k]));
   cancelAnimationFrame(anim);
   // Never animate between the sample and real numbers: the frames in between would mix them.
   const from = shown, t0 = performance.now(), still = jump === true || arrive || was !== own || !from || document.hidden || matchMedia("(prefers-reduced-motion:reduce)").matches;
-  const step = (t) => { const p = still ? 1 : Math.min(1, Math.max(0, (t - t0) / 250)), k = 1 - (1 - p) ** 3, v = {}; for (const f in to) v[f] = p === 1 ? to[f] : from[f] + (to[f] - from[f]) * k; shown = v; paint(v, v.spend, v.top); if (p < 1) anim = requestAnimationFrame(step); else after(); };
+  const step = (t) => { const p = still ? 1 : Math.min(1, Math.max(0, (t - t0) / 250)), k = 1 - (1 - p) ** 3, v = {}; for (const f in to) v[f] = p === 1 ? to[f] : from[f] + (to[f] - from[f]) * k; shown = v; paint(v, v.spend, v.top, v.most); if (p < 1) anim = requestAnimationFrame(step); else after(); };
   const after = () => { if (panel) side(); table(); };
-  const empty = !(y.gross > 0);
+  const empty = !(y.gross > 0), phone = isPhone();
   $("result").classList.toggle("sample", !own); if (arrive) { $("result").classList.remove("arrive"); $("result").offsetWidth; $("result").classList.add("arrive"); }
   $("title").textContent = !own ? "Sample: a $180,000 job in California" : empty ? "No pay to show yet" : `${Math.round((y.tax / y.gross) * 100)}% of your pay goes to taxes`;
   $("sub").textContent = !own ? "Made-up numbers, per month. Enter a salary and state to see yours." : empty ? "Enter a salary or add stock to see where it goes." : "";
-  $("flow").style.display = empty ? "none" : ""; $("controls").hidden = !own || empty; $("years").hidden = !(hasStock || differ); $("price-part").hidden = !own || !hasStock; $("table").hidden = empty;
+  $("controls").hidden = !own || empty; $("years").hidden = !(hasStock || differ); $("price-part").hidden = !own || !hasStock; $("table").hidden = empty;
   $("years").innerHTML = [0, 1, 2, 3].map((i) => `<button type="button" data-y="${i}" aria-label="Year ${i + 1}" aria-pressed="${i === used}">${i === used ? "" : '<span class="w">'}Year ${i === used ? "" : "</span>"}${i + 1}</button>`).join("");
   $("period").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.m === per));
   const pc = Math.round(change * 100), price = j.stock.unit === "shares" && j.stock.price ? `${"$" + show(+(j.stock.price * (1 + change)).toFixed(2))}` : "";
@@ -200,8 +201,8 @@ function draw(jump) {
   $("price").setAttribute("aria-valuetext", $("price-v").textContent);
   step(t0); side();
   const dv = near(y.vested - base[used].vested), dt = near(y.tax - base[used].tax), dir = (d) => `${exact(Math.abs(d))} ${d < 0 ? "less" : "more"}`;
-  $("detail").textContent = empty ? "" : !own ? (sel ? `${nodeOf(sel).label}: ${explain(sel)}` : "Tap any part to follow it.")
-    : pc ? `With the share price ${Math.abs(pc)}% ${pc < 0 ? "lower" : "higher"}, ${dir(dv)} stock arrives ${perText()} and taxes are ${dir(dt)}.` : y.cash < -1 ? "Taxes and savings come to more than the cash pay this year." : "Tap any part to follow it and change it.";
+  $("detail").textContent = empty ? "" : !own ? (sel && !phone ? `${nodeOf(sel).label}: ${explain(sel)}` : phone ? "" : "Tap any part to follow it.")
+    : pc ? `With the share price ${Math.abs(pc)}% ${pc < 0 ? "lower" : "higher"}, ${dir(dv)} stock arrives ${perText()} and taxes are ${dir(dt)}.` : y.cash < -1 ? "Taxes and savings come to more than the cash pay this year." : phone ? "Tap any amount to change it." : "Tap any part to follow it and change it.";
   assumptions(j, e, y, empty); notes(j, e);
   clearTimeout(draw.t); draw.t = setTimeout(() => { if (own && !empty) $("live").textContent = `Take-home cash ${exact(near(y.cash))}, taxes ${exact(near(y.tax))}, ${perText()}`; }, 800);
 }
@@ -215,7 +216,7 @@ function assumptions(j, e, y, empty) {
 }
 function table() {
   const row = (n) => `<tr><th scope="row">${n.label}</th><td>${exact(lab[n.id])}</td></tr>`, total = (t) => `<tr class="sum"><th scope="row">${t}</th><td>${exact(lab.total)}</td></tr>`;
-  $("table").lastElementChild.innerHTML = `<table>${Flow.ins(scene).map(row).join("")}${total(`Total in, ${perText()}`)}${Flow.outs(scene).map(row).join("")}${total(`Total out, ${perText()}`)}</table>`;
+  $("table").lastElementChild.innerHTML = `<table>${scene.nodes.filter((n) => Flow.SOURCES.includes(n.id)).map(row).join("")}${total(`Total in, ${perText()}`)}${scene.nodes.filter((n) => n.end).map(row).join("")}${total(`Total out, ${perText()}`)}</table>`;
 }
 function notes(j, e) {
   const kind = Estimate.kind(j.state), name = STATES[j.state];
@@ -252,7 +253,7 @@ document.addEventListener("submit", (ev) => { ev.preventDefault(); if (ev.target
 const choose = (id) => {
   if (!own) { sel = sel === id ? null : id; return draw(true); }
   if (panel?.part === id && !panel.adding) return close();
-  open(OPENS[id] || null, id, false, `g[data-n="${id}"]`);
+  open(OPENS[id] || null, id, false, partAt(id));
 };
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-add],[data-edit],[data-how],[data-y],[data-m],[data-n],#done,#remove,#clear"); if (!b) return;
@@ -273,7 +274,7 @@ document.addEventListener("keydown", (ev) => {
   if (n && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choose(n.dataset.n); }
   else if (ev.key === "Escape") { if (panel) close(); else if (sel) { sel = null; draw(true); } }
 });
-const resize = new ResizeObserver(() => { if (shown) paint(shown, shown.spend, shown.top); });
+const resize = new ResizeObserver(() => { if (shown) paint(shown, shown.spend, shown.top, shown.most); });
 const start = (saved) => { if (saved?.job) ({ job, own, started, year, per } = saved); draw(true); resize.observe($("result")); };
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ job, own, started, year, per }));
