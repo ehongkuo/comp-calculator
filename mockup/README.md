@@ -29,3 +29,9 @@ uses the app's own math and styles, so its numbers are true, and it isn't part o
 - **Open it:** `npm run dev -- --port 4371`, then <http://localhost:4371/mockup/first-result/>. Add `?test` to hide the
   mockup label.
 - **Placeholder:** 5% for every state whose tax rules we don't have.
+
+### Salary first
+
+`npm run dev`, then `/mockup/salary-first/`. The same mockup, except that salary alone gives a result before state
+tax, the state is optional, and stock starts with a company search. Every company, ticker and price in it is made up.
+It shares its picture and questions with `first-result/`.

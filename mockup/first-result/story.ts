@@ -64,8 +64,8 @@ export const placeName = (a: Answers) =>
     : stateName(a.state ?? "");
 
 /** Everything they end up with: cash, savings and stock. */
-const kept = (flow: Flow) => income(flow) - flow.parts.taxes;
-const round = (n: number, to: number) => Math.round(n / to) * to;
+export const kept = (flow: Flow) => income(flow) - flow.parts.taxes;
+export const round = (n: number, to: number) => Math.round(n / to) * to;
 const less = (by: number) => `${dollars(Math.abs(by))} ${by < 0 ? "less" : "more"}`;
 
 /** What they'd keep of another $1,000 of salary. */
@@ -88,7 +88,7 @@ export const without = (
       : before;
 
 export type Story = { title: string; text: string };
-type Told = {
+export type Told = {
   changed: Changed;
   before: PayRecord;
   record: PayRecord;

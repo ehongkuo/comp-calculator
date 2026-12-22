@@ -81,6 +81,9 @@ export function NumberField(props: {
 export function StateField(props: {
   value: string;
   onChange: (state: string, city: Answers["city"]) => void;
+  /** For ../salary-first, where a result doesn't need a state. */
+  isOptional?: boolean;
+  hint?: string | undefined;
 }) {
   const id = useId();
   return (
@@ -95,7 +98,7 @@ export function StateField(props: {
             props.onChange(state, (city as "yes" | "no" | undefined) ?? null);
           }}
         >
-          <option value="" disabled>
+          <option value="" disabled={!props.isOptional}>
             Choose a state
           </option>
           {STATE_OPTIONS.flatMap(([code, name]) =>
@@ -119,6 +122,7 @@ export function StateField(props: {
           <path d="m2 2 6 6 6-6" />
         </svg>
       </div>
+      {props.hint && <p className="field-hint">{props.hint}</p>}
     </div>
   );
 }

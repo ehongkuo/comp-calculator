@@ -31,6 +31,7 @@ import {
   placeName,
   rankedGuesses,
   type Story,
+  type Told,
   type Topic,
   tell,
   VESTING_CHOICES,
@@ -41,7 +42,7 @@ import {
 
 const DIAGRAM_WIDTH = 560;
 const DROP = -30;
-type Last = { changed: Changed; before: PayRecord };
+export type Last = { changed: Changed; before: PayRecord };
 const TOPICS: Topic[] = ["stock", "bonus", "k401", "signOn", "hsa"];
 
 export function Page() {
@@ -226,7 +227,11 @@ export function Page() {
   );
 }
 
-function NextQuestion(props: { next: Next | null; others: Topic[]; onChoose: (id: Next) => void }) {
+export function NextQuestion(props: {
+  next: Next | null;
+  others: Topic[];
+  onChoose: (id: Next) => void;
+}) {
   const [isOpen, setOpen] = useState(false);
   const { next, others } = props;
   return (
@@ -261,7 +266,7 @@ function NextQuestion(props: { next: Next | null; others: Topic[]; onChoose: (id
 }
 
 /** One or two fields for one kind of pay. The picture follows as they type. */
-function Editor(props: {
+export function Editor(props: {
   topic: Topic;
   record: PayRecord;
   onChange: (after: PayRecord, before: PayRecord) => void;
@@ -347,7 +352,7 @@ function Editor(props: {
 }
 
 const sampleYears = flowYears(samplePerson, sampleJob);
-function Sample() {
+export function Sample() {
   if (!sampleYears.ok) return null;
   return (
     <Panel
@@ -366,7 +371,7 @@ function Sample() {
   );
 }
 
-function Result(props: {
+export function Result(props: {
   record: PayRecord;
   last: Last;
   year: number;
@@ -377,6 +382,12 @@ function Result(props: {
   onAddPrice: () => void;
   asks: ReactNode;
   listed: ReactNode;
+  /** The three below are for ../salary-first. */
+  story?: (told: Told) => Story;
+  /** No state yet, so state tax isn't in any amount. */
+  onAddState?: (() => void) | undefined;
+  /** Something true of this pay that the numbers can't show. */
+  note?: ReactNode;
 }) {
   const { record, last, year: at, price } = props;
   const [job] = record.jobs as [Job];
@@ -398,7 +409,8 @@ function Result(props: {
       years={years}
       low={low}
       at={at}
-      story={tell(told)}
+      story={(props.story ?? tell)(told)}
+      onAddState={props.onAddState}
       moved={moves(told, amounts(now.flow, "year"))}
       asks={props.asks}
       listed={props.listed}
@@ -419,13 +431,15 @@ function Result(props: {
               )}
             </div>
           )}
+          {props.note}
         </>
       }
       guess={
         guess && (
           <section className="guess" key={guess.id} aria-label="Our biggest guess">
             <p>
-              <b>{guess.text}</b> {guess.effect}
+              <b>{guess.text}</b>{" "}
+              {props.onAddState ? guess.effect.replace(/\.$/, ", before state tax.") : guess.effect}
             </p>
             {guess.id === "rate" && (
               <RateField
@@ -522,6 +536,7 @@ function Panel(props: {
   asks?: ReactNode;
   listed?: ReactNode;
   isSample?: boolean;
+  onAddState?: (() => void) | undefined;
 }) {
   const { person, job, base, years, at, story, moved = {}, isSample } = props;
   const [ref, size] = useSize<HTMLDivElement>();
@@ -561,6 +576,7 @@ function Panel(props: {
     ...(job.pay.some((p) => p.kind === "stockGrant" && p.vesting.source === "assumed") && {
       vesting: "estimate",
     }),
+    ...(props.onAddState && { taxes: "no state tax yet", cash: "before state tax" }),
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
   const drawn = {
@@ -568,9 +584,11 @@ function Panel(props: {
     shown: amounts(picture.flow, "year"),
     marks,
     moved,
+    noState: !!props.onAddState,
     before: years !== base ? ((base[at] as Year).flow ?? null) : null,
     selected: chosen,
     onSelect: (id: PartId) => {
+      if (id === "state" && props.onAddState) return props.onAddState();
       setSelected(id === selected ? null : id);
       // Our guessed rate can be corrected from the amount it changes.
       if (id === "state" && marks.state)
@@ -613,11 +631,14 @@ function Panel(props: {
         <div className="more">
           <details>
             <summary>See these numbers as a table</summary>
-            <Table flow={flow} shown={shown} />
+            <Table flow={flow} shown={shown} noState={!!props.onAddState} />
           </details>
           <details>
             <summary>How we worked this out</summary>
             <ul>
+              {props.onAddState && (
+                <li>State tax isn’t in these numbers until you choose a state.</li>
+              )}
               <li>{otherGuesses(guessed)}</li>
               {notes(job, year)
                 .filter((n) => !n.startsWith("Monthly"))

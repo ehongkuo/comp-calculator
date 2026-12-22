@@ -28,10 +28,24 @@ type Props = {
   before: Flow | null;
   selected: PartId | null;
   onSelect: (id: PartId) => void;
+  /** No state yet: state tax keeps an empty place among the taxes. */
+  noState?: boolean;
 };
 const OUTLINED: PartId[] = ["vesting", "stock"];
 
-function Text({ id, picture, shown, marks, moved }: Props & { id: PartId }) {
+/** Just enough for state tax to get a place. */
+const withPlace = (flow: Flow): Flow => ({ ...flow, parts: { ...flow.parts, state: 0.6 } });
+
+function Text({ id, picture, shown, marks, moved, noState }: Props & { id: PartId }) {
+  if (id === "state" && noState)
+    return (
+      <>
+        <span>State income tax</span>
+        <small>
+          <span data-guess>Choose a state</span>
+        </small>
+      </>
+    );
   const extra = marks[id] ?? moved[id];
   return (
     <>
@@ -52,7 +66,12 @@ function Text({ id, picture, shown, marks, moved }: Props & { id: PartId }) {
 
 export function Diagram(props: Props & { width: number; text: number }) {
   const { picture, before, selected, onSelect, width, text } = props;
-  const { boxes, ribbons, height } = layout(picture.flow, width, picture.tallest, text);
+  const { boxes, ribbons, height } = layout(
+    props.noState ? withPlace(picture.flow) : picture.flow,
+    width,
+    picture.tallest,
+    text,
+  );
   const px = (value: number) => (value / Math.max(1, picture.tallest)) * 300;
   const on = selected && trace(picture.flow, selected);
   const above = 44 * text;
@@ -69,18 +88,30 @@ export function Diagram(props: Props & { width: number; text: number }) {
             onClick={() => onSelect(r.to === "cashPay" ? r.from : r.to)}
           />
         ))}
-        {boxes.map((b) => (
-          <rect
-            key={b.id}
-            x={b.x}
-            y={b.y}
-            width={BAR}
-            height={Math.max(2, b.height)}
-            rx={2}
-            data-kind={PARTS[b.id].kind}
-            data-off={(on && !on.has(b.id)) || undefined}
-          />
-        ))}
+        {boxes.map((b) =>
+          b.id === "state" && props.noState ? (
+            <rect
+              key={b.id}
+              className="none"
+              x={b.x + 0.5}
+              y={b.slotY + b.slot / 2 - 12}
+              width={BAR - 1}
+              height={24}
+              rx={2}
+            />
+          ) : (
+            <rect
+              key={b.id}
+              x={b.x}
+              y={b.y}
+              width={BAR}
+              height={Math.max(2, b.height)}
+              rx={2}
+              data-kind={PARTS[b.id].kind}
+              data-off={(on && !on.has(b.id)) || undefined}
+            />
+          ),
+        )}
         {before &&
           boxes
             .filter((b) => OUTLINED.includes(b.id) && px(before.parts[b.id]) > b.height)
@@ -152,19 +183,26 @@ export function Bars(props: Props & { about: string | null }) {
         onClick={() => onSelect(id)}
       >
         <Text {...props} id={id} />
-        <i data-kind={PARTS[id].kind} style={{ "--part": part(flow.parts[id]) } as CSSProperties}>
-          {before && OUTLINED.includes(id) && before.parts[id] > flow.parts[id] && (
-            <u
-              style={{ width: `${(before.parts[id] / Math.max(1, flow.parts[id])) * 100 - 100}%` }}
-            />
-          )}
-        </i>
+        {id === "state" && props.noState ? (
+          <i className="none" />
+        ) : (
+          <i data-kind={PARTS[id].kind} style={{ "--part": part(flow.parts[id]) } as CSSProperties}>
+            {before && OUTLINED.includes(id) && before.parts[id] > flow.parts[id] && (
+              <u
+                style={{
+                  width: `${(before.parts[id] / Math.max(1, flow.parts[id])) * 100 - 100}%`,
+                }}
+              />
+            )}
+          </i>
+        )}
       </button>
       {selected === id && about && <p className="money-flow-quiet">{about}</p>}
     </div>
   );
-  const ends = shownParts(flow, OUTS).flatMap((id, i, all): PartId[] =>
-    all.findIndex((x) => TAXES.includes(x)) === i ? ["taxes", id] : [id],
+  const ends = shownParts(props.noState ? withPlace(flow) : flow, OUTS).flatMap(
+    (id, i, all): PartId[] =>
+      all.findIndex((x) => TAXES.includes(x)) === i ? ["taxes", id] : [id],
   );
   const ins = shownParts(flow, INS);
   const total = `${dollars(shown.total)} a year`;
@@ -187,7 +225,8 @@ export function Bars(props: Props & { about: string | null }) {
   );
 }
 
-export function Table({ flow, shown }: { flow: Flow; shown: Amounts }) {
+export function Table(props: { flow: Flow; shown: Amounts; noState?: boolean }) {
+  const { flow, shown } = props;
   const group = (ids: PartId[], total: string) => (
     <tbody>
       {shownParts(flow, ids).map((id) => (
@@ -196,6 +235,12 @@ export function Table({ flow, shown }: { flow: Flow; shown: Amounts }) {
           <td>{amount(shown[id], "year")}</td>
         </tr>
       ))}
+      {props.noState && ids === OUTS && (
+        <tr>
+          <th scope="row">State income tax</th>
+          <td>Not added yet</td>
+        </tr>
+      )}
       <tr>
         <th scope="row">{total}, a year</th>
         <td>{dollars(shown.total)}</td>
