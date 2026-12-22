@@ -14,7 +14,19 @@ const PROBLEMS: Record<Problem, string> = {
     "Your saved data needs a newer version of this page. Refresh to load it. Changes you make before then won’t be saved.",
 };
 
-/** Says where their data is, whether saving works, and lets them clear it. Shows nothing until there's something to say. */
+/** Says so when saving isn't working. It goes near the top, where they'll see it before typing much. */
+export function SaveProblem() {
+  const { problem } = usePay();
+  return (
+    problem && (
+      <p className="save-problem" role="alert">
+        {PROBLEMS[problem]}
+      </p>
+    )
+  );
+}
+
+/** Says where their data is, and lets them clear it. */
 export function SavedData() {
   const { hasData, problem } = usePay();
   const [step, setStep] = useState<"idle" | "asking" | "cleared">("idle");
@@ -31,16 +43,19 @@ export function SavedData() {
   // Another tab cleared it while we were asking.
   if (!hasData && step === "asking") setStep("idle");
 
-  if (!hasData && !problem && step !== "cleared") return null;
-
   return (
     <section className="saved-data" aria-label="Your saved data">
-      {problem && <p role="alert">{PROBLEMS[problem]}</p>}
+      {!hasData && !problem && step !== "cleared" && <p>Your numbers stay in this browser.</p>}
       {hasData && !problem && (
         <p>Saved only in this browser, which may delete it if you don’t visit for a while.</p>
       )}
       {hasData && step !== "asking" && (
-        <button type="button" ref={clearButton} onClick={() => setStep("asking")}>
+        <button
+          type="button"
+          className="home-link"
+          ref={clearButton}
+          onClick={() => setStep("asking")}
+        >
           Clear my data
         </button>
       )}

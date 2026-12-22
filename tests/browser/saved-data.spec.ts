@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-// Uses the unbuilt app, where the page's own storage code can be called directly. Once the questions exist (issue 9),
-// typing into them can replace that.
+// Uses the unbuilt app, where the page's own storage code can be called directly. home.spec.ts covers typing, refreshing
+// and clearing on the built site.
 test.use({ baseURL: "http://127.0.0.1:4318" });
 
 const STORE = "/src/storage/usePay.ts";

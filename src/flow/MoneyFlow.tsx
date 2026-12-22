@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
@@ -19,6 +19,7 @@ import {
   shown as shownParts,
   type Year,
 } from "./flow";
+import { GuessList } from "./GuessList";
 import { useMotion } from "./useMotion";
 import { useSize } from "./useSize";
 import {
@@ -29,19 +30,34 @@ import {
   label,
   limitText,
   notes,
+  otherGuesses,
   per,
   percent,
   pool,
   priceEffect,
+  priceText,
   problemText,
   sampleTitle,
+  type Topic,
 } from "./words";
 
 /** Narrower than this, bars replace the diagram. */
 const DIAGRAM_WIDTH = 560;
 
+/** Lets a screen open its questions from the flow. Without it, parts are only explained. */
+export type Editing = {
+  /** The part being changed. */
+  part: PartId | null;
+  /** They tapped a part, or tapped the chosen one again. */
+  onPart: (part: PartId | null) => void;
+  onTopic: (topic: Topic) => void;
+  /** The chosen part's name and explanation, whenever they change. */
+  onAbout: (about: { title: string; text: string } | null) => void;
+};
+type Props = { person: Person; job: Job; edit?: Editing | undefined };
+
 /** Where one job's money goes: a diagram on larger screens, bars on phones. */
-export function MoneyFlow({ person, job }: { person: Person; job: Job }) {
+export function MoneyFlow({ person, job, edit }: Props) {
   const base = useMemo(() => flowYears(person, job), [person, job]);
   if (!base.ok)
     return (
@@ -53,15 +69,17 @@ export function MoneyFlow({ person, job }: { person: Person; job: Job }) {
       </section>
     );
   // The key starts over for another job, so motion never mixes one job's numbers with another's.
-  return <Picture key={job.id} person={person} job={job} base={base.years} />;
+  return <Picture key={job.id} person={person} job={job} edit={edit} base={base.years} />;
 }
 
-function Picture({ person, job, base }: { person: Person; job: Job; base: Year[] }) {
+function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
   const [chosenYear, setYear] = useState(0);
   const [period, setPeriod] = useState<Period>("month");
   const [chosenPrice, setPrice] = useState(0);
   const [highest, setHighest] = useState(0);
-  const [chosenPart, setPart] = useState<PartId | null>(null);
+  const [tapped, setTapped] = useState<PartId | null>(null);
+  const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
+  const how = useRef<HTMLDetailsElement>(null);
   const [ref, size] = useSize<HTMLDivElement>();
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
@@ -81,17 +99,24 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
   const { flow } = year;
 
   const { picture, animate, stop } = useMotion({ flow, ...scale });
+  // An answer changed, so move there from what was last drawn.
+  const drawnLast = useRef({ base, picture });
+  useLayoutEffect(() => {
+    if (drawnLast.current.base !== base) animate(drawnLast.current.picture);
+    drawnLast.current = { base, picture };
+  });
 
   const isSample = job.id === SAMPLE_JOB_ID;
   const whose = isSample ? "this" : "your";
   const shown = amounts(flow, period);
   const selected = chosenPart && isShown(flow.parts[chosenPart]) ? chosenPart : null;
+  const isTraced = !edit && selected != null;
   useEffect(() => {
-    if (!selected) return;
-    const clear = (e: KeyboardEvent) => e.key === "Escape" && setPart(null);
+    if (!isTraced) return;
+    const clear = (e: KeyboardEvent) => e.key === "Escape" && setTapped(null);
     document.addEventListener("keydown", clear);
     return () => document.removeEventListener("keydown", clear);
-  }, [selected]);
+  }, [isTraced]);
 
   const guessed = guesses(person, job, year);
   const drawn = {
@@ -104,22 +129,31 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
   const about = selected ? explain(selected, { year, shown, period, person, whose }) : null;
+  const title = selected && label(selected, flow);
+  const onAbout = edit?.onAbout;
+  useLayoutEffect(() => {
+    onAbout?.(title && about ? { title, text: about } : null);
+    return () => onAbout?.(null);
+  }, [onAbout, title, about]);
   const limit = limitText(year);
   const taxes = `${percent(flow.parts.taxes, flow)} of ${whose} ${pool(flow)} goes to taxes`;
   const effect = price ? priceEffect(price, shown, amounts(before.flow, period), period) : null;
   const detail =
-    selected && !isPhone ? (
+    selected && !isPhone && !edit ? (
       <>
         <b>{label(selected, flow)}:</b> {about}
       </>
     ) : (
-      (effect ?? `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`)
+      (effect ??
+      (edit
+        ? `Tap any ${isPhone ? "amount to change it" : "part to follow it and change it"}.`
+        : `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`))
     );
 
   const drawing = size && (
     <div className="money-flow-picture">
       {isPhone ? (
-        <Bars {...drawn} about={about} />
+        <Bars {...drawn} about={edit ? null : about} />
       ) : (
         <Diagram {...drawn} width={size.width} text={size.text} />
       )}
@@ -132,32 +166,39 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
       aria-labelledby="money-flow-title"
     >
       <h2 id="money-flow-title">{isSample ? sampleTitle(job) : taxes}</h2>
-      {isSample && <p className="money-flow-quiet">Made-up numbers. {taxes}.</p>}
-      <div className="money-flow-controls">
-        {years.length > 1 && (
-          <YearSwitch
-            count={years.length}
-            at={at}
-            compact={isPhone}
+      {isSample && (
+        <p className="money-flow-quiet">
+          Made-up numbers for year 1, per month, at {priceText(year.prices, 0)} a share. Enter a
+          salary and state to see yours.
+        </p>
+      )}
+      {!isSample && (
+        <div className="money-flow-controls">
+          {years.length > 1 && (
+            <YearSwitch
+              count={years.length}
+              at={at}
+              compact={isPhone}
+              onChange={(next) => {
+                animate();
+                setYear(next);
+              }}
+            />
+          )}
+          <PeriodSwitch
+            period={period}
             onChange={(next) => {
-              animate();
-              setYear(next);
+              stop();
+              setPeriod(next);
             }}
           />
-        )}
-        <PeriodSwitch
-          period={period}
-          onChange={(next) => {
-            stop();
-            setPeriod(next);
-          }}
-        />
-      </div>
+        </div>
+      )}
       <div ref={ref}>
         {/* The slider sits below the bars and above the diagram. The picture is what moves, so the slider
             keeps keyboard focus when a turned or resized screen switches between them. */}
         {isPhone && drawing}
-        {hasStock && (
+        {hasStock && !isSample && (
           <SharePrice
             prices={year.prices}
             change={price}
@@ -171,17 +212,34 @@ function Picture({ person, job, base }: { person: Person; job: Job; base: Year[]
         {!isPhone && drawing}
       </div>
       <p className="money-flow-detail money-flow-quiet">{detail}</p>
-      <p className="money-flow-quiet">
-        We assumed {new Intl.ListFormat("en-US").format(guessed.map((g) => g.text))}.
-      </p>
+      {edit ? (
+        <GuessList
+          guesses={guessed}
+          isPhone={isPhone}
+          onTopic={edit.onTopic}
+          onRules={() => {
+            if (!how.current) return;
+            how.current.open = true;
+            how.current.scrollIntoView({ block: "center" });
+            how.current.querySelector("summary")?.focus({ preventScroll: true });
+          }}
+        />
+      ) : (
+        !isSample && (
+          <p className="money-flow-quiet">
+            We assumed {new Intl.ListFormat("en-US").format(guessed.map((g) => g.text))}.
+          </p>
+        )
+      )}
       {limit && <p className="money-flow-quiet">{limit}</p>}
       <details>
         <summary>See these numbers as a table</summary>
         <Table flow={flow} period={period} />
       </details>
-      <details>
+      <details ref={how}>
         <summary>How we worked this out</summary>
         <ul>
+          {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
           {notes(job, year).map((n) => (
             <li key={n}>{n}</li>
           ))}

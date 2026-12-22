@@ -2,6 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { TAX_YEAR } from "../../src/math/fromPay";
 
+/** The unbuilt app with the sample's numbers as someone's own job. The sample itself has no controls. */
+const FULL_JOB = "http://127.0.0.1:4318/tests/browser/money-flow.html#full-job";
+
 const picture = (page: Page, name: string) =>
   page.screenshot({
     path: `screenshots/flow-${name}-${page.viewportSize()?.width}px.png`,
@@ -68,12 +71,17 @@ test.describe("the sample", () => {
   test("is labeled, and never saved", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /^Sample: a \$180,000 job/ })).toBeVisible();
-    await page.getByRole("button", { name: "Yearly" }).click();
+    await expect(
+      page.getByText("Made-up numbers for year 1, per month, at $50 a share."),
+    ).toBeVisible();
+    await part(page, "Salary").click();
+    await expect(page.getByRole("button", { name: "Yearly" })).toHaveCount(0);
+    await expect(page.getByRole("slider")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
   });
 
   test("shows the same amounts in the picture and the table, and they add up", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     await page.getByText("See these numbers as a table").click();
     await page.getByText("How we worked this out").click();
     await expect(page.getByText(`Tax rules are for ${TAX_YEAR}, last checked`)).toBeVisible();
@@ -132,7 +140,7 @@ test.describe("the sample", () => {
   test("a lower share price shrinks stock and its taxes, and nothing else moves", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const before = [await size(page, "Salary"), await size(page, "Stock vesting")] as const;
     const slider = page.getByRole("slider", { name: "Share price" });
     await slider.focus();
@@ -146,7 +154,7 @@ test.describe("the sample", () => {
   });
 
   test("the scale holds still as the price falls from above today's", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const slider = page.getByRole("slider", { name: "Share price" });
     await slider.focus();
     await page.keyboard.press("End");
@@ -162,7 +170,7 @@ test.describe("the sample", () => {
   });
 
   test("the slider keeps focus when the screen turns", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const slider = page.getByRole("slider", { name: "Share price" });
     await slider.focus();
     for (const [width, picture] of [
@@ -177,7 +185,7 @@ test.describe("the sample", () => {
   });
 
   test("Tab reaches things in the order they appear", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     await expect(flow(page)).toBeVisible();
     const tops = await page.locator(".money-flow").evaluate((all) =>
       [".money-flow-controls", ".flow-price", ".money-flow-picture", ".money-flow-detail"]
@@ -190,7 +198,7 @@ test.describe("the sample", () => {
   });
 
   test("moves between years by keyboard", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const before = await part(page, "Stock vesting").textContent();
     const next = page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 4" });
     await next.focus();
@@ -201,7 +209,7 @@ test.describe("the sample", () => {
   });
 
   test("the switches share one row above the bars", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const top = async (name: string) =>
       (await page.getByRole("group", { name }).boundingBox())?.y ?? -1;
     expect(await top("Year on the job")).toBe(await top("Show amounts"));
@@ -210,7 +218,7 @@ test.describe("the sample", () => {
 
 test("motion between years always ends on the right numbers", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
+  await page.goto(FULL_JOB);
   const still = await readAmounts(page);
   const go = (name: string) => page.getByRole("button", { name }).click();
   await go(isPhone(page) ? "Next year" : "Year 2");

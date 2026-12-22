@@ -7,7 +7,10 @@ Where one job's money goes, as a diagram on larger screens and bars on phones.
 ```
 
 It works out everything from those two, and saves nothing. When something needed is missing, it says what instead of
-showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
+showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample, and has no controls or list of guesses.
+
+Pass `edit` to open questions from it. Then tapping a part or a guess tells the screen what to ask, instead of only
+explaining it.
 
 | File                                      | Does                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -16,6 +19,7 @@ showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
 | `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |
+| `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
 ## Rules

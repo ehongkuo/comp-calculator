@@ -1,0 +1,476 @@
+/* The page: questions on the left and the flow on the right, or one column below 65em. */
+.home {
+  --hover: color-mix(in srgb, var(--color-control) 8%, transparent);
+  max-width: 85rem;
+  margin: auto;
+  padding: var(--space-32) var(--space-24) var(--space-64);
+}
+
+.home :where(h1, h2, h3, p, ul, fieldset, legend) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.home h1 {
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.home-side h2,
+.home-after h2 {
+  font-size: var(--text-20);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.home-quiet {
+  color: var(--color-text-quiet);
+}
+
+.home .home-intro {
+  margin-top: var(--space-4);
+}
+
+.home-layout {
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 1fr);
+  gap: var(--space-48);
+  align-items: start;
+  margin-top: var(--space-32);
+}
+
+.home-side {
+  position: sticky;
+  top: var(--space-24);
+  display: grid;
+  gap: var(--space-32);
+}
+
+.home .money-flow {
+  max-width: none;
+  margin-top: 0;
+}
+
+.home button {
+  cursor: pointer;
+}
+
+.home [tabindex="-1"]:focus {
+  outline: 0;
+}
+
+/* What they've told us */
+.answers ul {
+  margin-top: var(--space-8);
+  border-top: 1px solid var(--color-line);
+  list-style: none;
+}
+
+.answers li {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.answers button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-8) 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.answers span {
+  color: var(--color-text-quiet);
+}
+
+.answers b {
+  font-weight: var(--weight-medium);
+  text-align: right;
+}
+
+/* Questions */
+.field + .field {
+  margin-top: var(--space-24);
+}
+
+.field > label,
+.field > legend {
+  display: block;
+  margin-bottom: var(--space-8);
+  font-weight: var(--weight-medium);
+}
+
+.field-units input,
+.field-choice input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.field-box {
+  display: flex;
+  position: relative;
+  align-items: center;
+  height: 3rem;
+  border: 1px solid var(--color-text-quiet);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.field-box:has(> :focus-visible) {
+  outline: 2px solid var(--color-control);
+  outline-offset: 1px;
+}
+
+.field-box[data-bad] {
+  border: 2px solid var(--color-text);
+}
+
+.field-box > span {
+  padding: 0 var(--space-16);
+  color: var(--color-text-quiet);
+}
+
+.field-choice label > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: 46px;
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  line-height: 1.3;
+}
+
+.field-box > span:first-child {
+  padding-right: 0;
+}
+
+.field-box > :is(input, select) {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: 0;
+  background: none;
+  color: inherit;
+}
+
+.field-box > span + input {
+  padding-left: var(--space-4);
+}
+
+.field-box > select {
+  padding-right: var(--space-48);
+  appearance: none;
+  cursor: pointer;
+}
+
+.field-box > svg {
+  position: absolute;
+  right: var(--space-16);
+  fill: none;
+  stroke: var(--color-text-quiet);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.field-units {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  border-left: 1px solid var(--color-line);
+}
+
+.field-units label,
+.field-choice label {
+  display: grid;
+  position: relative;
+}
+
+.field-units b {
+  display: grid;
+  min-width: 46px;
+  padding: 0 var(--space-8);
+  place-items: center;
+  color: var(--color-text-quiet);
+  font-weight: var(--weight-medium);
+}
+
+.field-units label:last-child b {
+  border-radius: 0 7px 7px 0;
+}
+
+.field-units input:checked + b {
+  background: var(--hover);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.field-choice > div {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.field-units input:focus-visible + b,
+.field-choice input:focus-visible + span {
+  outline: 2px solid var(--color-control);
+  outline-offset: 2px;
+}
+
+.field-choice input:checked + span {
+  border-color: var(--color-control);
+  box-shadow: inset 0 0 0 1px var(--color-control);
+}
+
+.field-choice span > i {
+  display: flex;
+  flex: none;
+  align-items: end;
+  gap: 3px;
+  height: 24px;
+}
+
+.field-choice i > i {
+  width: 6px;
+  background: var(--color-stock);
+}
+
+.field-hint,
+.field-error {
+  margin-top: var(--space-8);
+  font-size: var(--text-14);
+}
+
+.field-hint {
+  color: var(--color-text-quiet);
+}
+
+.field-error {
+  font-weight: var(--weight-semibold);
+}
+
+.answers button:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.add-pay > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+.add-pay button {
+  min-height: 44px;
+  padding: 0 var(--space-16);
+  border: 1px solid var(--color-text-quiet);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+}
+
+.add-pay button::before {
+  margin-right: var(--space-8);
+  content: "+" / "";
+  font-weight: var(--weight-regular);
+}
+
+.add-pay button:hover {
+  background-image: none;
+  background-color: color-mix(in srgb, var(--color-control) 8%, var(--color-surface));
+}
+
+.home-foot {
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+}
+
+.home-link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* One group of questions */
+.editor > h2 {
+  font-size: var(--text-24);
+}
+
+.editor > p {
+  margin-top: var(--space-4);
+}
+
+.editor form {
+  margin-top: var(--space-24);
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.field + .editor-actions {
+  margin-top: var(--space-24);
+}
+
+.home-main {
+  min-height: 48px;
+  padding: 0 var(--space-24);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  color: var(--color-surface);
+  font-weight: var(--weight-semibold);
+}
+
+.home-main:hover {
+  background: var(--color-cash);
+}
+
+.editor .add-pay {
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--color-line);
+}
+
+.editor .add-pay h2 {
+  font-size: var(--text-16);
+}
+
+@media (max-width: 64.99em) {
+  .home {
+    padding: var(--space-24) var(--space-16) var(--space-48);
+  }
+
+  .home[data-own] .home-intro {
+    display: none;
+  }
+
+  .home-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+    margin-top: var(--space-24);
+  }
+
+  .home-side {
+    position: static;
+    gap: var(--space-24);
+  }
+
+  .home-side:empty {
+    display: none;
+  }
+
+  .basics,
+  .answers {
+    max-width: 30rem;
+  }
+
+  .home-side .field + .field {
+    margin-top: var(--space-16);
+  }
+
+  .home-after {
+    display: grid;
+    gap: var(--space-24);
+  }
+
+  /* Opens over the bottom of the screen, so the picture stays in view above it. */
+  .editor {
+    --below: max(var(--space-16), env(safe-area-inset-bottom));
+    position: fixed;
+    z-index: 1;
+    inset: auto 0 0;
+    max-height: 72vh;
+    overflow: auto;
+    padding: var(--space-16) max(var(--space-16), 50vw - 15rem) var(--below);
+    border-top: 2px solid var(--color-control);
+    background: var(--color-page);
+  }
+
+  .home[data-editing] {
+    padding-bottom: 72vh;
+  }
+
+  .editor > h2 {
+    font-size: var(--text-20);
+  }
+
+  .editor form {
+    margin-top: var(--space-16);
+  }
+
+  /* Stays in reach when the questions are taller than the space for them. */
+  .editor-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--below));
+    margin-bottom: calc(-1 * var(--below));
+    padding: var(--space-8) 0 var(--below);
+    background: var(--color-page);
+  }
+
+  .field + .editor-actions {
+    margin-top: var(--space-8);
+  }
+
+  .editor .add-pay {
+    margin-top: var(--below);
+  }
+
+  .field-choice > div {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .field-choice label > span {
+    padding: var(--space-8);
+  }
+}
+
+@media (max-width: 620px) {
+  .home h1 {
+    font-size: var(--text-24);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-result[data-arrived] .money-flow,
+  .editor {
+    animation: arrive 0.3s ease-out;
+  }
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
