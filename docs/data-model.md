@@ -18,7 +18,7 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 
 - **Start date**, and whether it's an offer or a current job.
 - **Places:** a list of states with the date each one starts. Usually one. If we don't have a state's tax rules, the
-  person can enter its tax rate.
+  person can enter its tax rate. In New York, it also holds whether they live in New York City, which has its own tax.
 - **Share price** today, if known.
 - **Pieces of pay:** a list, so a job can have any number of each.
 
@@ -78,7 +78,7 @@ people want to keep their picture for longer, that's the reason to add a file do
 
 | Level | Details | If they don't say |
 |---|---|---|
-| **Quick picture** | Salary, state, bonus, stock amount | No bonus and no stock. Salary and state are required |
+| **Quick picture** | Salary, state, bonus, stock amount. In New York, whether they live in the city | No bonus and no stock. In New York, that they live in the city. Salary and state are required |
 | **When they add stock** | Vesting pattern, dollars or shares | Same amount each year for 4 years, every 3 months, first vest after 1 year |
 | **More detail** | One-time cash, 401(k), HSA, filing status, purchase plan, spending, more grants | Single, no savings, some shares sold to cover tax |
 | **Exact dates** | Start date, move dates, grant prices, pay earned elsewhere | A full year in one state, with today's share price |

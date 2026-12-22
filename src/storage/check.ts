@@ -121,7 +121,12 @@ export const isPayRecord: Check<PayRecord> = shape<PayRecord>({
       type: value(oneOf("offer", "current")),
       start: date,
       places: listOf(
-        shape<Place>({ state: value(text), taxRatePercent: maybe(amount), start: date }),
+        shape<Place>({
+          state: value(text),
+          taxRatePercent: maybe(amount),
+          livesInNewYorkCity: maybe(value(flag)),
+          start: date,
+        }),
       ),
       sharePrice: maybe(amount),
       pay: listOf(piece),

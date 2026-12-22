@@ -8,7 +8,7 @@ import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
 import { AddPay } from "./AddPay";
-import { type Form, has, PIECES, type Rates } from "./answers";
+import { type Form, has, PIECES, type StateAnswers } from "./answers";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { useAnswers } from "./useAnswers";
@@ -44,8 +44,8 @@ const LISTED: Form[] = [
 export function Home() {
   const { record } = usePay();
   const [job] = record.jobs;
-  const [rates, setRates] = useState<Rates>({});
-  const asking = useAnswers(rates, setRates);
+  const [byState, setByState] = useState<StateAnswers>({});
+  const asking = useAnswers(byState, setByState);
   const answers = asking.saved;
   const isWide = useIsWide();
   /** The sample stays until both are answered. */
@@ -68,7 +68,7 @@ export function Home() {
     setHadJob(job != null);
     if (!job) {
       // Cleared, here or in another tab. Nothing they typed stays behind, saved or not.
-      setRates({});
+      setByState({});
       setVisit(visit + 1);
     }
   }
@@ -202,8 +202,8 @@ export function Home() {
         isAdding={open.isAdding}
         about={about}
         heading={heading}
-        rates={rates}
-        setRates={setRates}
+        byState={byState}
+        setByState={setByState}
         onAdd={(form) => edit(form, "[data-add]")}
         onClose={() => setOpen(null)}
       />

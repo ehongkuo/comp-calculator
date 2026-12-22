@@ -45,6 +45,7 @@ const grant = (amount: number, vesting: Step[], start: string | null = null): Pi
 const place = (state: string, start: string | null = null, rate: number | null = null) => ({
   state: typed(state),
   taxRatePercent: rate == null ? null : typed(rate),
+  livesInNewYorkCity: null,
   start: start ? typed(start) : null,
 });
 const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
@@ -352,8 +353,8 @@ describe("a move", () => {
     expect(result.taxes.state / california(all)).toBeCloseTo(0.5, 4);
   });
   test("between typed rates: each state gets its own months, and the one left behind stops", () => {
-    const places = [place("NY", null, 6), place("OR", "2026-04-01", 9)];
-    const what = job("NY", [salary(120000), grant(40000, steps([12, 100]))], { start, places });
+    const places = [place("NJ", null, 6), place("OR", "2026-04-01", 9)];
+    const what = job("NJ", [salary(120000), grant(40000, steps([12, 100]))], { start, places });
     const first = inYear(what, 1);
     expect(first.result.taxes.state).toBeCloseTo(30000 * 0.06 + 130000 * 0.09, 2);
     expect(first.assumptions).toEqual(
@@ -362,12 +363,12 @@ describe("a move", () => {
     expect(first.assumptions).not.toContain("californiaTaxEstimated");
   });
   test("to a state we have no rate for says so, in the year of the move", () => {
-    const places = [place("CA"), place("NY", "2027-04-01")];
+    const places = [place("CA"), place("NJ", "2027-04-01")];
     const what = job("CA", [salary(180000)], { start, places });
     expect(fromPay(person(), what, 1).ok).toBe(true);
     expect(fromPay(person(), what, 2)).toEqual({
       ok: false,
-      problems: [{ kind: "unsupportedState", state: "NY" }],
+      problems: [{ kind: "unsupportedState", state: "NJ" }],
     });
   });
   test("for the new job: pay from the old one is taxed where they lived on January 1", () => {
@@ -394,16 +395,16 @@ describe("a move", () => {
     expect(result.taxes.state).toBeCloseTo(6556.79, 1);
     expect(result.taxes.sdi).toBeCloseTo(1300, 2);
     // With no other income, the earlier state has nothing to tax.
-    const alone = moved([place("NY"), ca], person());
+    const alone = moved([place("NJ"), ca], person());
     expect(alone.places.map((p) => p.state.value)).toEqual(["CA"]);
     expect(
       fromPayTaxYear(
         who,
-        job("CA", [salary(180000)], { start: typed("2026-09-01"), places: [place("NY"), ca] }),
+        job("CA", [salary(180000)], { start: typed("2026-09-01"), places: [place("NJ"), ca] }),
         2026,
       ),
     ).toMatchObject({
-      problems: [{ kind: "unsupportedState", state: "NY" }],
+      problems: [{ kind: "unsupportedState", state: "NJ" }],
     });
   });
   test("places before the job starts don't matter in a year of the job", () => {
@@ -422,7 +423,7 @@ describe("a move", () => {
     const stay = (from: string, to: string) =>
       job("CA", [salary(180000)], {
         start,
-        places: [place("CA"), place("NY", from), place("CA", to)],
+        places: [place("CA"), place("NJ", from), place("CA", to)],
       });
     // Both dates round up to July in a year of the job. In a real one, 10 days of pay were taxed there.
     const short = stay("2026-06-10", "2026-06-20");
@@ -447,7 +448,7 @@ describe("a move", () => {
     const stock = grant(50000, steps([12, 100]));
     const says = (places: Job["places"], pay: Piece[]) =>
       inYear(job("CA", [salary(180000), ...pay], { start, places }), 1).assumptions.includes(
-        "earnedInCalifornia",
+        "earnedBeforeMove",
       );
     expect(says(half, [stock])).toBe(true);
     expect(says(half, [])).toBe(false);

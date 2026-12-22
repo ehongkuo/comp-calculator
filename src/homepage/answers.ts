@@ -22,6 +22,8 @@ export type Answers = {
   salary: number | null;
   state: string | null;
   rate: number | null;
+  /** Whether they live in New York City. Only asked in New York. */
+  city: "yes" | "no" | null;
   bonus: number | null;
   bonusUnit: PercentOrDollars["unit"];
   stock: number | null;
@@ -136,10 +138,12 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
   const bonus = find(job, "bonus")?.amount.value;
   const grant = find(job, "stockGrant");
   const signOn = find(job, "oneTimeCash");
+  const lives = given(job?.places[0]?.livesInNewYorkCity);
   return {
     salary: find(job, "salary")?.yearly.value ?? null,
     state: job?.places[0]?.state.value ?? null,
     rate: job?.places[0]?.taxRatePercent?.value ?? null,
+    city: lives == null ? null : lives ? "yes" : "no",
     bonus: bonus?.amount ?? null,
     bonusUnit: bonus?.unit ?? "percent",
     stock: grant?.total.value.amount ?? null,
@@ -167,6 +171,7 @@ export const OWNER: Record<keyof Answers, Owner> = {
   salary: "salary",
   state: "state",
   rate: "state",
+  city: "state",
   bonus: "bonus",
   bonusUnit: "bonus",
   stock: "stock",
@@ -228,6 +233,9 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
       const place = {
         state: answer(a.state, job.places[0]?.state, typed(a.state)),
         taxRatePercent: answerOrNull(a.rate, job.places[0]?.taxRatePercent),
+        livesInNewYorkCity: asksCity(a.state)
+          ? answerOrNull(a.city && a.city === "yes", job.places[0]?.livesInNewYorkCity)
+          : null,
         start: job.places[0]?.start ?? null,
       };
       // Another state is where they work for the whole job, so it replaces any move saved before.
@@ -384,22 +392,28 @@ export function stockIn(unit: Answers["stockUnit"], a: Answers): Partial<Answers
   return { stockUnit: unit, stock };
 }
 
-/** Tax rates typed for each state, so going back to a state brings its rate back. */
-export type Rates = Record<string, number | null>;
-/** A tax rate belongs to its state, so choosing another state doesn't carry it over. */
+type ByState = Pick<Answers, "rate" | "city">;
+/** What they said about each state, so going back to a state brings its answers back. */
+export type StateAnswers = Record<string, ByState>;
+/** A tax rate or a city belongs to its state, so choosing another state doesn't carry it over. */
 export function chooseState(
   a: Answers,
   state: string,
-  rates: Rates,
-): [Pick<Answers, "state" | "rate">, Rates] {
-  const known = a.state ? { ...rates, [a.state]: a.rate } : rates;
-  return [{ state, rate: known[state] ?? null }, known];
+  before: StateAnswers,
+): [Pick<Answers, "state"> & ByState, StateAnswers] {
+  const known = a.state ? { ...before, [a.state]: { rate: a.rate, city: a.city } } : before;
+  return [{ state, ...(known[state] ?? { rate: null, city: null }) }, known];
 }
+
+/** Only New York City has its own tax on pay that we count. */
+export const asksCity = (state: string | null) => state === "NY";
 
 /** Whether we need the person's own tax rate for this state, because we don't have its rules. */
 export function needsRate(state: string | null): boolean {
   if (!state) return false;
-  const places = [{ state: typed(state), taxRatePercent: null, start: null }];
+  const places = [
+    { state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+  ];
   const result = fromPay(emptyRecord().person, { ...newJob(), places });
   return !result.ok && result.problems.some((p) => p.kind === "unsupportedState");
 }

@@ -5,9 +5,9 @@ import {
   chooseState,
   isPiece,
   OWNER,
-  type Rates,
   read,
   restore,
+  type StateAnswers,
   write,
 } from "./answers";
 
@@ -32,7 +32,10 @@ export type Asking = {
  * The saved answers, plus any the record can't hold yet, such as a schedule with no amount. Each change is made to
  * the latest record and touches nothing else, so two tabs can't undo each other's answers.
  */
-export function useAnswers(rates: Rates, setRates: (rates: Rates) => void): Asking {
+export function useAnswers(
+  byState: StateAnswers,
+  setByState: (answers: StateAnswers) => void,
+): Asking {
   const { record } = usePay();
   const saved = useMemo(() => read(record), [record]);
   const [waiting, setWaiting] = useState<Partial<Answers>>({});
@@ -62,8 +65,8 @@ export function useAnswers(rates: Rates, setRates: (rates: Rates) => void): Aski
     change(changes) {
       let all = { ...waiting, ...changes };
       if (changes.state) {
-        const [chosen, known] = chooseState(answers, changes.state, rates);
-        setRates(known);
+        const [chosen, known] = chooseState(answers, changes.state, byState);
+        setByState(known);
         all = { ...all, ...chosen };
       }
       const [first] = idsOf(changes);

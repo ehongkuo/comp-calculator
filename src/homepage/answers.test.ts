@@ -48,6 +48,7 @@ test("every answer reads back as it was given, in a record the app can save and 
     salary: 150000,
     state: "CA",
     rate: null,
+    city: null,
     bonus: 12,
     bonusUnit: "percent",
     stock: 240000,
@@ -182,18 +183,40 @@ describe("units", () => {
 
 describe("states", () => {
   test("only the ones without rules need a rate", () => {
-    expect(["CA", "TX", "WA"].map(needsRate)).toEqual([false, false, false]);
-    expect(["NY", "OR", "NJ"].map(needsRate)).toEqual([true, true, true]);
+    expect(["CA", "NY", "MA", "TX", "WA"].map(needsRate)).toEqual(Array(5).fill(false));
+    expect(["OH", "OR", "NJ"].map(needsRate)).toEqual([true, true, true]);
     expect(needsRate(null)).toBe(false);
   });
   test("a rate stays with its state", () => {
-    const start = { ...read(full()), state: "NY", rate: 6 };
-    const [jersey, rates] = chooseState(start, "NJ", {});
-    expect(jersey).toMatchObject({ state: "NJ", rate: null });
-    expect(chooseState({ ...start, ...jersey }, "NY", rates)[0]).toMatchObject({
-      state: "NY",
+    const start = { ...read(full()), state: "OR", rate: 6 };
+    const [jersey, known] = chooseState(start, "NJ", {});
+    expect(jersey).toEqual({ state: "NJ", rate: null, city: null });
+    expect(chooseState({ ...start, ...jersey }, "OR", known)[0]).toMatchObject({
+      state: "OR",
       rate: 6,
     });
+  });
+  test("so does the answer about New York City", () => {
+    const start = { ...read(full()), state: "NY", city: "no" as const };
+    const [texas, known] = chooseState(start, "TX", {});
+    expect(texas.city).toBeNull();
+    expect(chooseState({ ...start, ...texas }, "NY", known)[0].city).toBe("no");
+  });
+  test("New York City is asked about in New York only, and saved with the state", () => {
+    const asked = (state: string) =>
+      questionsIn("basics", { ...read(full()), state }, read(full())).map((q) => q.id);
+    expect(asked("NY")).toEqual(["salary", "state", "city"]);
+    for (const state of ["CA", "MA", "TX"]) expect(asked(state)).toEqual(["salary", "state"]);
+    expect(asked("NJ")).toEqual(["salary", "state", "rate"]);
+
+    const lives = (record: PayRecord) => record.jobs[0]?.places[0]?.livesInNewYorkCity;
+    const york = change(full(), "state", { state: "NY" });
+    expect(lives(york)).toBeNull();
+    const no = change(york, "state", { city: "no" });
+    expect(lives(no)).toEqual({ value: false, source: "typed" });
+    expect(read(no).city).toBe("no");
+    expect(lives(change(no, "state", { city: null }))).toBeNull();
+    expect(lives(change(no, "state", { state: "MA" }))).toBeNull();
   });
 });
 
@@ -271,6 +294,7 @@ test("changing the state leaves no other state behind", () => {
   const at = (state: string, start: string | null) => ({
     state: { value: state, source: "typed" as const },
     taxRatePercent: null,
+    livesInNewYorkCity: null,
     start: start ? { value: start, source: "typed" as const } : null,
   });
   const places = [at("CA", null), at("OR", "2027-07-01")];

@@ -21,12 +21,15 @@ lists what it assumed, so screens can label it, and `places`, the states that ta
 
 `fromPay` uses **2027** tax rules (`TAX_YEAR`). California hasn't published its 2027 tables, so for California it also
 lists the income tax as an estimate, and the withholding rate when there's a bonus, one-time cash or stock.
+Massachusetts' 2027 figures are a draft, so its income tax is listed as an estimate too.
 
 | File                                        | Does                                                                   |
 | ------------------------------------------- | ---------------------------------------------------------------------- |
 | `fromPay.ts`                                | Turns the [data model](../../docs/data-model.md) into the math's input |
 | `compensation.ts`                           | One year of pay, start to finish                                       |
 | `taxEngine.ts`                              | Yearly taxes, limits and brackets                                      |
+| `newYork.ts`, `massachusetts.ts`            | Those states' and New York City's own rules                            |
+| `brackets.ts`                               | Tax from a list of brackets                                            |
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
@@ -34,6 +37,7 @@ lists the income tax as an estimate, and the withholding rate when there's a bon
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
 Each test sits beside its file, as `name.test.ts`. `jobYears.test.ts` has the data model's eight packages, by hand.
+`stateMoves.test.ts` has moves between California, New York and Massachusetts.
 
 ## Rules and sources
 
@@ -89,12 +93,70 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
 **Married people** are withheld from with the married table and two California allowances, even when the spouse works
 too. That can withhold too little. It changes what's withheld, not the tax due.
 
+## New York and Massachusetts
+
+Both cover **2026** and **2027**. "2025" marks the latest instructions published, used for both years. All were opened on
+December 21 and 22, 2026.
+
+| Rule                                                                   | Source                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New York State brackets, and taking back the lower ones                | 2027, in law through 2032: [Tax Law 601](https://www.nysenate.gov/legislation/laws/TAX/601). 2026: [IT-2105-I](https://www.tax.ny.gov/pdf/2026/inc/it2105i_2026.pdf)                                                                                                                                                                                                                                            |
+| New York standard deduction, $8,000 or $16,050                         | [Tax Law 614](https://www.nysenate.gov/legislation/laws/TAX/614)                                                                                                                                                                                                                                                                                                                                                |
+| New York City brackets                                                 | [Tax Law 1304](https://www.nysenate.gov/legislation/laws/TAX/1304) and [1304-B](https://www.nysenate.gov/legislation/laws/TAX/1304-B), in law through 2029                                                                                                                                                                                                                                                      |
+| New York City school tax credit                                        | [Tax Law 606(ggg)](https://www.nysenate.gov/legislation/laws/TAX/606), and 2026's IT-2105-I                                                                                                                                                                                                                                                                                                                     |
+| New York withholding                                                   | 2027: [NYS-50-T-NYS](https://www.tax.ny.gov/forms/publications/wt/nys50-t-nys.htm), January 2027. City: [NYS-50-T-NYC](https://www.tax.ny.gov/forms/publications/wt/nys50-t-nyc.htm), updated October 29, 2026                                                                                                                                                                                                  |
+| New York Paid Family Leave                                             | 2027: [rate decision](https://www.dfs.ny.gov/apps-and-licensing/health-insurers/pfl-rate-decision-2027-page) and [2027 page](https://paidfamilyleave.ny.gov/2027). 2026: [2026 page](https://paidfamilyleave.ny.gov/2026). Bonuses count: [cost page](https://paidfamilyleave.ny.gov/cost)                                                                                                                      |
+| New York disability insurance, at most 60 cents a week                 | [Workers' Compensation Law 209](https://www.nysenate.gov/legislation/laws/WKC/209)                                                                                                                                                                                                                                                                                                                              |
+| New York in a year with a move, and stock after leaving                | 2025: [IT-203-I](https://www.tax.ny.gov/pdf/current_forms/it/it203i.pdf). [TSB-M-07(7)I](https://www.tax.ny.gov/pdf/memos/income/m07_7i.pdf), 2007                                                                                                                                                                                                                                                              |
+| New York City for part of a year                                       | 2025: [IT-360.1-I](https://www.tax.ny.gov/pdf/current_forms/it/it360_1i.pdf)                                                                                                                                                                                                                                                                                                                                    |
+| New York's credit for another state's tax                              | 2025: [IT-112-R-I](https://www.tax.ny.gov/pdf/current_forms/it/it112ri.pdf)                                                                                                                                                                                                                                                                                                                                     |
+| Massachusetts rates: 5%, and 8.5% on short-term gains                  | [Tax rates](https://www.mass.gov/info-details/tax-rates), updated December 30, 2025                                                                                                                                                                                                                                                                                                                             |
+| Massachusetts 4% surtax                                                | 2026, past $1,107,750: [surtax page](https://www.mass.gov/info-details/massachusetts-4-surtax-on-taxable-income). 2027, past $1,143,700: the **draft** [Circular M](https://www.mass.gov/doc/draft-massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2027/download), December 11, 2026                                                                                           |
+| Massachusetts withholding, 2027                                        | The same draft Circular M, pages 12 and 13                                                                                                                                                                                                                                                                                                                                                                      |
+| Massachusetts exemption: $4,400, or $8,800 together                    | [Exemptions page](https://www.mass.gov/info-details/personal-income-tax-exemptions), updated November 24, 2026, and line 4a of the [draft 2026 Form 1-NR/PY](https://www.mass.gov/doc/draft-2026-form-1-nrpy-massachusetts-nonresidentpart-year-tax-return/download), November 18, 2026                                                                                                                         |
+| Massachusetts deduction for Social Security and Medicare, up to $2,000 | [Deduction page](https://www.mass.gov/info-details/social-security-and-medicare-fica-deduction), December 18, 2026                                                                                                                                                                                                                                                                                              |
+| Massachusetts taxable income and losses                                | [Taxable income](https://www.mass.gov/info-details/gross-adjusted-gross-and-taxable-income), December 20, 2024                                                                                                                                                                                                                                                                                                  |
+| Massachusetts in a year with a move, and HSA money                     | [Part-year guide](https://www.mass.gov/info-details/massachusetts-personal-income-tax-guide-for-part-year-and-nonresidents), September 4, 2026. [Deductions and exemptions](https://www.mass.gov/info-details/ma-nonresident-and-part-year-resident-deductions-and-exemptions), October 25, 2024                                                                                                                |
+| Stock and bonuses after leaving Massachusetts                          | [830 CMR 62.5A.1](https://www.mass.gov/regulations/830-CMR-625a1-non-resident-income-tax)                                                                                                                                                                                                                                                                                                                       |
+| Massachusetts' credit for another state's tax                          | [Credit worksheets](https://www.mass.gov/info-details/surtax-examples-and-ojc-instructions-with-worksheets), December 22, 2023                                                                                                                                                                                                                                                                                  |
+| Massachusetts Paid Family and Medical Leave, 0.46% in 2026 and 2027    | [Rates](https://www.mass.gov/info-details/paid-family-and-medical-leave-employer-contribution-rates-and-calculator), October 1, 2026. What counts as pay: [wage reporting](https://www.mass.gov/info-details/wage-contributions-reporting-for-paid-family-and-medical-leave), October 21, 2024, and [M.G.L. c. 151A, section 1](https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter151A/Section1) |
+| California's credit for New York's or Massachusetts' tax               | 2025: [Schedule S instructions](https://www.ftb.ca.gov/forms/2025/2025-540-s-instructions.html)                                                                                                                                                                                                                                                                                                                 |
+
+**How New York takes back its lower brackets:** past $107,650 of income, the savings from the lower rates shrink over the
+next $50,000. After that the top rate reached applies to all taxable income. Each higher bracket does the same again.
+
+**401(k), HSA and gains:** neither state taxes 401(k) or HSA money going in. New York taxes gains like pay. In
+Massachusetts, losses on shares don't lower the tax on pay.
+
+**Estimates and assumptions:**
+
+- **Massachusetts' 2027 surtax threshold and withholding are from a draft** marked subject to change. Replace them when the
+  final Circular M is out. The page labels the tax an estimate.
+- **Vested stock counts toward New York's family leave contribution.** The state says bonuses count, and doesn't mention
+  stock. The page says so when it can change the number.
+- **The Massachusetts surtax threshold isn't cut for part of a year.** We found no source that says either way. The page says
+  so for a high income in a year with a move.
+- **2026 New York withholding uses 2027's tables,** including the rates for bonuses and stock. The tax due uses 2026's own
+  brackets. The page only shows 2027. A screen that shows 2026 gets `newYorkWithholdingFrom2027` to label it.
+- **Someone in New York lives in New York City** until they say. It's a marked guess.
+- **New York withholding** claims no exemptions. In Massachusetts each person claims themselves, and a spouse with no pay.
+- **On the federal return,** New York disability and Massachusetts leave contributions count as state tax. New York family
+  leave doesn't.
+- **After the law runs out,** New York's brackets stay the same. Massachusetts' threshold grows from 2027.
+
 ## Moves, start dates and other jobs
 
-**California** taxes everything that arrives while someone lives there. After they leave, it still taxes its part of
-stock, bonuses and sign-on cash. Example: a $180,000 salary, a move to Washington after 6 months, and $50,000 of stock
+**California, New York and Massachusetts** tax everything that arrives while someone lives there. After they leave, each
+still taxes its part of stock, bonuses and sign-on cash. Example: a $180,000 salary, a move to Washington after 6 months, and $50,000 of stock
 that vests at month 12. California taxes $90,000 of salary and 6/12 of the stock, $25,000. That's half of the $230,000,
-so it gets half of a full year's tax.
+so it gets half of a full year's tax. New York works the same way. Massachusetts taxes its own part directly, with its
+exemption cut to the months lived there.
+
+**When two of them tax the same pay,** the state they live in gives a credit: the other state's tax on that pay or its
+own, whichever is less. Example: the same job, moving from New York to Massachusetts. Both tax $25,000 of the stock. New
+York's tax on it is $1,479 and Massachusetts' is $1,212.50, so Massachusetts takes $1,212.50 off.
+
+**New York City** taxes only what arrives while someone lives there, and gives no credit.
 
 What we assumed, where the rules leave room or we don't ask:
 
@@ -107,7 +169,7 @@ What we assumed, where the rules leave room or we don't ask:
   someone who has left on payments for moving out, so its part can be too high.
 - **A spouse** moves too, and other income arrives evenly through the year.
 - **A state with a typed rate** taxes only what arrives while they live there. It may really tax more after a move.
-- **No dollar is taxed by two states,** so credits for another state's tax aren't needed yet.
+- **Tax is withheld for one state at a time.** When two states tax the same pay, neither withholds on the other's part.
 
 In a **real tax year**:
 
@@ -119,7 +181,8 @@ In a **real tax year**:
 
 **Adding a state's rules:** its yearly tax goes in `stateYear` and its withholding in `supplementalStateRate`
 (`taxEngine.ts`), its paychecks in `withholdIncomeTax` (`payrollCalendar.ts`), and whether it taxes pay after someone
-leaves in `places.ts`. If two states do that, each one's credit for the other's tax has to be added too.
+leaves in `places.ts`. Payroll contributions go in `contributions`, credits in `withCredits` (`taxEngine.ts`), and the
+state joins `withRules` in `fromPay.ts`.
 
 ## Corrections to the earlier version
 
@@ -137,6 +200,7 @@ leaves in `places.ts`. If two states do that, each one's credit for the other's 
 ## Not covered
 
 Head of household and married filing separately, California's AMT, tax on interest and dividends beyond regular rates,
-children's credits, states other than California and those with no tax on pay (a typed rate applies to all taxable pay,
-with no deduction or brackets), and small employee payroll taxes in Alaska
+credits for children, rent and low incomes, Yonkers' tax, living in one state while working in another, states other than
+California, New York, Massachusetts and those with no tax on pay (a typed rate applies to all taxable pay, with no
+deduction or brackets), and small employee payroll taxes in Alaska
 and Washington.

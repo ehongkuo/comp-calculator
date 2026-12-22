@@ -92,7 +92,7 @@ test("clearing forgets typed tax rates and unfinished text", async ({ page }) =>
   const state = field(page, "State you work in");
   const rate = field(page, "Your state income tax rate");
   await rate.fill("9");
-  await state.selectOption("NY");
+  await state.selectOption("NJ");
   await state.selectOption("TX");
   const clear = async () => {
     await button(page, "Clear my data").click();
@@ -375,6 +375,7 @@ test("a saved move is explained, and choosing another state replaces it", async 
     record.jobs[0].places.push({
       state: typed("WA"),
       taxRatePercent: null,
+      livesInNewYorkCity: null,
       start: typed("2026-07-01"),
     });
     localStorage.setItem("comp-calculator", JSON.stringify(record));
@@ -388,8 +389,78 @@ test("a saved move is explained, and choosing another state replaces it", async 
   await expect(part(page, "state")).toHaveCount(0);
   const [job] = (await saved(page)).jobs as unknown as { places: unknown[] }[];
   expect(job?.places).toEqual([
-    { state: { value: "TX", source: "typed" }, taxRatePercent: null, start: null },
+    {
+      state: { value: "TX", source: "typed" },
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      start: null,
+    },
   ]);
+});
+
+test("New York City is asked about in New York only, and not sure is a marked guess", async ({
+  page,
+}) => {
+  const city = page.getByRole("group", { name: "Do you live in New York City?" });
+  const pick = (name: string) => city.getByRole("radio", { name, exact: true }).click();
+  await start(page, "150000", "NY");
+  await expect(city.getByRole("radio", { name: "Not sure" })).toBeChecked();
+  await expect(part(page, "city")).toContainText("guess");
+  await expect(page.locator('[data-topic="state"]')).toBeVisible();
+  await expect(page.locator(".basics .field")).toHaveCount(3);
+  await page.screenshot({
+    path: `screenshots/home-new-york-${page.viewportSize()?.width}px.png`,
+    fullPage: true,
+  });
+  await pick("Yes");
+  await expect(page.locator('[data-topic="state"]')).toHaveCount(0);
+  await expect(part(page, "city")).toBeVisible();
+  await pick("No");
+  await expect(part(page, "city")).toHaveCount(0);
+  // Another state doesn't ask, and coming back brings the answer back.
+  await field(page, "State you work in").selectOption("MA");
+  await expect(city).toHaveCount(0);
+  await expect(part(page, "state")).toBeVisible();
+  await field(page, "State you work in").selectOption("NY");
+  await expect(city.getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await page.reload();
+  await expect(part(page, "city")).toHaveCount(0);
+  await expect(part(page, "state")).toBeVisible();
+});
+
+test("tapping the guess about New York City asks the question", async ({ page }) => {
+  await start(page, "150000", "NY");
+  await page.locator('[data-topic="state"]').click();
+  await expect(editor(page).getByText("Do you live in New York City?")).toBeVisible();
+  await expect(part(page, "state")).toBeInViewport();
+  await page.screenshot({
+    path: `screenshots/home-new-york-asked-${page.viewportSize()?.width}px.png`,
+  });
+  await page.getByRole("radio", { name: "No", exact: true }).click();
+  await button(page, "Done").click();
+  await expect(part(page, "city")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^State New York, outside the city$/ }),
+  ).toBeVisible();
+});
+
+test("answers saved before New York had rules still load, and use them", async ({ page }) => {
+  await start(page, "150000", "NY");
+  await add(page, "Stock", STOCK, "200000");
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "");
+    record.version = 1;
+    const [place] = record.jobs[0].places;
+    // The page used to ask for a rate, and had no question about the city.
+    place.taxRatePercent = { value: 6, source: "typed" };
+    delete place.livesInNewYorkCity;
+    localStorage.setItem("comp-calculator", JSON.stringify(record));
+  });
+  await page.reload();
+  await expect(part(page, "vesting")).toBeVisible();
+  await expect(part(page, "city")).toContainText("guess");
+  await expect(page.getByRole("button", { name: /^State New York$/ })).toBeVisible();
+  await expect(page.getByText("a flat 6% state tax")).toHaveCount(0);
 });
 
 test("turning or resizing the screen keeps the question about clearing", async ({ page }) => {

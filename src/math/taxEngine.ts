@@ -1,9 +1,27 @@
+import { bracketRows, brackets } from "./brackets";
+import {
+  FAMILY_MEDICAL_LEAVE_RATE,
+  isMassachusettsEstimate,
+  massachusettsTax,
+} from "./massachusetts";
+import {
+  DISABILITY,
+  isNewYorkEstimate,
+  NEW_YORK_BONUS_RATE,
+  newYorkBrackets,
+  newYorkCityTax,
+  newYorkDeduction,
+  newYorkTax,
+  paidFamilyLeave,
+} from "./newYork";
 import { clamp, type DeepPartial, merge, positive } from "./util";
 
 export type TaxSettings = {
   filing: "single" | "married";
   /** "custom" is one flat rate typed by the person. */
-  state: "CA" | "none" | "custom";
+  state: "CA" | "NY" | "MA" | "none" | "custom";
+  /** Lives in New York City, which has its own income tax. Only counts in New York. */
+  newYorkCity: boolean;
   spouseIncome: number;
   otherIncome: number;
   federalDeduction: number;
@@ -19,7 +37,7 @@ export type TaxSettings = {
   salaryFederalRate: number | null;
   salaryStateRate: number | null;
   bonusFederalRate: number;
-  /** null means California's 10.23%, or the custom rate. */
+  /** null means the state's own rate, such as California's 10.23%, or the custom rate. */
   bonusStateRate: number | null;
   rsuFederalRate: number;
   rsuStateRate: number | null;
@@ -61,8 +79,14 @@ export type Income = {
   stateItemized: number;
   mortgageInterest: number;
   propertyTaxes: number;
+  /** The part of wages from another employer. */
+  earnedElsewhere?: number;
+  /** Months of the year with this job. 12 when left out. */
+  jobMonths?: number;
   /** The part each state taxes, in a year with more than one. Used instead of the state in the settings. */
   states?: StatePart[];
+  /** What was received while living in New York City, in a year split between states. */
+  city?: { income: Partial<Omit<Income, "states">>; months: number } | undefined;
 };
 
 /** What one state taxes in a year split between states. */
@@ -70,14 +94,22 @@ export type StatePart = Pick<TaxSettings, "state" | "customStateRate"> & {
   income: Partial<Omit<Income, "states">>;
   /** Pay that owes this state's employee payroll tax. */
   payrollWages: number;
+  /** Months of the year they live there. */
+  months: number;
+  /** Pay for work there, for the contributions New York and Massachusetts take. */
+  work: Work;
+  /** Income another state taxes too, by that state's place in the list. This state gives a credit for it. */
+  taxedTwice: { by: number; income: number }[];
 };
 
-export type BracketRow = {
-  lower: number;
-  upper: number;
-  rate: number;
-  income: number;
-  tax: number;
+/** A year of pay before anything comes out, and the months it was earned in. */
+export type Work = {
+  job: number;
+  jobMonths: number;
+  otherJob: number;
+  otherJobMonths: number;
+  spouse: number;
+  spouseMonths: number;
 };
 
 // Published federal amounts by year. Sources are in README.md.
@@ -144,6 +176,12 @@ export const isFederalEstimate = (year: number) => year !== 2026 && year !== 202
 /** California's 2027 tax tables aren't published. Neither is a 2027 withholding rate for bonuses and stock, so 2026's stays. */
 export const isCaliforniaEstimate = (year: number) => year !== 2026;
 
+/** Whether a state's yearly tax uses figures that aren't final for the year. */
+export const isStateEstimate = (state: TaxSettings["state"], year: number): boolean =>
+  (state === "CA" && isCaliforniaEstimate(year)) ||
+  (state === "NY" && isNewYorkEstimate(year)) ||
+  (state === "MA" && isMassachusettsEstimate(year));
+
 /** The share of pay taken for California disability insurance. Years after 2027 keep 2027's rate. */
 export const caSdiRate = (t: TaxSettings, year: number): number =>
   t.caSdi ?? (year >= 2027 ? 0.014 : 0.013);
@@ -166,6 +204,7 @@ export function taxDefaults(): TaxSettings {
   return {
     filing: "single",
     state: "none",
+    newYorkCity: false,
     spouseIncome: 0,
     otherIncome: 0,
     federalDeduction: 0,
@@ -237,16 +276,6 @@ export function limits(year: number, settings: Settings = {}) {
     },
   };
 }
-function brackets(income: number, ends: number[], rates: number[], mult = 1): number {
-  let prev = 0,
-    total = 0;
-  ends.concat(Infinity).forEach((end, i) => {
-    const upper = end * mult;
-    total += Math.max(0, Math.min(income, upper) - prev) * (rates[i] ?? 0);
-    prev = upper;
-  });
-  return total;
-}
 /** Income as a state counts it, before its deduction. California doesn't leave out HSA money. */
 function stateAgi(state: TaxSettings["state"], income: Partial<Income>): number {
   const short = Number(income.shortGain) || 0,
@@ -259,19 +288,21 @@ function stateAgi(state: TaxSettings["state"], income: Partial<Income>): number 
     positive(income.pretax) -
     positive(income.payrollDeduction) +
     (state === "CA" ? positive(income.employerHsa) : -positive(income.hsa)) +
-    Math.max(-3000, short + long)
+    Math.max(state === "MA" ? 0 : -3000, short + long)
   );
 }
 
 /**
  * One state's income tax for the year. Each state's own rules go here. With `part`, the state taxes only that much:
- * its tax on the whole year's income, times its part of that income (Form 540NR).
+ * its tax on the whole year's income, times its part of that income (Form 540NR, Form IT-203). Massachusetts taxes its
+ * part on its own, with part of the exemption (Form 1-NR/PY).
  */
 function stateYear(
   t: TaxSettings,
   income: Partial<Income>,
   year: number,
   federalIncome: number,
+  fica: { own: number; spouse: number },
   part?: StatePart,
 ) {
   const isCa = t.state === "CA";
@@ -282,8 +313,32 @@ function stateYear(
   const whole = stateAgi(t.state, income);
   const own = part ? Math.max(0, stateAgi(t.state, part.income)) : whole;
   const share = part ? (whole > 0 ? Math.min(1, own / whole) : 0) : 1;
+  if (t.state === "MA") {
+    const from = part ? part.income : income;
+    const of = (key: "wages" | "spouse") => {
+      const all = positive(income[key]);
+      return all > 0 ? positive(from[key]) / all : 0;
+    };
+    const shortGain = Number(from.shortGain) || 0,
+      longGain = Number(from.longGain) || 0;
+    const { tax, taxable, deduction } = massachusettsTax(
+      {
+        regular: own - Math.max(0, shortGain + longGain),
+        payrollTaxes: [fica.own * of("wages"), fica.spouse * of("spouse")],
+        shortGain,
+        longGain,
+        exemptionShare: part ? (part.months > 0 ? part.months / 12 : share) : 1,
+      },
+      status,
+      year,
+      t.bracketGrowth,
+      t.stateDeduction,
+    );
+    return { state: t.state, tax, share, agi: own, taxable, deduction, brackets: [] };
+  }
+  const newYork = t.state === "NY" ? newYorkBrackets(status, year) : null;
   const deduction = Math.max(
-    isCa ? caStandardDeduction * people * growth : 0,
+    isCa ? caStandardDeduction * people * growth : newYork ? newYorkDeduction(status) : 0,
     positive(t.stateDeduction),
     positive(income.stateItemized),
   );
@@ -293,6 +348,7 @@ function stateYear(
   const ends = caBracketEnds.map((v) => v * people);
   let tax = 0;
   if (t.state === "custom") tax = taxable * rate;
+  if (newYork) tax = newYorkTax(wholeTaxable, whole, status, year) * share;
   if (isCa) {
     // Each person's credit shrinks by $6 for every $2,500, or part of it, of federal income past the start.
     const over = Math.max(0, federalIncome - caCreditPhaseoutStart[status] * growth);
@@ -311,10 +367,74 @@ function stateYear(
     deduction: deduction * share,
     brackets: isCa
       ? bracketRows(taxable, ends, caRates, growth)
-      : t.state === "custom"
-        ? bracketRows(taxable, [], [rate])
-        : [],
+      : newYork
+        ? bracketRows(taxable, newYork.ends, newYork.rates)
+        : t.state === "custom"
+          ? bracketRows(taxable, [], [rate])
+          : [],
   };
+}
+
+const add = <T>(rows: T[], value: (row: T) => number) => rows.reduce((n, r) => n + value(r), 0);
+
+function wholeYearWork(income: Partial<Income>): Work {
+  const otherJob = positive(income.earnedElsewhere);
+  const jobMonths = income.jobMonths ?? 12;
+  return {
+    job: positive(income.wages) - otherJob,
+    jobMonths,
+    otherJob,
+    // The other job came first, unless this one lasts all year.
+    otherJobMonths: 12 - jobMonths || 12,
+    spouse: positive(income.spouse),
+    spouseMonths: 12,
+  };
+}
+
+/**
+ * What New York and Massachusetts take from paychecks for family leave and disability insurance. A private insurer often
+ * runs New York's family leave, so it isn't counted as a state tax that federal law lets people deduct.
+ */
+function contributions(state: TaxSettings["state"], work: Work, year: number, wageLimit: number) {
+  const none = { total: 0, spouse: 0, deductible: 0 };
+  if (state === "MA") {
+    const on = (pay: number) => FAMILY_MEDICAL_LEAVE_RATE * Math.min(pay, wageLimit);
+    const spouse = on(work.spouse);
+    const total = on(work.job + work.otherJob) + spouse;
+    return { total, spouse, deductible: total };
+  }
+  if (state !== "NY") return none;
+  const { rate, most } = paidFamilyLeave(year);
+  const leave = (pay: number) => Math.min(pay * rate, most);
+  const disability = (pay: number, months: number) =>
+    Math.min(pay * DISABILITY.rate, (DISABILITY.mostPerYear * months) / 12);
+  const spouseDisability = disability(work.spouse, work.spouseMonths);
+  const deductible =
+    disability(work.job, work.jobMonths) +
+    disability(work.otherJob, work.otherJobMonths) +
+    spouseDisability;
+  const spouseLeave = leave(work.spouse);
+  return {
+    total: leave(work.job) + leave(work.otherJob) + spouseLeave + deductible,
+    spouse: spouseLeave + spouseDisability,
+    deductible,
+  };
+}
+
+/**
+ * Takes off the credit a state gives for another state's tax on the same income: the smaller of that tax and its own tax
+ * on that income (Schedule S, Form IT-112-R, Schedule OJC).
+ */
+function withCredits(rows: ReturnType<typeof stateYear>[], parts: StatePart[]) {
+  const part = (row: (typeof rows)[number] | undefined, income: number) =>
+    row && row.agi > 0 ? row.tax * Math.min(1, income / row.agi) : 0;
+  return rows.map((row, i) => {
+    const credit = (parts[i]?.taxedTwice ?? []).reduce(
+      (n, twice) => n + Math.min(part(rows[twice.by], twice.income), part(row, twice.income)),
+      0,
+    );
+    return { ...row, credit, tax: credit ? Math.max(0, row.tax - credit) : row.tax };
+  });
 }
 
 export function calculateTax(income: Partial<Income>, year: number, settings: Settings = {}) {
@@ -347,17 +467,32 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     hsa +
     shortGain +
     loss;
-  const isCa = income.states ? income.states.some((p) => p.state === "CA") : t.state === "CA";
+  const isCa = t.state === "CA";
   const magi = fedAgi + longGain;
+  const w = Math.max(0, wages - payrollDed - positive(income.hsaPayroll));
+  const ssAndMedicare = (pay: number) => 0.062 * Math.min(pay, l.ssBase) + 0.0145 * pay;
+  const fica = { own: ssAndMedicare(w), spouse: ssAndMedicare(spouse) };
   const byState = income.states
-    ? income.states.map((part) => stateYear({ ...t, ...part }, income, year, magi, part))
-    : [stateYear(t, income, year, magi)];
+    ? withCredits(
+        income.states.map((part) => stateYear({ ...t, ...part }, income, year, magi, fica, part)),
+        income.states,
+      )
+    : [{ ...stateYear(t, income, year, magi, fica), credit: 0 }];
   let state = byState.reduce((n, s) => n + s.tax, 0);
   state = Math.max(0, state - positive(t.stateCredits) + (Number(t.stateAdjustment) || 0));
   // City, local and school income tax: an effective rate on wages (the
   // basis the paystub inference uses), reported within state tax.
   const local = wages * clamp(t.localRate, 0, 1);
   state += local;
+  const inCity = income.states
+    ? income.city
+    : t.state === "NY" && t.newYorkCity
+      ? { income, months: 12 }
+      : undefined;
+  const city = inCity
+    ? newYorkCityTax(stateAgi("NY", inCity.income), inCity.months, magi, status, t.stateDeduction)
+    : 0;
+  state += city;
   const fedEnds = published.bracketEnds[status];
   const topBracketStart = fedEnds.at(-1) ?? Infinity;
   const saltBase = year <= 2029 ? 40400 * 1.01 ** (year - 2026) : 10000;
@@ -368,12 +503,16 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     : isCa
       ? Math.max(0, wages - payrollDed) + spouse + employerHsa
       : 0;
-  const statePayrollTax = insured * caSdiRate(t, year);
+  const taken = income.states
+    ? income.states.map((p) => contributions(p.state, p.work, year, l.ssBase))
+    : [contributions(t.state, wholeYearWork(income), year, l.ssBase)];
+  const statePayrollTax = insured * caSdiRate(t, year) + add(taken, (c) => c.total);
+  const deductiblePayrollTax = insured * caSdiRate(t, year) + add(taken, (c) => c.deductible);
   const itemized =
     positive(income.mortgageInterest) +
     Math.min(
       salt,
-      (t.stateTaxPaid == null ? state + statePayrollTax : positive(t.stateTaxPaid)) +
+      (t.stateTaxPaid == null ? state + deductiblePayrollTax : positive(t.stateTaxPaid)) +
         positive(income.propertyTaxes),
     );
   const totalItemized = Math.max(positive(t.federalDeduction), itemized);
@@ -411,7 +550,6 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
       niit +
       (Number(t.federalAdjustment) || 0),
   );
-  const w = Math.max(0, wages - payrollDed - positive(income.hsaPayroll));
   const ss = 0.062 * (Math.min(w, l.ssBase) + Math.min(spouse, l.ssBase));
   const medicare = 0.0145 * (w + spouse);
   const additionalMedicare = 0.009 * Math.max(0, w + spouse - l.additionalMedicare[status]);
@@ -438,28 +576,39 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     capitalBrackets,
     /** Empty in a year split between states, where `states` has each one's tax. */
     stateBrackets,
-    states: byState.map((s) => ({ state: s.state, share: s.share, tax: s.tax })),
+    states: byState.map((s) => ({
+      state: s.state,
+      share: s.share,
+      tax: s.tax,
+      /** Already taken off the tax, for another state's tax on the same income. */
+      credit: s.credit,
+    })),
     ordinaryTax: brackets(taxable, fedEnds, federalRates, f),
     capitalTax,
     regular,
     federalCreditsApplied: Math.min(positive(t.federalCredits), regular + amt),
     federalAdjustment: federal - (Math.max(0, regular + amt - positive(t.federalCredits)) + niit),
     stateBracketTax: stateBrackets.reduce((s, r) => s + r.tax, 0),
-    stateNetAdjustments: state - local - stateBrackets.reduce((s, r) => s + r.tax, 0),
+    stateNetAdjustments: state - local - city - stateBrackets.reduce((s, r) => s + r.tax, 0),
     localTax: local,
+    /** What a spouse pays in New York or Massachusetts for family leave and disability insurance. */
+    spouseContributions: add(taken, (c) => c.spouse),
     payrollWages: w,
     spousePayrollWages: spouse,
     amtIncome,
     amtExemption: exemption,
     amtTaxable,
     projectedFederal: isFederalEstimate(year),
-    projectedState: isCa && isCaliforniaEstimate(year),
+    projectedState: byState.some((s) => isStateEstimate(s.state, year)),
     saltCap: salt,
   };
   return {
     audit,
     federal,
+    /** Every state's income tax, and New York City's. */
     state,
+    /** The part of `state` that's New York City's. */
+    city,
     ss,
     medicare,
     additionalMedicare,
@@ -476,32 +625,11 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   };
 }
 
-export function bracketRows(
-  amount: number,
-  ends: number[],
-  rates: number[],
-  mult = 1,
-  offset = 0,
-): BracketRow[] {
-  let lower = 0;
-  return ends.concat(Infinity).map((end, i) => {
-    const upper = end * mult,
-      income = Math.max(0, Math.min(offset + Math.max(0, amount), upper) - Math.max(lower, offset));
-    const row = {
-      lower,
-      upper,
-      rate: rates[i] ?? 0,
-      income,
-      tax: income * (rates[i] ?? 0),
-    };
-    lower = upper;
-    return row;
-  });
-}
-/** The state part withheld from bonuses and stock. */
+/** The state part withheld from bonuses and stock. Massachusetts adds more past its surtax threshold. */
 export function supplementalStateRate(t: TaxSettings, chosen: number | null): number {
   if (t.state === "none") return 0;
-  return chosen ?? (t.state === "CA" ? 0.1023 : clamp(t.customStateRate, 0, 1));
+  const published = { CA: 0.1023, NY: NEW_YORK_BONUS_RATE, MA: 0.05, custom: null }[t.state];
+  return chosen ?? published ?? clamp(t.customStateRate, 0, 1);
 }
 
 /**
