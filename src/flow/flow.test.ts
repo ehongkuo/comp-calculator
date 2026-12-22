@@ -1,4 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { calculatePay } from "../math/compensation";
+import { fromPayTaxYear } from "../math/fromPay";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import {
@@ -15,6 +17,7 @@ import {
   PRICE_RANGE,
   scaleFor,
   TAXES,
+  toFlow,
   trace,
   yearCount,
 } from "./flow";
@@ -191,6 +194,50 @@ describe("every flow balances", () => {
               }
       expect(count).toBeGreaterThan(300);
     });
+  test("in a year with a move, and the years after it", () => {
+    for (const [from, to] of [
+      ["CA", "WA"],
+      ["WA", "CA"],
+      ["CA", "NY"],
+    ] as const) {
+      const [who, job] = build({
+        salary: 180000,
+        bonus: 10,
+        signOn: 30000,
+        stock: 300000,
+        extras: [plan, ...deductions],
+        choices: { stockPurchasePercent: typed(10), hsaYearly: typed(2000) },
+      });
+      const places = [from, to].map((state, i) => ({
+        state: typed(state),
+        taxRatePercent: typed(6),
+        start: i ? typed("2026-07-01") : null,
+      }));
+      const result = flowYears(who, { ...job, start: typed("2026-01-01"), places });
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      expect(result.years).toHaveLength(4);
+      result.years.forEach((y, i) => {
+        expectBalanced(y.flow, `${from} to ${to}, year ${i + 1}`);
+      });
+      // Tax from California in the year of the move and, for stock earned there, after it.
+      const state = result.years.map((y) => y.flow.parts.state);
+      expect(state[0]).toBeGreaterThan(5000);
+      if (to === "WA") expect(state[1]).toBeLessThan((state[0] ?? 0) / 2);
+    }
+  });
+  test("in a real tax year with pay from another job", () => {
+    const [who, job] = build({ salary: 180000, bonus: 10, stock: 200000 });
+    const translated = fromPayTaxYear(
+      { ...who, earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) },
+      { ...job, start: typed("2026-09-01") },
+      2026,
+    );
+    if (!translated.ok) throw new Error(JSON.stringify(translated.problems));
+    const flow = toFlow(calculatePay(translated.input), translated.cash, 0);
+    expectBalanced(flow, "from September");
+    expect(flow.parts.salary).toBeCloseTo(60000, 1);
+    expect(flow.parts.otherIncome).toBeCloseTo(90000, 1);
+  });
   test("and every step of the motion between two years", () => {
     const [a, b] = flows({ salary: 180000, bonus: 10, stock: 300000, steps: yearly(70, 30) });
     if (!a || !b) throw new Error("two years expected");

@@ -11,9 +11,13 @@ if (translated.ok) {
 }
 ```
 
-`fromPay` returns problems instead of numbers when something needed is missing, including a tax rate for a state
+`fromPay` describes a **year of the job**, counted from its start date and taxed like a full calendar year.
+`fromPayTaxYear(person, job, 2027)` describes a **real tax year** instead. It needs a start date. It counts only pay from
+that day on, plus pay earned elsewhere that year. Both return the same thing.
+
+Both return problems instead of numbers when something needed is missing, including a tax rate for a state
 whose rules we don't have. Otherwise it
-lists what it assumed, so screens can label it.
+lists what it assumed, so screens can label it, and `places`, the states that tax the year.
 
 `fromPay` uses **2027** tax rules (`TAX_YEAR`). California hasn't published its 2027 tables, so for California it also
 lists the income tax as an estimate, and the withholding rate when there's a bonus, one-time cash or stock.
@@ -23,41 +27,53 @@ lists the income tax as an estimate, and the withholding rate when there's a bon
 | `fromPay.ts`                                | Turns the [data model](../../docs/data-model.md) into the math's input |
 | `compensation.ts`                           | One year of pay, start to finish                                       |
 | `taxEngine.ts`                              | Yearly taxes, limits and brackets                                      |
+| `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
 | `taxSources.ts`                             | Splits the tax bill across salary, bonus and stock                     |
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
-Each test sits beside its file, as `name.test.ts`.
+Each test sits beside its file, as `name.test.ts`. `jobYears.test.ts` has the data model's eight packages, by hand.
 
 ## Rules and sources
 
 Federal rules cover tax years **2026** and **2027**. California's cover **2026**, plus its 2027 disability insurance
-rate. Each has a hand-worked example in the tests. A federal rule with one source works the same in both years.
+rate and paycheck withholding schedule. Each has a hand-worked example in the tests. A federal rule with one source works
+the same in both years.
 
-| Rule                                                                                | Source                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Federal brackets, standard deduction, gains rates, AMT amounts, health FSA, transit | 2026: [Rev. Proc. 2025-32](https://www.irs.gov/irb/2025-45_IRB). 2027: [Rev. Proc. 2026-35](https://www.irs.gov/irb/2026-48_irb)                                                             |
-| AMT on long-term gains                                                              | [26 USC 55(b)(3)](https://www.law.cornell.edu/uscode/text/26/55)                                                                                                                             |
-| State and local tax deduction limit                                                 | 2026: [Publication 505](https://www.irs.gov/publications/p505). 2027: 1% more, by [26 USC 164(b)(7)](https://www.law.cornell.edu/uscode/text/26/164)                                         |
-| Itemized deduction limit in the top bracket                                         | [26 USC 68](https://www.law.cornell.edu/uscode/text/26/68)                                                                                                                                   |
-| 401(k), after-tax 401(k), catch-up and IRA limits, Roth IRA income range            | 2026: [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf). 2027: [Notice 2026-66](https://www.irs.gov/irb/2026-48_irb)                                                            |
-| Roth IRA phase-out rounding                                                         | [Publication 590-A](https://www.irs.gov/publications/p590a)                                                                                                                                  |
-| Taxable part of a Roth conversion                                                   | [Form 8606 instructions](https://www.irs.gov/instructions/i8606)                                                                                                                             |
-| HSA limits                                                                          | 2026: [Rev. Proc. 2025-19](https://www.irs.gov/pub/irs-drop/rp-25-19.pdf). 2027: [Rev. Proc. 2026-24](https://www.irs.gov/irb/2026-25_irb)                                                   |
-| Dependent care                                                                      | [26 USC 129](https://www.law.cornell.edu/uscode/text/26/129), [FTB conformity summary](https://www.ftb.ca.gov/about-ftb/data-reports-plans/Summary-of-Federal-Income-Tax-Changes/index.html) |
-| Social Security wage limit                                                          | [SSA](https://www.ssa.gov/oact/cola/cbb.html). 2027: [Federal Register notice](https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt)                           |
-| Medicare, extra Medicare                                                            | [Topic 751](https://www.irs.gov/taxtopics/tc751), [Topic 560](https://www.irs.gov/taxtopics/tc560)                                                                                           |
-| Net investment income tax                                                           | [Topic 559](https://www.irs.gov/taxtopics/tc559)                                                                                                                                             |
-| Withholding on paychecks                                                            | [Publication 15-T](https://www.irs.gov/publications/p15t)                                                                                                                                    |
-| Withholding on bonuses and stock                                                    | [Publication 15](https://www.irs.gov/publications/p15), [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf)                                                                |
-| Stock purchase plan sales and the $25,000 limit                                     | [Publication 525](https://www.irs.gov/publications/p525), [26 USC 423](https://www.law.cornell.edu/uscode/text/26/423)                                                                       |
-| Capital loss limit                                                                  | [Topic 409](https://www.irs.gov/taxtopics/tc409)                                                                                                                                             |
-| California brackets, standard deduction, exemption credit                           | [FTB Tax News, October 2026](https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html)                                                                                                |
-| California exemption credit phase-out                                               | [2025 Form 540 booklet](https://www.ftb.ca.gov/forms/2025/2025-540-booklet.html), line 32                                                                                                    |
-| California withholding on paychecks, 2027                                           | [EDD schedule, Method B](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/27methb.pdf)                                                                                                        |
-| California disability insurance                                                     | 2026 and 2027: [EDD rates](https://edd.ca.gov/en/payroll_taxes/rates_and_withholding/)                                                                                                       |
-| HSA money counts as wages in California                                             | [EDD DE 231TP](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231tp.pdf)                                                                                                                  |
+| Rule                                                                                 | Source                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Federal brackets, standard deduction, gains rates, AMT amounts, health FSA, transit  | 2026: [Rev. Proc. 2025-32](https://www.irs.gov/irb/2025-45_IRB). 2027: [Rev. Proc. 2026-35](https://www.irs.gov/irb/2026-48_irb)                                                                                                            |
+| AMT on long-term gains                                                               | [26 USC 55(b)(3)](https://www.law.cornell.edu/uscode/text/26/55)                                                                                                                                                                            |
+| State and local tax deduction limit                                                  | 2026: [Publication 505](https://www.irs.gov/publications/p505). 2027: 1% more, by [26 USC 164(b)(7)](https://www.law.cornell.edu/uscode/text/26/164)                                                                                        |
+| Itemized deduction limit in the top bracket                                          | [26 USC 68](https://www.law.cornell.edu/uscode/text/26/68)                                                                                                                                                                                  |
+| 401(k), after-tax 401(k), catch-up and IRA limits, Roth IRA income range             | 2026: [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf). 2027: [Notice 2026-66](https://www.irs.gov/irb/2026-48_irb)                                                                                                           |
+| Roth IRA phase-out rounding                                                          | [Publication 590-A](https://www.irs.gov/publications/p590a)                                                                                                                                                                                 |
+| Taxable part of a Roth conversion                                                    | [Form 8606 instructions](https://www.irs.gov/instructions/i8606)                                                                                                                                                                            |
+| HSA limits                                                                           | 2026: [Rev. Proc. 2025-19](https://www.irs.gov/pub/irs-drop/rp-25-19.pdf). 2027: [Rev. Proc. 2026-24](https://www.irs.gov/irb/2026-25_irb)                                                                                                  |
+| Dependent care                                                                       | [26 USC 129](https://www.law.cornell.edu/uscode/text/26/129), [FTB conformity summary](https://www.ftb.ca.gov/about-ftb/data-reports-plans/Summary-of-Federal-Income-Tax-Changes/index.html)                                                |
+| Social Security wage limit                                                           | [SSA](https://www.ssa.gov/oact/cola/cbb.html). 2027: [Federal Register notice](https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt)                                                                          |
+| Medicare, extra Medicare                                                             | [Topic 751](https://www.irs.gov/taxtopics/tc751), [Topic 560](https://www.irs.gov/taxtopics/tc560)                                                                                                                                          |
+| Net investment income tax                                                            | [Topic 559](https://www.irs.gov/taxtopics/tc559)                                                                                                                                                                                            |
+| Withholding on paychecks                                                             | [Publication 15-T](https://www.irs.gov/publications/p15t)                                                                                                                                                                                   |
+| Withholding on bonuses and stock                                                     | [Publication 15](https://www.irs.gov/publications/p15), [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf)                                                                                                               |
+| Stock purchase plan sales and the $25,000 limit                                      | [Publication 525](https://www.irs.gov/publications/p525), [26 USC 423](https://www.law.cornell.edu/uscode/text/26/423)                                                                                                                      |
+| Capital loss limit                                                                   | [Topic 409](https://www.irs.gov/taxtopics/tc409)                                                                                                                                                                                            |
+| California brackets, standard deduction, exemption credit                            | [FTB Tax News, October 2026](https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html)                                                                                                                                               |
+| California exemption credit phase-out                                                | [2025 Form 540 booklet](https://www.ftb.ca.gov/forms/2025/2025-540-booklet.html), line 32                                                                                                                                                   |
+| California withholding on paychecks, 2027                                            | [EDD schedule, Method B](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/27methb.pdf)                                                                                                                                                       |
+| California disability insurance                                                      | 2026 and 2027: [EDD rates](https://edd.ca.gov/en/payroll_taxes/rates_and_withholding/)                                                                                                                                                      |
+| HSA money counts as wages in California                                              | [EDD DE 231TP](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231tp.pdf)                                                                                                                                                                 |
+| Tax in a year with a move: a full year's tax, times California's share of the income | 2025: [Form 540NR booklet](https://www.ftb.ca.gov/forms/2025/2025-540nr-booklet.html), lines 32 to 39 and 72, [Publication 1100](https://www.ftb.ca.gov/forms/misc/1100.html)                                                               |
+| Stock that vests, and stock plan discounts, after leaving California                 | [Publication 1004](https://www.ftb.ca.gov/forms/misc/1004.html), 2015, still current. [FTB residency manual](https://www.ftb.ca.gov/tax-pros/procedures/residency-and-sourcing-technical-manual-disclosure.pdf), January 2026, section 3275 |
+| Bonuses, sign-on and moving cash after leaving California                            | FTB residency manual, sections 3220, 3235 and 3990                                                                                                                                                                                          |
+| California withholding and disability insurance after a move                         | [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf), [DE 231SK](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231sk.pdf), [DE 231D](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231d.pdf)                       |
+| Social Security with two employers in a year                                         | [Topic 608](https://www.irs.gov/taxtopics/tc608)                                                                                                                                                                                            |
+| One 401(k) limit across employers                                                    | [IRS](https://www.irs.gov/retirement-plans/how-much-salary-can-you-defer-if-youre-eligible-for-more-than-one-retirement-plan)                                                                                                               |
+| Full HSA limit for someone covered in December                                       | 2025: [Publication 969](https://www.irs.gov/publications/p969), last-month rule                                                                                                                                                             |
+
+FTB is California's income tax agency, and EDD runs its payroll taxes. The rules for moves are the latest published, and
+we use them for 2026 and 2027.
 
 **One estimate:** California hasn't published where its 2026 exemption credit starts shrinking. We use 2025's amounts
 raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace it once the 2026 Form 540 booklet is out.
@@ -70,6 +86,41 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
   It grows after 2027. The rate withheld from bonuses and stock stays at 2026's 10.23%, not confirmed for 2027.
   Disability insurance stays at 2027's 1.4%.
 
+**Married people** are withheld from with the married table and two California allowances, even when the spouse works
+too. That can withhold too little. It changes what's withheld, not the tax due.
+
+## Moves, start dates and other jobs
+
+**California** taxes everything that arrives while someone lives there. After they leave, it still taxes its part of
+stock, bonuses and sign-on cash. Example: a $180,000 salary, a move to Washington after 6 months, and $50,000 of stock
+that vests at month 12. California taxes $90,000 of salary and 6/12 of the stock, $25,000. That's half of the $230,000,
+so it gets half of a full year's tax.
+
+What we assumed, where the rules leave room or we don't ask:
+
+- **Time is counted in months, not workdays.** In a year of the job, a move partway through a month counts from the next one.
+- **Stock** is earned evenly from its grant to its vest, and a **stock plan discount** over the offering.
+- **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
+- **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who
+  leaves early. California treats one that never has to be paid back differently.
+- **Moving cash** is treated like sign-on cash, because one-time cash doesn't say which it is. California doesn't tax
+  someone who has left on payments for moving out, so its part can be too high.
+- **A spouse** moves too, and other income arrives evenly through the year.
+- **A state with a typed rate** taxes only what arrives while they live there. It may really tax more after a move.
+- **No dollar is taxed by two states,** so credits for another state's tax aren't needed yet.
+
+In a **real tax year**:
+
+- **Places before the job starts** count, since someone may have moved for it.
+- **Pay from another job** was earned in the state they lived in on January 1, with nothing saved in its 401(k) or HSA.
+  We don't know what that employer withheld, so `taxBalance` includes the tax on that pay.
+- **The first bonus** covers only the months worked before it.
+- **Yearly amounts,** such as HSA savings and deductions, are cut to the months worked.
+
+**Adding a state's rules:** its yearly tax goes in `stateYear` and its withholding in `supplementalStateRate`
+(`taxEngine.ts`), its paychecks in `withholdIncomeTax` (`payrollCalendar.ts`), and whether it taxes pay after someone
+leaves in `places.ts`. If two states do that, each one's credit for the other's tax has to be added too.
+
 ## Corrections to the earlier version
 
 | Rule                                                  | Before                                                                                            | Now                                             |
@@ -79,6 +130,8 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
 | AMT on long-term gains                                | Gains lost some of their 15% room                                                                 | Room is based on regular taxable income         |
 | Flat state rate typed by the person                   | Subtracted California's standard deduction, and withheld California's rate from bonuses and stock | Uses only the typed rate                        |
 | California disability insurance on employer HSA money | In the yearly bill, not in paychecks                                                              | In both                                         |
+| Two bonuses in different months                       | Both withheld from in the first one's month                                                       | Each in its own month                           |
+| One-time cash                                         | Paid and withheld from in the bonus month                                                         | On its own dates                                |
 | Roth IRA phase-out                                    | No minimum                                                                                        | $200 minimum until it reaches zero              |
 
 ## Not covered

@@ -94,6 +94,16 @@ const CASES: Record<string, [Person, Job]> = {
     },
     job("CA", everything),
   ],
+  "moves-states": [
+    person,
+    job("CA", [salary(180000), bonus, grant(200000)], {
+      start: typed("2026-01-01"),
+      places: [
+        { state: typed("CA"), taxRatePercent: null, start: null },
+        { state: typed("WA"), taxRatePercent: null, start: typed("2026-07-01") },
+      ],
+    }),
+  ],
   "grant-price-only": [
     { ...person, choices: { ...person.choices, percent401k: typed(30) } },
     job("CA", [salary(180000), { ...grant(200000), grantPrice: typed(80) }], { sharePrice: null }),

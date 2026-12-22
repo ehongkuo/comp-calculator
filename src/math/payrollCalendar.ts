@@ -1,4 +1,6 @@
+import { allPaydays } from "./equity";
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
+import { monthsInto, paymentShares, placeAt, placesIn, vestShares } from "./places";
 import {
   calculateTax,
   californiaWithholding,
@@ -11,6 +13,7 @@ import {
 import {
   type Amounts,
   type BenefitAmount,
+  type CashPayment,
   type Elections,
   type Field,
   fields,
@@ -19,6 +22,7 @@ import {
   type PaystubAmounts,
   type PaystubKind,
   type RsuVest,
+  type TaxSettings,
 } from "./types";
 import { monthOf, positive, yearOf } from "./util";
 
@@ -144,11 +148,22 @@ export function buildCalendar(
   distribute(rows, "salary", plan.salary);
 
   // A paystub that already paid the bonus in its month replaces the forecast one.
-  const bonusPaid = p.records.some(
-    (x) =>
-      yearOf(x.date) === year && monthOf(x.date) === c.bonusMonth && (x.current.bonus ?? 0) > 0,
-  );
-  if (plan.bonus && !bonusPaid) {
+  const bonusPaidIn = (month: number) =>
+    p.records.some(
+      (x) => yearOf(x.date) === year && monthOf(x.date) === month && (x.current.bonus ?? 0) > 0,
+    );
+  /** One-time cash and bonuses, beside the check each is paid on. */
+  const cash: { row: Paycheck; payment: CashPayment }[] = [];
+  if (c.cashPayments)
+    for (const payment of c.cashPayments) {
+      if (!payment.amount || yearOf(payment.date) !== year || bonusPaidIn(monthOf(payment.date)))
+        continue;
+      const row = rows.find((x) => x.date >= payment.date) ?? rows.at(-1);
+      if (!row) continue;
+      row.bonus += payment.amount;
+      cash.push({ row, payment });
+    }
+  else if (plan.bonus && !bonusPaidIn(c.bonusMonth)) {
     const row =
       rows.find((x) => x.date === p.bonusDate) ??
       rows.find((x) => monthOf(x.date) === c.bonusMonth);
@@ -256,7 +271,7 @@ export function buildCalendar(
   capBenefits(rows, records, c, l, plan.salary + plan.bonus);
   capContributions(rows, c, year, l, warnings);
   const totals = Object.fromEntries(fields.map((k) => [k, sum(rows, k)])) as Amounts;
-  return { rows, totals, warnings, equityTaxes: [] as EquityTax[] };
+  return { rows, totals, warnings, cash, equityTaxes: [] as EquityTax[] };
 }
 export type Calendar = ReturnType<typeof buildCalendar>;
 
@@ -514,10 +529,25 @@ export function applyWithholding(
 ) {
   const l = limits(year, c.tax);
   const t = c.tax;
-  const isCa = t.state === "CA";
+  const places = placesIn(c, year);
+  /** The settings of the state they work in on a date. */
+  const settingsOn = (date: string): TaxSettings =>
+    places ? { ...t, ...places[placeAt(places, monthsInto(date, year))] } : t;
+  /** The rate withheld from a bonus or stock, from every state that taxes some of it. */
+  const stateRate = (shares: number[] | null, chosen: number | null) =>
+    places && shares
+      ? places.reduce(
+          (n, p, i) => n + (shares[i] ?? 0) * supplementalStateRate({ ...t, ...p }, chosen),
+          0,
+        )
+      : supplementalStateRate(t, chosen);
   const sdiRate = caSdiRate(t, year);
   const localRate = positive(t.localRate);
-  const count = schedule.rows.filter((x) => x.kind === "regular").length || 1;
+  // Paychecks are taxed as if every one of the year were like them, even when the job starts partway through it.
+  const count =
+    c.startDate && yearOf(c.startDate) === year
+      ? allPaydays(c, year).length
+      : schedule.rows.filter((x) => x.kind === "regular").length || 1;
   let ssWages = 0;
   let medicareWages = 0;
   let supplemental = 0;
@@ -557,10 +587,11 @@ export function applyWithholding(
         date,
         value,
         federal: supplementalTax(value, t.rsuFederalRate),
-        state: value * (supplementalStateRate(t, t.rsuStateRate) + localRate),
+        state:
+          value * (stateRate(places && vestShares(places, vest, year), t.rsuStateRate) + localRate),
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi: isCa ? value * sdiRate : 0,
+        sdi: settingsOn(date).state === "CA" ? value * sdiRate : 0,
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
@@ -575,9 +606,10 @@ export function applyWithholding(
       row.taxableFederal = federalBase;
       row.ss = toCents(ssOn(payrollBase));
       row.medicare = toCents(medicareOn(payrollBase));
-      row.sdi = isCa
-        ? toCents(Math.max(0, beforeBenefits - row.health + row.hsaEmployer) * sdiRate)
-        : 0;
+      row.sdi =
+        settingsOn(date).state === "CA"
+          ? toCents(Math.max(0, beforeBenefits - row.health + row.hsaEmployer) * sdiRate)
+          : 0;
       row.local = 0;
       withholdIncomeTax(row, federalBase, payrollHsa);
     } else supplemental += row.bonus;
@@ -601,6 +633,8 @@ export function applyWithholding(
   }
 
   function withholdIncomeTax(row: Paycheck, federalBase: number, payrollHsa: number) {
+    const at = settingsOn(row.date);
+    const isCa = at.state === "CA";
     const regularPay = row.salary + row.taxableAllowance + row.imputed;
     const bonusShare = c.retirement.bonusEligible ? row.bonus : 0;
     const regularFederal = Math.max(
@@ -617,7 +651,18 @@ export function applyWithholding(
     const onBonus = supplementalTax(Math.max(0, federalBase - regularFederal), t.bonusFederalRate);
     row.federal = toCents(onRegular + onBonus + t.federalExtra);
 
-    if (t.state === "none" && !t.localRate) row.state = 0;
+    const onBonusState = places
+      ? schedule.cash.reduce(
+          (n, x) =>
+            x.row === row
+              ? n +
+                x.payment.amount *
+                  stateRate(paymentShares(places, x.payment, year), t.bonusStateRate)
+              : n,
+          0,
+        )
+      : row.bonus * stateRate(null, t.bonusStateRate);
+    if (!places && t.state === "none" && !t.localRate) row.state = 0;
     else {
       const stateBase = Math.max(
         0,
@@ -630,7 +675,7 @@ export function applyWithholding(
             ? californiaWithholding(
                 Math.max(0, regularPay - row.traditional - row.health + row.hsaEmployer) * count,
                 year,
-                t,
+                at,
               ) /
                 count +
               regularPay * localRate
@@ -644,10 +689,9 @@ export function applyWithholding(
                   employerHsa: row.hsaEmployer * count,
                 },
                 year,
-                t,
+                at,
               ).state / count;
-      const bonusRate = supplementalStateRate(t, t.bonusStateRate) + localRate;
-      row.state = toCents(onSalary + row.bonus * bonusRate + t.stateExtra);
+      row.state = toCents(onSalary + onBonusState + row.bonus * localRate + t.stateExtra);
     }
     // A real paystub shows the rates actually used.
     const observed = row.withholdingBaseline;

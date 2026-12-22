@@ -1,14 +1,19 @@
-import type { Job, Person, Piece, Step } from "../model/pay";
+import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
-import { isCaliforniaEstimate, limits } from "./taxEngine";
-import type { Espp, Grant, PayInput } from "./types";
-import { addMonths, isoDate, merge, utcDate } from "./util";
+import { monthsInto, overlap, payShares, placeAt } from "./places";
+import { isCaliforniaEstimate, isFederalEstimate, limits } from "./taxEngine";
+import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
+import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
 
-// Turns what someone entered (src/model/pay.ts) into what the math takes in.
+// Turns what someone entered (src/model/pay.ts) into what the math takes in. Percents become fractions here.
 //
-// It describes one year of the job, taxed as if it were one full calendar year. Month 1 of the job year
+// fromPay describes one year of the job, taxed as if it were one full calendar year. Month 1 of the job year
 // lands in January and an anniversary lands on December 31, so stock that vests on it counts in the year
-// just finished. Percents become fractions here.
+// just finished, and pay on it counts in the new year.
+//
+// fromPayTaxYear describes a real calendar year, which can start partway through and follow another job.
+//
+// Both turn every date into months after January 1 of the year described. It's negative for earlier dates.
 
 /** The year whose tax rules are used. California's 2027 tables aren't published, so its tax is labeled an estimate. */
 export const TAX_YEAR = 2027;
@@ -18,7 +23,9 @@ export type Problem =
   | { kind: "missing"; what: "salary" | "state" | "sharePrice" | "jobStart" }
   /** We don't have this state's tax rules, and they haven't given a rate of their own. */
   | { kind: "unsupportedState"; state: string }
-  | { kind: "not100Percent"; pieceId: string };
+  | { kind: "not100Percent"; pieceId: string }
+  /** Only for a real tax year: one before the job starts, or before the first one we have rules for. */
+  | { kind: "taxYear"; why: "beforeJob" | "beforeRules" };
 
 /** Something we assumed or left out, to label wherever the numbers are shown. */
 export type Assumption =
@@ -27,7 +34,12 @@ export type Assumption =
   | "otherIncomeIsSpousePay"
   | "purchasedSharesSoldRightAway"
   | "onePurchaseAYear"
-  | "firstStateAllYear"
+  /** More than one state taxes this year. Other household income moves with them. */
+  | "splitBetweenStates"
+  /** A state whose rules we don't have may still tax stock or bonuses earned there before a move. We leave it out. */
+  | "leftStateStopsTaxing"
+  /** Something paid after leaving California was partly earned there, evenly from when it began to when it's paid. */
+  | "earnedInCalifornia"
   | "statePayrollTaxLeftOut"
   | "typedStateRate"
   /** California hasn't published this year's tax tables, so its income tax uses the last ones, raised for inflation. */
@@ -35,12 +47,29 @@ export type Assumption =
   /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
   | "californiaWithholdingRateEstimated"
   | "onlyFirstMatchCounted"
-  | "payElsewhereLeftOut";
+  /** Years of the job are full years, so pay from another job isn't in them. */
+  | "payElsewhereLeftOut"
+  // The rest are only for a real tax year.
+  /** Pay from another job was earned in the state they lived in as the year began. */
+  | "payElsewhereSameState"
+  /** Nothing went into a 401(k) or HSA at the other job, which shares this year's limits. */
+  | "noSavingsElsewhere"
+  /** A bonus covers the 12 months before it's paid, so the first one is smaller. */
+  | "bonusForMonthsWorked"
+  /** The year's federal tables aren't published, so it uses the last ones, raised for inflation. */
+  | "federalTaxEstimated";
+
+/** Kinds of pay that can be earned in one state and paid in another. */
+export type EarnedPay = "stock" | "stockDiscount" | "bonus" | "oneTimeCash";
 
 export type Translation =
   | {
       ok: true;
       input: PayInput;
+      /** Where their pay is taxed this year, in order. More than one after a move. A rate is there only if it's used. */
+      places: Place[];
+      /** What was partly earned in California and paid this year after leaving it. */
+      earnedInCalifornia: EarnedPay[];
       /** The math has one bonus amount. This is what's in it. */
       cash: { bonus: number; oneTimeCash: number };
       yearlySpending: number | null;
@@ -64,11 +93,75 @@ function monthsBetween(from: string, to: string): number {
 const addsTo100 = (steps: Step[]) =>
   Math.abs(steps.reduce((n, s) => n + s.percent, 0) - 100) < 0.01;
 
-/** The last item to have started by a month of the job, or the earliest one if none has. */
-const inEffect = <T extends { from: number }>(items: T[], month: number): T | undefined =>
-  items.findLast((x) => x.from <= month) ?? items[0];
-
+/** One year of the job, counted from its start date. */
 export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
+  const start = job.start?.value;
+  const toJanuary = 12 * (jobYear - 1);
+  return translate(person, job, {
+    taxYear: TAX_YEAR,
+    isTaxYear: false,
+    start: -toJanuary,
+    // The part of a month in between counts for the months after it.
+    at: (date) => (start ? Math.max(0, monthsBetween(start, date)) : 0) - toJanuary,
+    paid: (months) => {
+      const month = Math.floor(months) - toJanuary;
+      return { month, date: firstOf(TAX_YEAR, month) };
+    },
+    // Stock that vests on the first day counts in the first month.
+    vested: (from, months) => Math.max(1, from + toJanuary + months) - toJanuary,
+    // Month 1 is the month the job starts in.
+    monthOfYear: (month) => (start ? (month - monthOf(start) + 12) % 12 : month - 1),
+  });
+}
+
+/**
+ * A real calendar year: only the pay from the start date on, on its real dates, plus what they earned elsewhere that
+ * year. Needs a start date.
+ */
+export function fromPayTaxYear(person: Person, job: Job, taxYear: number): Translation {
+  const start = job.start?.value;
+  if (!start) return { ok: false, problems: [{ kind: "missing", what: "jobStart" }] };
+  if (taxYear < yearOf(start))
+    return { ok: false, problems: [{ kind: "taxYear", why: "beforeJob" }] };
+  if (taxYear < FIRST_RULES)
+    return { ok: false, problems: [{ kind: "taxYear", why: "beforeRules" }] };
+  const at = (date: IsoDate) => monthsInto(date < start ? start : date, taxYear);
+  return translate(person, job, {
+    taxYear,
+    isTaxYear: true,
+    start: at(start),
+    at,
+    paid: (months) => {
+      const date = addMonths(start, months);
+      return { month: at(date), date };
+    },
+    vested: (_, months, date) => at(addMonths(date && date > start ? date : start, months)),
+    monthOfYear: (month) => month - 1,
+  });
+}
+
+/** The first tax year whose rules we have. */
+const FIRST_RULES = 2026;
+
+/** How dates turn into months after January 1 of the year described. */
+type Calendar = {
+  taxYear: number;
+  isTaxYear: boolean;
+  /** When the job starts. */
+  start: number;
+  at: (date: IsoDate) => number;
+  /** One-time cash, some months after the job starts. */
+  paid: (months: number) => { month: number; date: IsoDate };
+  /** Stock, some months after its grant starts. */
+  vested: (grantStart: number, months: number, grantDate: IsoDate | undefined) => number;
+  /** Where a month such as 3, for March, falls in the year: 0 to 11. */
+  monthOfYear: (month: number) => number;
+};
+
+const firstOf = (year: number, month: number) => addMonths(`${year}-01-01`, month);
+
+function translate(person: Person, job: Job, calendar: Calendar): Translation {
+  const { taxYear, isTaxYear, start } = calendar;
   const problems: Problem[] = [];
   const assumptions = new Set<Assumption>();
   const need = (what: "salary" | "state" | "sharePrice" | "jobStart") => {
@@ -77,139 +170,162 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
   };
   const pieces = <K extends Piece["kind"]>(kind: K) =>
     job.pay.filter((p): p is Extract<Piece, { kind: K }> => p.kind === kind);
-  /** Months from the start of the job. No date means the start itself. */
-  const monthOfJob = (date: { value: string } | null) => {
-    if (!date) return 0;
-    if (job.start) return Math.max(0, monthsBetween(job.start.value, date.value));
-    need("jobStart");
-    return 0;
+  /** No date means the start of the job. */
+  const startOf = (date: { value: IsoDate } | null) => {
+    if (!date) return start;
+    if (!job.start) need("jobStart");
+    return calendar.at(date.value);
   };
-  const startMonth = 12 * (jobYear - 1);
+  /** Part of the year they have the job. */
+  const worked = overlap(start, 12, 0, 12) / 12;
 
   const salaries = pieces("salary")
-    .map((s) => ({ from: monthOfJob(s.start), yearly: s.yearly.value }))
+    .map((s) => ({ from: startOf(s.start), yearly: s.yearly.value }))
     .sort((a, b) => a.from - b.from);
-  /** A raise partway through a year counts for the months after it. */
-  const salaryIn = (year: number) => {
-    const months = Array.from({ length: 12 }, (_, i) => 12 * (year - 1) + i);
-    return months.reduce((n, m) => n + (inEffect(salaries, m)?.yearly ?? 0) / 12, 0);
-  };
-  const salary = salaryIn(jobYear);
+  // The first one counts from the start of the job.
+  const periods = salaries.map((s, i) => ({
+    yearly: s.yearly,
+    from: i ? s.from : start,
+    to: salaries[i + 1]?.from ?? Infinity,
+  }));
+  /** Salary paid between two times. */
+  const salaryBetween = (from: number, to: number) =>
+    periods.reduce((n, s) => n + (s.yearly / 12) * overlap(from, to, s.from, s.to), 0);
+  const add = (values: number[]) => values.reduce((n, v) => n + v, 0);
+  const monthly = (from: number) =>
+    Array.from({ length: 12 }, (_, m) => salaryBetween(from + m, from + m + 1));
+  const salary = add(monthly(0));
   if (!(salary > 0)) need("salary");
 
-  const bonusIn = (year: number) =>
-    pieces("bonus").reduce((n, { amount: { value } }) => {
-      return n + (value.unit === "percent" ? (salaryIn(year) * value.amount) / 100 : value.amount);
-    }, 0);
-  const oneTimeCashIn = (year: number) =>
-    pieces("oneTimeCash").reduce((n, p) => {
-      const inYear = p.payments.value.filter(
-        (s) => Math.floor(s.monthsAfterStart / 12) + 1 === year,
-      );
-      return n + (p.total.value * inYear.reduce((t, s) => t + s.percent, 0)) / 100;
-    }, 0);
+  /** Bonuses in the year, or in the one before it when `year` is -1. */
+  const bonusesIn = (year: 0 | -1): CashPayment[] =>
+    pieces("bonus").flatMap(({ amount: { value }, paidInMonth }) => {
+      const month = calendar.monthOfYear(paidInMonth?.value ?? 3) + 12 * year;
+      // Earned over the 12 months before it's paid.
+      const earnedFrom = Math.max(start, month - 12);
+      const date = firstOf(taxYear, month);
+      const share = value.unit === "percent" ? value.amount / 100 : 0;
+      if (!isTaxYear) {
+        const pay = share ? add(monthly(12 * year)) * share : 0;
+        return [{ date, amount: value.unit === "percent" ? pay : value.amount, earnedFrom }];
+      }
+      const months = Math.max(0, month - earnedFrom);
+      if (months < 12 && value.amount > 0) assumptions.add("bonusForMonthsWorked");
+      const amount =
+        value.unit === "percent"
+          ? salaryBetween(earnedFrom, month) * share
+          : (value.amount * months) / 12;
+      return months > 0 ? [{ date, amount, earnedFrom }] : [];
+    });
+  // Sign-on cash usually has to be paid back by someone who leaves early, so it's earned from the first day.
+  const oneTimeCashIn = (year: 0 | -1): CashPayment[] =>
+    pieces("oneTimeCash").flatMap((p) =>
+      p.payments.value.flatMap((s) => {
+        const { month, date } = calendar.paid(s.monthsAfterStart);
+        const amount = (p.total.value * s.percent) / 100;
+        return month >= 12 * year && month < 12 * year + 12
+          ? [{ date, amount, earnedFrom: start }]
+          : [];
+      }),
+    );
   for (const p of pieces("oneTimeCash"))
     if (!addsTo100(p.payments.value)) problems.push({ kind: "not100Percent", pieceId: p.id });
 
-  const grantsIn = (year: number) =>
-    pieces("stockGrant").map((g): Grant => {
+  /** Every grant, with the steps that vest in the year, or in the one before it when `year` is -1. */
+  const grantsIn = (year: 0 | -1) =>
+    pieces("stockGrant").map((g): Grant & { steps: { elapsed: number; fraction: number }[] } => {
       const price = job.sharePrice?.value ?? g.grantPrice?.value;
       const grantPrice = g.grantPrice?.value ?? price ?? 1;
       const { unit, amount } = g.total.value;
       if (unit === "shares" && price == null) need("sharePrice");
-      const from = monthOfJob(g.start);
+      const from = startOf(g.start);
+      const jobStart = job.start?.value ?? "";
+      const granted = g.start && g.start.value > jobStart ? g.start.value : jobStart;
       return {
         name: g.id,
         value: unit === "shares" ? amount * grantPrice : amount,
         grantPrice,
         vestPrice: price ?? grantPrice,
-        start: `${TAX_YEAR - 1}-12-31`,
+        start: isTaxYear ? granted : `${taxYear - 1}-12-31`,
         months: 12,
         interval: 1,
         saleMode: saleModes[person.choices.whenSharesVest.value],
-        steps: g.vesting.value
-          .map((s) => ({
-            // Stock that vests on the first day counts in the first month.
-            elapsed: Math.max(1, from + s.monthsAfterStart) - 12 * (year - 1),
-            fraction: s.percent / 100,
-          }))
-          .filter((s) => s.elapsed >= 1 && s.elapsed <= 12),
+        earnedFrom: from,
+        steps: g.vesting.value.flatMap((s) => {
+          const month = calendar.vested(from, s.monthsAfterStart, g.start?.value);
+          const fraction = s.percent / 100;
+          // A year of the job includes the anniversary it ends on. A tax year ends the day before January 1.
+          const isIn = isTaxYear
+            ? month >= 12 * year && month < 12 * year + 12
+            : month > 12 * year && month <= 12 * year + 12;
+          return isIn ? [{ elapsed: isTaxYear ? s.monthsAfterStart : month, fraction }] : [];
+        }),
       };
     });
   for (const g of pieces("stockGrant"))
     if (!addsTo100(g.vesting.value)) problems.push({ kind: "not100Percent", pieceId: g.id });
-  const grants = grantsIn(jobYear);
+  const grants = grantsIn(0);
   if (grants.length && !job.sharePrice) assumptions.add("vestsAtGrantPrice");
 
-  const places = job.places
-    .map((p) => ({ from: monthOfJob(p.start), state: p.state.value, rate: p.taxRatePercent }))
-    .sort((a, b) => a.from - b.from);
-  const place = inEffect(places, startMonth);
-  const state = place?.state;
-  const hasRules = state === "CA" || (state != null && noWageTax.includes(state));
-  // A state whose rules we have ignores a typed rate.
-  const typedRate = hasRules ? null : (place?.rate?.value ?? null);
-  if (!state) need("state");
-  else if (typedRate != null) assumptions.add("typedStateRate");
-  else if (!hasRules) problems.push({ kind: "unsupportedState", state });
-  else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
-  // Someone's first place counts from day one, whatever its date.
-  if (places.slice(1).some((p) => p.from > startMonth && p.from < startMonth + 12))
-    assumptions.add("firstStateAllYear");
+  const bonuses = bonusesIn(0);
+  const oneTimeCash = oneTimeCashIn(0);
+  const plan = purchasePlan();
+  const joint = person.filing.value === "marriedJointly";
+  const otherIncome = person.otherHouseholdIncome.value;
+  const elsewhere = person.earnedElsewhere?.value;
+  const earnedElsewhere = isTaxYear && elsewhere?.taxYear === taxYear ? elsewhere.amount : 0;
+  const places = placesThisYear();
 
   if (problems.length) return { ok: false, problems };
 
   const { choices } = person;
-  const bonus = bonusIn(jobYear);
-  const oneTimeCash = oneTimeCashIn(jobYear);
-  if (state === "CA" && isCaliforniaEstimate(TAX_YEAR)) {
-    assumptions.add("californiaTaxEstimated");
-    if (bonus + oneTimeCash > 0 || grants.some((g) => g.steps?.length))
-      assumptions.add("californiaWithholdingRateEstimated");
-  }
   const ownContribution = (salary * choices.percent401k.value) / 100;
   const savings = pieces("employerSavings");
   const matches = savings.flatMap((s) => (s.match401k ? [s.match401k] : []));
   if (matches.length > 1) assumptions.add("onlyFirstMatchCounted");
   const match = matches[0];
-  const matchedPay = Math.min(salary, limits(TAX_YEAR).compensation);
+  const matchedPay = Math.min(salary, limits(taxYear).compensation);
   const matchLimit = match?.limit.value;
   const deductions = (beforeTax: boolean) =>
     pieces("deduction")
       .filter((d) => d.beforeTax.value === beforeTax)
-      .reduce((n, d) => n + d.yearly.value / 12, 0);
+      .reduce((n, d) => n + (d.yearly.value / 12) * worked, 0);
 
-  const joint = person.filing.value === "marriedJointly";
-  const otherIncome = person.otherHouseholdIncome.value;
   if (joint && otherIncome > 0) assumptions.add("otherIncomeIsSpousePay");
-  if (person.earnedElsewhere) assumptions.add("payElsewhereLeftOut");
+  if (elsewhere && !isTaxYear) assumptions.add("payElsewhereLeftOut");
+  if (earnedElsewhere > 0) {
+    if (job.places.length > 1 || places.work[0]?.state !== "none")
+      assumptions.add("payElsewhereSameState");
+    assumptions.add("noSavingsElsewhere");
+  }
+  if (isFederalEstimate(taxYear)) assumptions.add("federalTaxEstimated");
   if (!person.age) assumptions.add("age30");
 
   // From age 50, last year's pay at this job decides whether catch-up contributions must be Roth.
-  const lastYear = jobYear - 1;
-  const paidLastYear = lastYear
-    ? salaryIn(lastYear) +
-      bonusIn(lastYear) +
-      oneTimeCashIn(lastYear) +
-      grantsIn(lastYear).reduce((n, g) => {
-        const vested = (g.steps ?? []).reduce((t, s) => t + s.fraction, 0);
-        return n + (g.value / g.grantPrice) * (g.vestPrice ?? 0) * vested;
-      }, 0)
-    : 0;
+  const paidLastYear =
+    start < 0
+      ? add(monthly(-12)) +
+        add([...bonusesIn(-1), ...oneTimeCashIn(-1)].map((p) => p.amount)) +
+        add(grantsIn(-1).map((g) => worthOf(g, add(g.steps.map((s) => s.fraction)))))
+      : 0;
 
+  const home = places.work[0];
   const input = merge(payDefaults(), {
-    taxYear: TAX_YEAR,
+    taxYear,
     age: person.age?.value ?? 30,
     // Every two weeks from January 8 is always 26 paychecks. Some calendars have 27, such as 2027 from January 1.
-    firstPayday: `${TAX_YEAR}-01-08`,
+    firstPayday: `${taxYear}-01-08`,
+    startDate: isTaxYear && start >= 0 ? job.start?.value : undefined,
     salary,
-    bonusPercent: (bonus + oneTimeCash) / salary,
-    bonusMonth: pieces("bonus")[0]?.paidInMonth?.value ?? 3,
+    salaries: periods,
+    cashPayments: [...bonuses, ...oneTimeCash],
+    earnedElsewhere,
     grants,
+    places: places.work.length > 1 ? places.work : undefined,
     tax: {
       filing: joint ? "married" : "single",
-      state: state === "CA" ? "CA" : typedRate == null ? "none" : "custom",
-      customStateRate: (typedRate ?? 0) / 100,
+      state: home?.state ?? "none",
+      customStateRate: home?.customStateRate ?? 0,
       spouseIncome: joint ? otherIncome : 0,
       otherIncome: joint ? 0 : otherIncome,
     },
@@ -217,7 +333,7 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
       traditional: choices.type401k.value === "traditional" ? ownContribution : 0,
       roth: choices.type401k.value === "roth" ? ownContribution : 0,
       megaEnabled: choices.afterTax401kYearly.value > 0,
-      mega: choices.afterTax401kYearly.value,
+      mega: choices.afterTax401kYearly.value * worked,
       matchRate: (match?.ratePercent.value ?? 0) / 100,
       matchPercent: matchLimit
         ? matchLimit.unit === "percent"
@@ -230,26 +346,160 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     },
     hsa: {
       coverage: choices.hsaCoverage.value === "family" ? "family" : "single",
-      employee: choices.hsaYearly.value,
-      employer: savings.reduce((n, s) => n + (s.hsaYearly?.value ?? 0), 0),
+      employee: choices.hsaYearly.value * worked,
+      employer: savings.reduce((n, s) => n + (s.hsaYearly?.value ?? 0), 0) * worked,
     },
     benefits: { health: deductions(true), otherPosttax: deductions(false) },
-    espp: purchasePlan(),
+    espp: plan,
   });
   const spending = person.monthlySpending;
   return {
     ok: true,
     input,
-    cash: { bonus, oneTimeCash },
+    places: places.taxing,
+    earnedInCalifornia: places.earnedInCalifornia,
+    cash: {
+      bonus: add(bonuses.map((p) => p.amount)),
+      oneTimeCash: add(oneTimeCash.map((p) => p.amount)),
+    },
     yearlySpending: spending ? spending.value * 12 : null,
     assumptions: [...assumptions],
   };
 
+  /** Where they live and work up to the end of this year, and which of those places tax it. */
+  function placesThisYear() {
+    // No date means from the start of the job, just before any other that starts that day.
+    const dated = job.places
+      .map((place) => ({ place, date: place.start?.value ?? job.start?.value ?? "" }))
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || Number(!!a.place.start) - Number(!!b.place.start),
+      )
+      .map(({ place }) => ({
+        place,
+        // In a real tax year, where they lived before the job counts too. It can tax what they earned then.
+        from:
+          place.start && isTaxYear ? monthsInto(place.start.value, taxYear) : startOf(place.start),
+      }));
+    // A year of the job has only the last place they had moved to by its start.
+    const first = isTaxYear
+      ? 0
+      : Math.max(
+          0,
+          dated.findLastIndex((p) => p.from <= start),
+        );
+    const all = dated
+      .slice(first)
+      // One that lasts no time, or less than a month in a year of the job, has nothing to tax.
+      .filter((p, i, list) => !i || p.from < (list[i + 1]?.from ?? Infinity))
+      .filter((p, i) => !i || p.from < 12)
+      .map(({ place, from }) => {
+        const state = place.state.value;
+        const hasRules = state === "CA" || noWageTax.includes(state);
+        // A state whose rules we have ignores a typed rate.
+        const rate = hasRules ? null : (place.taxRatePercent?.value ?? null);
+        const work: WorkPlace = {
+          state: state === "CA" ? "CA" : hasRules ? "none" : "custom",
+          customStateRate: (rate ?? 0) / 100,
+          from,
+        };
+        return { place, hasRules, rate, work };
+      })
+      // Two in a row in one state is no move.
+      .filter(
+        (p, i, list) =>
+          p.place.state.value !== list[i - 1]?.place.state.value || p.rate !== list[i - 1]?.rate,
+      );
+    const work = all.map((p) => p.work);
+    const until = (i: number) => work[i + 1]?.from ?? Infinity;
+
+    // Every payment that a state they left could still tax a part of.
+    const payments = [
+      ...[
+        ...bonuses.map((p) => ({ ...p, kind: "bonus" as EarnedPay })),
+        ...oneTimeCash.map((p) => ({ ...p, kind: "oneTimeCash" as EarnedPay })),
+      ].map(({ kind, amount, date, earnedFrom }) => {
+        const paidAt = monthsInto(date, taxYear);
+        return { kind, amount, paidAt, from: earnedFrom ?? paidAt, to: paidAt };
+      }),
+      ...grants.flatMap((g) =>
+        g.steps.map((s) => {
+          const to = isTaxYear ? monthsInto(addMonths(g.start, s.elapsed), taxYear) : s.elapsed;
+          // An anniversary belongs to the year just finished, so it comes before a move that day.
+          const paidAt = isTaxYear ? to : to - 0.01;
+          return {
+            kind: "stock" as EarnedPay,
+            amount: worthOf(g, s.fraction),
+            paidAt,
+            from: g.earnedFrom ?? to,
+            to,
+          };
+        }),
+      ),
+    ].filter((p) => p.amount > 0);
+    /** The same for stock plan offerings. Their tax isn't withheld, and their prices don't matter here. */
+    const offerings: typeof payments = [];
+    if (plan.enabled) {
+      const began = monthsInto(plan.start ?? `${taxYear}-01-01`, taxYear);
+      const period = plan.periodMonths ?? 12;
+      for (let from = began; from + period <= 12.01; from += period)
+        offerings.push({
+          kind: "stockDiscount",
+          amount: 1,
+          paidAt: from + period - 0.01,
+          from: Math.max(start, from),
+          to: from + period,
+        });
+    }
+    const shareOf = (i: number, p: (typeof payments)[number]) =>
+      payShares(work, p.paidAt, [p.from, p.to])[i] ?? 0;
+    /** Whether they have any pay while they live there this year. */
+    const isHere = (i: number) =>
+      until(i) > Math.max(0, start) ||
+      (until(i) > 0 && otherIncome > 0) ||
+      (earnedElsewhere > 0 && i === placeAt(work, 0));
+    const taxing = all.filter(
+      (_, i) => isHere(i) || [...payments, ...offerings].some((p) => shareOf(i, p) > 0),
+    );
+
+    if (!all.length) need("state");
+    all.forEach(({ place, hasRules, rate }, i) => {
+      const state = place.state.value;
+      if (isHere(i)) {
+        if (rate != null) assumptions.add("typedStateRate");
+        else if (!hasRules) problems.push({ kind: "unsupportedState", state });
+        else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
+      }
+      if (
+        !hasRules &&
+        [...payments, ...offerings].some((p) => p.from < until(i) && p.paidAt >= until(i))
+      )
+        assumptions.add("leftStateStopsTaxing");
+    });
+    if (taxing.length > 1) assumptions.add("splitBetweenStates");
+    const paidAfterLeaving = (p: (typeof payments)[number]) =>
+      work[placeAt(work, p.paidAt)]?.state !== "CA" &&
+      work.some((w, i) => w.state === "CA" && shareOf(i, p) > 0);
+    const earned = [...payments, ...offerings].filter(paidAfterLeaving).map((p) => p.kind);
+    if (earned.length) assumptions.add("earnedInCalifornia");
+    const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
+    if (taxing.some(isCa) && isCaliforniaEstimate(taxYear)) {
+      assumptions.add("californiaTaxEstimated");
+      if (payments.some((p) => all.some((a, i) => isCa(a) && shareOf(i, p) > 0)))
+        assumptions.add("californiaWithholdingRateEstimated");
+    }
+    return {
+      work: taxing.length > 1 ? work : taxing.map((p) => p.work),
+      taxing: taxing.map((p) => (p.hasRules ? { ...p.place, taxRatePercent: null } : p.place)),
+      earnedInCalifornia: [...new Set(earned)],
+    };
+  }
+
   function purchasePlan(): Partial<Espp> {
     const plan = pieces("stockPurchasePlan")[0];
-    if (!plan || !(choices.stockPurchasePercent.value > 0)) return { enabled: false };
+    if (!plan || !(person.choices.stockPurchasePercent.value > 0)) return { enabled: false };
     assumptions.add("purchasedSharesSoldRightAway");
-    const buys = [...new Set(plan.purchaseMonths.value)].sort((a, b) => a - b);
+    const months = plan.purchaseMonths.value.map((m) => calendar.monthOfYear(m) + 1);
+    const buys = [...new Set(months)].sort((a, b) => a - b);
     const last = buys.at(-1) ?? 12;
     const gap = 12 / Math.max(1, buys.length);
     // The math needs evenly spaced purchases. Otherwise, treat the year as one purchase.
@@ -258,12 +508,13 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     const price = job.sharePrice?.value ?? 100;
     return {
       enabled: true,
-      rate: choices.stockPurchasePercent.value / 100,
+      rate: person.choices.stockPurchasePercent.value / 100,
       discount: plan.discountPercent.value / 100,
       lookback: plan.looksBack.value,
       periodMonths: even ? gap : 12,
       // The first day after last year's final purchase.
-      start: isoDate(new Date(utcDate(`${TAX_YEAR - 1}-01-01`).setUTCMonth(last))),
+      start: isoDate(new Date(utcDate(`${taxYear - 1}-01-01`).setUTCMonth(last))),
+      employmentStart: isTaxYear ? job.start?.value : undefined,
       offerPrice: price,
       purchasePrice: price,
       salePrice: price,
@@ -271,5 +522,9 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     };
   }
 }
+
+/** What part of a grant is worth when it vests. */
+const worthOf = (g: Grant, fraction: number) =>
+  (g.value / g.grantPrice) * (g.vestPrice ?? 0) * fraction;
 
 const saleModes = { sellForTax: "cover", sellAll: "sell", keepAll: "hold" } as const;
