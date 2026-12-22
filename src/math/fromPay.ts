@@ -57,6 +57,8 @@ export type Assumption =
   | "newYorkTaxEstimated"
   /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
   | "californiaWithholdingRateEstimated"
+  /** 2026's New York withholding uses 2027's rates. It changes what's withheld, not the tax due. */
+  | "newYorkWithholdingFrom2027"
   | "onlyFirstMatchCounted"
   /** Years of the job are full years, so pay from another job isn't in them. */
   | "payElsewhereLeftOut"
@@ -525,6 +527,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     for (const { work: w } of taxing)
       if (w.state in estimated && isStateEstimate(w.state, taxYear))
         assumptions.add(estimated[w.state as keyof typeof estimated]);
+    if (taxYear < 2027 && taxing.some((p) => p.work.state === "NY"))
+      assumptions.add("newYorkWithholdingFrom2027");
     const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
     if (
       taxing.some((p) => isCa(p) && isStateEstimate("CA", taxYear)) &&

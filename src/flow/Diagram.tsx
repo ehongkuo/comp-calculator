@@ -66,6 +66,7 @@ export function Diagram(props: Drawn & { width: number; text: number }) {
             <button
               key={b.id}
               type="button"
+              data-part={b.id}
               aria-pressed={selected === b.id}
               data-end={isEnd || undefined}
               data-off={(on && !on.has(b.id)) || undefined}

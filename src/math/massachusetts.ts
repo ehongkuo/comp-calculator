@@ -13,7 +13,8 @@ const PAYROLL_TAX_DEDUCTION = 2000;
 
 /** 2027's is from the state's draft. The threshold rises with inflation each year. */
 export const isMassachusettsEstimate = (year: number) => year !== 2026;
-const surtaxStart = (year: number, growth: number) =>
+/** Taxable income past this pays the surtax. We don't cut it for part of a year. */
+export const surtaxStart = (year: number, growth = 0) =>
   year >= 2027 ? 1143700 * (1 + growth) ** (year - 2027) : 1107750;
 
 export type MassachusettsIncome = {

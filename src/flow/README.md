@@ -7,7 +7,10 @@ Where one job's money goes, as a diagram on larger screens and bars on phones.
 ```
 
 It works out everything from those two, and saves nothing. When something needed is missing, it says what instead of
-showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
+showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample, and has no controls or list of guesses.
+
+Pass `edit` to open questions from it. Then tapping a part or a guess tells the screen what to ask, instead of only
+explaining it.
 
 | File                                      | Does                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -16,6 +19,7 @@ showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
 | `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |
+| `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
 ## Rules
@@ -23,7 +27,9 @@ showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample.
 - **One source.** The diagram, bars and table all read the same `Flow` and the same rounded `amounts`.
 - **Money in equals money out** at every part, before and after rounding. The tests check this across thousands of
   made-up packages.
-- **A move:** `places` on each year lists every state that taxes it. California can still tax stock after someone leaves.
+- **A move:** `places` on each year lists every state that taxes it. California, New York
+  and Massachusetts can still tax stock after someone leaves.
+- **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point.

@@ -1,0 +1,329 @@
+import { describe, expect, test } from "vitest";
+import { fromPay } from "../math/fromPay";
+import type { PayRecord } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import { isPayRecord } from "../storage/check";
+import {
+  type Answers,
+  bonusIn,
+  chooseState,
+  has,
+  needsRate,
+  PIECES,
+  paidSteps,
+  read,
+  remove,
+  stockIn,
+  vestingSteps,
+  write,
+} from "./answers";
+import { errorIn, parseNumber, questionsIn, readTyped } from "./questions";
+
+// Every number here is made up.
+type Owner = Parameters<typeof write>[1];
+const change = (record: PayRecord, form: Owner, changes: Partial<Answers>) =>
+  write(record, form, { ...read(record), ...changes });
+const build = (...steps: [Owner, Partial<Answers>][]) =>
+  steps.reduce((record, [form, changes]) => change(record, form, changes), emptyRecord());
+
+const full = () =>
+  build(
+    ["salary", { salary: 150000 }],
+    ["state", { state: "CA" }],
+    ["bonus", { bonus: 12 }],
+    ["stock", { stock: 240000, vesting: "later" }],
+    ["stock", { price: 60, grantPrice: 40 }],
+    ["sales", { sales: "sellAll" }],
+    ["signOn", { signOn: 20000, paid: "split" }],
+    ["k401", { k401: 8, k401Type: "roth", afterTax: 5000 }],
+    ["hsa", { hsa: 3000, hsaCovers: "family" }],
+    ["spending", { spending: 4000 }],
+    ["filing", { filing: "marriedJointly" }],
+    ["age", { age: 41 }],
+  );
+
+test("every answer reads back as it was given, in a record the app can save and work out", () => {
+  const record = full();
+  expect(read(record)).toEqual({
+    salary: 150000,
+    state: "CA",
+    rate: null,
+    city: null,
+    bonus: 12,
+    bonusUnit: "percent",
+    stock: 240000,
+    stockUnit: "dollars",
+    vesting: "later",
+    price: 60,
+    grantPrice: 40,
+    sales: "sellAll",
+    signOn: 20000,
+    paid: "split",
+    k401: 8,
+    k401Type: "roth",
+    afterTax: 5000,
+    hsa: 3000,
+    hsaCovers: "family",
+    spending: 4000,
+    filing: "marriedJointly",
+    age: 41,
+  } satisfies Answers);
+  expect(isPayRecord(record)).toBe(true);
+  const [job] = record.jobs;
+  expect(job && fromPay(record.person, job).ok).toBe(true);
+});
+
+test("changing one group never touches another's answers", () => {
+  const before = read(full());
+  const changes: [Owner, Partial<Answers>][] = [
+    ["salary", { salary: 90000 }],
+    ["state", { state: "TX" }],
+    ["bonus", { bonus: 7000, bonusUnit: "dollars" }],
+    ["stock", { stock: 100000 }],
+    ["signOn", { signOn: 5000 }],
+    ["k401", { k401: 3 }],
+    ["filing", { filing: null }],
+  ];
+  for (const [form, changed] of changes)
+    expect(read(change(full(), form, changed)), form).toEqual({ ...before, ...changed });
+});
+
+test("an answer they skip is our guess, and one they give is theirs", () => {
+  const skipped = build(["stock", { stock: 80000 }], ["k401", { k401: 5 }]);
+  const grant = skipped.jobs[0]?.pay[0];
+  expect(grant).toMatchObject({ vesting: { source: "assumed" } });
+  expect(skipped.person.choices.percent401k).toEqual({ value: 5, source: "typed" });
+  expect(skipped.person.choices.type401k.source).toBe("assumed");
+  const chosen = change(skipped, "stock", { vesting: "even" });
+  expect(chosen.jobs[0]?.pay[0]).toMatchObject({ vesting: { source: "typed" } });
+  // "Not sure" goes back to the guess.
+  expect(change(chosen, "stock", { vesting: null }).jobs[0]?.pay[0]).toEqual(grant);
+});
+
+test("saying there's no 401(k) counts as an answer", () => {
+  const none = build(["k401", { k401: 0 }]);
+  expect(none.person.choices.percent401k).toEqual({ value: 0, source: "typed" });
+  expect(has("k401", read(none))).toBe(true);
+});
+
+test("an answer that didn't change keeps where it came from", () => {
+  const record = full();
+  record.person.choices.percent401k = { value: 8, source: "document" };
+  const { choices } = change(record, "k401", { k401Type: "traditional" }).person;
+  expect(choices.percent401k.source).toBe("document");
+  expect(choices.type401k).toEqual({ value: "traditional", source: "typed" });
+});
+
+test("a missing amount never takes a piece away", () => {
+  const record = full();
+  expect(change(record, "stock", { stock: null, vesting: "front" })).toBe(record);
+  expect(change(record, "bonus", { bonus: null })).toBe(record);
+  expect(change(record, "signOn", { signOn: null, paid: null })).toBe(record);
+});
+
+test("a schedule we have no name for is kept", () => {
+  const record = full();
+  const own = { value: [{ monthsAfterStart: 6, percent: 100 }], source: "document" as const };
+  const pay = record.jobs[0]?.pay.map((p) =>
+    p.kind === "stockGrant" ? { ...p, vesting: own } : p,
+  );
+  const document = { ...record, jobs: record.jobs.map((j) => ({ ...j, pay: pay ?? [] })) };
+  const changed = change(document, "stock", { stock: 90000 });
+  expect(changed.jobs[0]?.pay.find((p) => p.kind === "stockGrant")).toMatchObject({
+    total: { value: { amount: 90000 } },
+    vesting: own,
+  });
+});
+
+test("removing a piece leaves everything else", () => {
+  for (const form of PIECES) {
+    const after = read(remove(full(), form));
+    expect(has(form, after), form).toBe(false);
+    for (const other of PIECES) if (other !== form) expect(has(other, after), other).toBe(true);
+  }
+});
+
+test("schedules add up to 100%, with the yearly split they promise", () => {
+  for (const pattern of ["even", "later", "front"] as const)
+    expect(vestingSteps(pattern).reduce((n, s) => n + s.percent, 0)).toBeCloseTo(100, 8);
+  for (const paid of ["first", "split"] as const)
+    expect(paidSteps(paid).reduce((n, s) => n + s.percent, 0)).toBe(100);
+  const yearly = [1, 2, 3, 4].map((year) =>
+    vestingSteps("later")
+      .filter((s) => Math.ceil(s.monthsAfterStart / 12) === year)
+      .reduce((n, s) => n + s.percent, 0),
+  );
+  expect(yearly).toEqual([5, 15, 40, 40]);
+});
+
+describe("units", () => {
+  const a = read(full());
+  test("a bonus keeps its worth", () => {
+    expect(bonusIn("dollars", a)).toEqual({ bonusUnit: "dollars", bonus: 18000 });
+    expect(bonusIn("percent", { ...a, bonusUnit: "dollars", bonus: 18000 })).toEqual({
+      bonusUnit: "percent",
+      bonus: 12,
+    });
+  });
+  test("switching back gives the same dollars", () => {
+    const b = { ...a, salary: 187000, bonusUnit: "dollars", bonus: 15000 } as const;
+    expect(bonusIn("dollars", { ...b, ...bonusIn("percent", b) }).bonus).toBe(15000);
+    const s = { ...a, stock: 200000, price: 70, grantPrice: null };
+    expect(stockIn("dollars", { ...s, ...stockIn("shares", s) }).stock).toBe(200000);
+  });
+  test("a grant keeps its worth when there's a price, and goes blank when there isn't", () => {
+    expect(stockIn("shares", a)).toEqual({ stockUnit: "shares", stock: 6000 });
+    expect(stockIn("shares", { ...a, price: null, grantPrice: null }).stock).toBeNull();
+  });
+  test("shares without a price change nothing yet", () => {
+    const record = full();
+    expect(change(record, "stock", { stockUnit: "shares", stock: 900, price: null })).toBe(record);
+  });
+});
+
+describe("states", () => {
+  test("only the ones without rules need a rate", () => {
+    expect(["CA", "NY", "MA", "TX", "WA"].map(needsRate)).toEqual(Array(5).fill(false));
+    expect(["OH", "OR", "NJ"].map(needsRate)).toEqual([true, true, true]);
+    expect(needsRate(null)).toBe(false);
+  });
+  test("a rate stays with its state", () => {
+    const start = { ...read(full()), state: "OR", rate: 6 };
+    const [jersey, known] = chooseState(start, "NJ", {});
+    expect(jersey).toEqual({ state: "NJ", rate: null, city: null });
+    expect(chooseState({ ...start, ...jersey }, "OR", known)[0]).toMatchObject({
+      state: "OR",
+      rate: 6,
+    });
+  });
+  test("so does the answer about New York City", () => {
+    const start = { ...read(full()), state: "NY", city: "no" as const };
+    const [texas, known] = chooseState(start, "TX", {});
+    expect(texas.city).toBeNull();
+    expect(chooseState({ ...start, ...texas }, "NY", known)[0].city).toBe("no");
+  });
+  test("New York City is asked about in New York only, and saved with the state", () => {
+    const asked = (state: string) =>
+      questionsIn("basics", { ...read(full()), state }, read(full())).map((q) => q.id);
+    expect(asked("NY")).toEqual(["salary", "state", "city"]);
+    for (const state of ["CA", "MA", "TX"]) expect(asked(state)).toEqual(["salary", "state"]);
+    expect(asked("NJ")).toEqual(["salary", "state", "rate"]);
+
+    const lives = (record: PayRecord) => record.jobs[0]?.places[0]?.livesInNewYorkCity;
+    const york = change(full(), "state", { state: "NY" });
+    expect(lives(york)).toBeNull();
+    const no = change(york, "state", { city: "no" });
+    expect(lives(no)).toEqual({ value: false, source: "typed" });
+    expect(read(no).city).toBe("no");
+    expect(lives(change(no, "state", { city: null }))).toBeNull();
+    expect(lives(change(no, "state", { state: "MA" }))).toBeNull();
+  });
+});
+
+describe("questions", () => {
+  test("never more than three at once", () => {
+    const forms = [
+      "basics",
+      "salary",
+      "state",
+      "stock",
+      "k401",
+      "prices",
+      "signOn",
+      "hsa",
+    ] as const;
+    for (const form of forms)
+      expect(
+        questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
+          .length,
+      ).toBeLessThanOrEqual(3);
+  });
+  test("numbers can be written the way people write them", () => {
+    expect(
+      ["150,000", "$150k", "1.5m", " 12 % ", ".5", "1.525m", "180 000"].map(parseNumber),
+    ).toEqual([150000, 150000, 1500000, 12, 0.5, 1525000, 180000]);
+    for (const text of ["abc", "-5", "1e5", "", "5 5x", "180.000,50", "180.000", "1,50", "."])
+      expect(parseNumber(text)).toBeNaN();
+  });
+  test("a share price or a piece of pay can't be 0", () => {
+    const answers = read(full());
+    for (const [form, id] of [
+      ["prices", "price"],
+      ["prices", "grantPrice"],
+      ["stock", "stock"],
+      ["bonus", "bonus"],
+    ] as const) {
+      const q = questionsIn(form, answers, answers).find((x) => x.id === id);
+      if (q?.kind !== "number") throw new Error(`${id} is a number`);
+      expect(errorIn(q, "0"), id).toMatch(/above \$0|more than 0/);
+    }
+  });
+  test("a typed symbol says which unit it is", () => {
+    const answers = read(full());
+    const bonus = (unit: "percent" | "dollars") => {
+      const [q] = questionsIn("bonus", { ...answers, bonusUnit: unit }, answers);
+      if (q?.kind !== "number") throw new Error("A bonus is a number");
+      return q;
+    };
+    expect(readTyped(bonus("dollars"), "15%")).toEqual({ n: 15, unit: "percent" });
+    expect(readTyped(bonus("percent"), "$400")).toEqual({ n: 400, unit: "dollars" });
+    expect(readTyped(bonus("percent"), "15%")).toEqual({ n: 15 });
+    expect(readTyped(bonus("percent"), "$15%").n).toBeNaN();
+    expect(errorIn(bonus("percent"), "15000")).toBe(
+      "Enter 500% or less, or switch to $ for dollars.",
+    );
+    const [k401] = questionsIn("k401", answers, answers);
+    if (k401?.kind !== "number") throw new Error("A 401(k) percent is a number");
+    expect(errorIn(k401, "$500")).toContain("Enter a number");
+  });
+  test("errors say how to fix it", () => {
+    const [salary] = questionsIn("salary", read(full()), read(full()));
+    if (salary?.kind !== "number") throw new Error("Salary is a number");
+    expect(errorIn(salary, "0")).toContain("above $0");
+    expect(errorIn(salary, "")).toContain("above $0");
+    expect(errorIn(salary, "lots")).toBe("Enter a number, like 150,000 or 150k.");
+    expect(errorIn(salary, "99m")).toBe("Enter 10,000,000 or less.");
+    expect(errorIn(salary, "120k")).toBeNull();
+  });
+});
+
+test("changing the state leaves no other state behind", () => {
+  const record = full();
+  const [job] = record.jobs;
+  if (!job) throw new Error("A full record has a job");
+  const at = (state: string, start: string | null) => ({
+    state: { value: state, source: "typed" as const },
+    taxRatePercent: null,
+    livesInNewYorkCity: null,
+    start: start ? { value: start, source: "typed" as const } : null,
+  });
+  const places = [at("CA", null), at("OR", "2027-07-01")];
+  const moved = { ...record, jobs: [{ ...job, places }] };
+  // Answering again with the same state changes nothing.
+  expect(change(moved, "state", { state: "CA" }).jobs[0]?.places).toEqual(places);
+  expect(change(moved, "state", { state: "TX", rate: null }).jobs[0]?.places).toEqual([
+    at("TX", null),
+  ]);
+});
+
+test("from savings asks about whatever can cause it, four at most", () => {
+  const asks = (some: Partial<Answers>) => {
+    const answers = {
+      ...read(full()),
+      k401: null,
+      afterTax: null,
+      hsa: null,
+      stock: null,
+      ...some,
+    };
+    return questionsIn("shortfall", answers, answers).map((q) => q.id);
+  };
+  expect(asks({})).toEqual(["spending"]);
+  expect(asks({ afterTax: 5000, hsa: 3000 })).toEqual(["afterTax", "hsa", "spending"]);
+  expect(asks({ k401: 8, afterTax: 5000, hsa: 3000, stock: 9000 })).toEqual([
+    "k401",
+    "afterTax",
+    "sales",
+    "spending",
+  ]);
+});

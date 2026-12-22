@@ -10,6 +10,10 @@ export const BAR = 12;
 /** Room for the end labels, to the right of their bars. */
 const END_LABEL = 190;
 const LABEL = 52;
+/** How far a ribbon runs level first, so it doesn't rise through the label above its part. */
+const LEVEL = 84;
+/** Closer than this, there's no room for the level part and the curve. */
+const NEAREST = 176;
 const GAP = 8;
 const GROUP = 20;
 /** How tall the largest total is drawn. */
@@ -19,7 +23,12 @@ const TALLEST = 300;
 export function layout(flow: Flow, width: number, most: number, text = 1): Layout {
   const [label, gap, group] = [LABEL * text, GAP * text, GROUP * text];
   const px = (value: number) => (value / Math.max(1, most)) * TALLEST;
-  const x = { in: 0, pay: width * 0.25, taxes: width * 0.5, out: width - END_LABEL * text };
+  const x = {
+    in: 0,
+    pay: Math.max(width * 0.25, NEAREST * text),
+    taxes: width * 0.5,
+    out: width - END_LABEL * text,
+  };
   const boxes = new Map<PartId, Box>();
   const place = (id: PartId, left: number, y: number) => {
     const height = px(flow.parts[id]);
@@ -29,13 +38,17 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
   // Each end gets room for its label and a 44px target, however small its bar is.
   let y = label;
   let previous: Kind | undefined;
+  let above = 0;
   for (const id of shown(flow, OUTS)) {
     const { kind } = PARTS[id];
     if (previous && previous !== kind) y += group;
+    // The "Taxes" label sits above the first tax, clear of the ribbon to the part before it.
+    if (previous && previous !== kind && kind === "taxes") y = Math.max(y, above + label);
     previous = kind;
     const height = px(flow.parts[id]);
     const slot = Math.max(height, label - gap);
     boxes.set(id, { id, x: x.out, y: y + (slot - height) / 2, height, slotY: y, slot });
+    above = y + (slot + height) / 2;
     y += slot + gap;
   }
   const endsBottom = y;
@@ -54,11 +67,9 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
     place("vesting", x.in, Math.max(y + group, bottom - px(flow.parts.vesting)));
   }
   const taxes = TAXES.flatMap((id) => boxes.get(id) ?? []);
-  const [first, last] = [taxes[0], taxes.at(-1)];
-  if (first && last) {
-    const middle = (first.y + last.y + last.height) / 2;
-    place("taxes", x.taxes, Math.max(label, middle - px(flow.parts.taxes) / 2));
-  }
+  // Level with the first tax, so no ribbon rises through the label above.
+  const [first] = taxes;
+  if (first) place("taxes", x.taxes, first.y);
 
   const used = { out: new Map<PartId, number>(), in: new Map<PartId, number>() };
   const ribbons = flow.links.flatMap((link): Ribbon[] => {
@@ -69,12 +80,13 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
     used.out.set(a.id, left + height);
     used.in.set(b.id, right + height);
     const kind = PARTS[b.id].kind;
+    const rises = PARTS[a.id].side === "in" && b.y + right < a.y + left;
     return [
       {
         from: a.id,
         to: b.id,
         kind: kind === "taxes" || kind === "savings" ? kind : PARTS[a.id].kind,
-        path: ribbon(a.x + BAR, a.y + left, b.x, b.y + right, height),
+        path: ribbon(a.x + BAR, a.y + left, b.x, b.y + right, height, rises ? LEVEL * text : 0),
       },
     ];
   });
@@ -82,10 +94,11 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
   return { boxes: [...boxes.values()], ribbons, height };
 }
 
-function ribbon(x1: number, y1: number, x2: number, y2: number, height: number): string {
-  const middle = (x1 + x2) / 2;
+function ribbon(x1: number, y1: number, x2: number, y2: number, height: number, level: number) {
+  const from = x1 + level;
+  const middle = (from + x2) / 2;
   const n = (v: number) => v.toFixed(2);
-  const curve = (from: number, to: number, end: number) =>
-    `C${n(middle)},${n(from)} ${n(middle)},${n(to)} ${n(end)},${n(to)}`;
-  return `M${n(x1)},${n(y1)}${curve(y1, y2, x2)}V${n(y2 + height)}${curve(y2 + height, y1 + height, x1)}Z`;
+  const curve = (a: number, b: number, end: number) =>
+    `C${n(middle)},${n(a)} ${n(middle)},${n(b)} ${n(end)},${n(b)}`;
+  return `M${n(x1)},${n(y1)}H${n(from)}${curve(y1, y2, x2)}V${n(y2 + height)}${curve(y2 + height, y1 + height, from)}H${n(x1)}Z`;
 }

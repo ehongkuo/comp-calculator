@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { TAX_YEAR } from "../math/fromPay";
+import { type Assumption, TAX_YEAR } from "../math/fromPay";
 import { limits } from "../math/taxEngine";
 import type { Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { explain, guesses, limitText, notes, priceText } from "./words";
+import { explain, guesses, limitText, notes, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -335,6 +335,53 @@ describe("New York and Massachusetts", () => {
       expect(first(known).flow.parts.city > 0).toBe(lives);
     }
   });
+  test("that guess marks federal tax and stock only when the city's tax changes them", () => {
+    const places = [place("NY", null, null)];
+    const marks = (pay: Piece[], who = person) => {
+      const what = job({ places, pay });
+      const year = yearsOf(who, what)[0] as Year;
+      return guesses(who, what, year).find((g) => g.asks?.topic === "state")?.marks;
+    };
+    // Too little state and city tax to deduct on the federal return.
+    expect(marks([{ ...salary, yearly: typed(90000) } as Piece])).toEqual(["city", "taxes"]);
+    // Enough to deduct, so the city's tax lowers federal tax.
+    expect(marks([{ ...salary, yearly: typed(250000) } as Piece])).toEqual([
+      "federal",
+      "city",
+      "taxes",
+    ]);
+    // The city's share of stock is withheld by selling shares.
+    expect(marks([salary, grant("a", 40)])).toContain("stock");
+    const kept = choosing({ whenSharesVest: typed("keepAll") });
+    expect(marks([salary, grant("a", 40)], kept)).not.toContain("stock");
+  });
+  test("only a first place in New York can be asked about", () => {
+    const what = job({
+      start: typed("2026-01-01"),
+      places: [place("CA", null, null), place("NY", null, "2026-07-01")],
+    });
+    const guess = guesses(person, what, first(what)).find((g) => g.text.includes("City"));
+    expect(guess?.marks).toContain("city");
+    expect(guess?.asks).toBeUndefined();
+  });
+  test("what no source settles is said where it can change the numbers", () => {
+    const said = (yearly: number, places: Place[]) => {
+      const pay = [{ ...salary, yearly: typed(yearly) } as Piece, grant("a", 40)];
+      const what = job({ start: typed("2026-01-01"), places, pay });
+      return notes(what, first(what)).join();
+    };
+    const [york, mass] = [place("NY", null, null), place("MA", null, null)];
+    const leave = "family leave contribution";
+    expect(said(80000, [york])).toContain(leave);
+    // Pay alone reaches the most it can take.
+    expect(said(150000, [york])).not.toContain(leave);
+    expect(said(80000, [mass])).not.toContain(leave);
+    const surtax = "adds 4% past $1,143,700";
+    const moved = [mass, place("TX", null, "2026-07-01")];
+    expect(said(1500000, moved)).toContain(surtax);
+    expect(said(1500000, [mass])).not.toContain(surtax);
+    expect(said(300000, moved)).not.toContain(surtax);
+  });
   test("Massachusetts is an estimate, and nothing says a rate is needed", () => {
     const what = job({ places: [place("MA", null, null)] });
     const year = first(what);
@@ -354,4 +401,44 @@ describe("New York and Massachusetts", () => {
     expect(said).toContain("We count the credit");
     expect(say("state", first(what))).toContain("New York and Massachusetts, after a move");
   });
+});
+
+test("a guess about when sign-on cash is paid names the time, and opens its question", () => {
+  const cash: Piece = {
+    kind: "oneTimeCash",
+    id: "sign-on",
+    total: typed(30000),
+    payments: assumed([{ monthsAfterStart: 0, percent: 100 }]),
+  };
+  const what = job({ pay: [salary, cash] });
+  const guess = guesses(person, what, yearsOf(person, what)[0] as Year).find(
+    (g) => g.asks?.topic === "signOn",
+  );
+  expect(guess?.text).toBe("sign-on cash is paid when you start");
+  expect(guess?.asks?.value).toBe("When you start");
+  expect(guess?.marks).toContain("oneTimeCash");
+});
+
+test("every guess about moves and real tax years is explained on the home page", () => {
+  const what = job({
+    start: typed("2026-01-01"),
+    places: [place("CA", null, null), place("OR", 9, "2026-07-01")],
+    pay: [salary, grant("a", 40)],
+  });
+  const who = choosing({}, { otherHouseholdIncome: typed(90000) });
+  const year = yearsOf(who, what)[0] as Year;
+  const texts: Partial<Record<Assumption, string>> = {
+    splitBetweenStates: "your other income moves with you",
+    earnedBeforeMove: "pay earned in two states built up evenly",
+    leftStateStopsTaxing: "a state with a flat rate taxes nothing after a move away",
+    payElsewhereSameState: "the other job was where you lived on January 1",
+    noSavingsElsewhere: "nothing was saved at the other job",
+    bonusForMonthsWorked: "a first bonus covers only the months worked",
+    federalTaxEstimated: "federal tax brackets rise with inflation",
+  };
+  for (const [assumption, text] of Object.entries(texts)) {
+    const only = { ...year, assumptions: [assumption as Assumption] };
+    // No question changes these, so tapping can't open one. "How we worked this out" says them.
+    expect(otherGuesses(guesses(who, what, only)), assumption).toContain(text);
+  }
 });

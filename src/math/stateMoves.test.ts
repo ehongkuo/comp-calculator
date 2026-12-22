@@ -166,6 +166,16 @@ test("in a real tax year, an earlier job in New York has its own family leave li
   expect(taxes.sdi).toBeCloseTo(451.81 + 406.8 + 31.2, 2);
 });
 
+test("2026's New York withholding is labeled, since it uses 2027's rates", () => {
+  const label = (state: string, taxYear: number) => {
+    const t = fromPayTaxYear(person, job([place(state)]), taxYear);
+    return t.ok && t.assumptions.includes("newYorkWithholdingFrom2027");
+  };
+  expect(label("NY", 2026)).toBe(true);
+  expect(label("NY", 2027)).toBe(false);
+  expect(label("CA", 2026)).toBe(false);
+});
+
 test("every split adds up, whatever the states", () => {
   const all = ["CA", "NY", "MA", "TX"];
   for (const from of all)

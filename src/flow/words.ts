@@ -1,5 +1,7 @@
 import { type Assumption, type EarnedPay, type Problem, TAX_YEAR } from "../math/fromPay";
-import type { Job, Person, Place, Step } from "../model/pay";
+import { surtaxStart } from "../math/massachusetts";
+import { paidFamilyLeave } from "../math/newYork";
+import type { Job, Person, Place, Step, Value } from "../model/pay";
 import { STATES } from "../model/states";
 import {
   type Amounts,
@@ -25,7 +27,9 @@ export const dollars = (value: number) =>
 const priceOf = (value: number) =>
   `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(".00", "")}`;
 const priceRange = (prices: number[], change = 0) => {
-  const [low, high] = [prices[0], prices.at(-1)].map((p) => priceOf((p ?? 0) * (1 + change / 100)));
+  const [low = "", high] = [prices[0], prices.at(-1)].map((p) =>
+    priceOf((p ?? 0) * (1 + change / 100)),
+  );
   return low === high ? low : `${low} to ${high}`;
 };
 export const per = (period: Period) => (period === "month" ? "a month" : "a year");
@@ -84,8 +88,18 @@ export function problemText(problem: Problem, job: Job): string {
   }[problem.what];
 }
 
+const isUnsure = (value: Value<unknown> | null) => !value || value.source === "assumed";
+
+/** What someone can change when they tap a guess. */
+export type Topic =
+  "state" | "filing" | "stock" | "prices" | "sales" | "signOn" | "k401" | "hsa" | "age";
 /** One thing we assumed: how to say it after "We assumed", and the amounts it makes a guess. */
-export type Guess = { text: string; marks: PartId[] };
+export type Guess = {
+  text: string;
+  marks: PartId[];
+  /** How the home page lists it, when tapping it can change it. */
+  asks?: { topic: Topic; name: string; value: string };
+};
 
 export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const { choices } = person;
@@ -96,22 +110,51 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     : ["federal"];
   const list: Guess[] = [];
   const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
+  /** A guess they can change. */
+  const ask = (topic: Topic, name: string, value: string, text: string, ...marks: PartId[]) =>
+    list.push({ text, marks, asks: { topic, name, value } });
   const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
   const over = (n: number) => (n > 1 ? `over ${Math.ceil(n)} years` : "within a year");
 
   if (person.filing.source === "assumed")
-    guess(
+    ask(
+      "filing",
+      "Filing status",
+      person.filing.value === "single" ? "Single" : "Together",
       person.filing.value === "single" ? "you file as single" : "you file together",
       ...incomeTaxes,
     );
   for (const p of job.pay) {
     if (p.kind === "stockGrant" && p.vesting.source === "assumed")
-      guess(`stock arrives ${over(years(p.vesting.value))}`, "vesting", "stock", ...TAXES);
-    if (p.kind === "oneTimeCash" && p.payments.source === "assumed")
-      guess(`sign-on cash is paid ${over(years(p.payments.value))}`, "oneTimeCash", ...TAXES);
+      ask(
+        "stock",
+        "Stock arrives",
+        `Evenly ${over(years(p.vesting.value))}`,
+        `stock arrives ${over(years(p.vesting.value))}`,
+        "vesting",
+        "stock",
+        ...TAXES,
+      );
+    if (p.kind === "oneTimeCash" && p.payments.source === "assumed") {
+      const isAtStart = p.payments.value.every((s) => s.monthsAfterStart === 0);
+      const when = over(years(p.payments.value));
+      ask(
+        "signOn",
+        "Sign-on cash paid",
+        isAtStart ? "When you start" : `${when[0]?.toUpperCase()}${when.slice(1)}`,
+        `sign-on cash is paid ${isAtStart ? "when you start" : when}`,
+        "oneTimeCash",
+        ...TAXES,
+      );
+    }
   }
   if (has("vesting") && choices.whenSharesVest.source === "assumed")
-    guess(
+    ask(
+      "sales",
+      "New shares",
+      { sellForTax: "Some sold for tax", sellAll: "All sold", keepAll: "All kept" }[
+        choices.whenSharesVest.value
+      ],
       {
         sellForTax: "some shares are sold to cover tax",
         sellAll: "all shares are sold as they arrive",
@@ -119,20 +162,39 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       }[choices.whenSharesVest.value],
       "stock",
     );
-  if (choices.percent401k.source === "assumed" && !has("k401")) guess("no 401(k)");
+  if (choices.percent401k.source === "assumed" && !has("k401"))
+    ask("k401", "401(k)", "None", "no 401(k)");
   if (choices.type401k.source === "assumed" && has("k401"))
-    guess(`a ${choices.type401k.value} 401(k)`, ...incomeTaxes);
+    ask(
+      "k401",
+      "401(k) type",
+      choices.type401k.value === "roth" ? "Roth" : "Traditional",
+      `a ${choices.type401k.value} 401(k)`,
+      ...incomeTaxes,
+    );
   if (choices.hsaCoverage.source === "assumed" && has("hsa"))
-    guess(`an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`, "hsa");
+    ask(
+      "hsa",
+      "HSA covers",
+      choices.hsaCoverage.value === "self" ? "Just you" : "Your family",
+      `an HSA for ${choices.hsaCoverage.value === "self" ? "one person" : "a family"}`,
+      "hsa",
+    );
 
   const rates = typedRates(year);
   /** Other income is split between states, by when they moved. */
   const moves = changesState(year) && has("otherIncome") && has("state");
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
-    age30: () => (has("k401") || has("afterTax401k") || has("hsa")) && guess("you’re 30"),
+    age30: () => {
+      if (year.limited.length) ask("age", "Your age", "30", "you’re 30");
+      else if (has("k401") || has("afterTax401k") || has("hsa")) guess("you’re 30");
+    },
     vestsAtGrantPrice: () =>
-      guess(
+      ask(
+        "prices",
+        "Share price",
+        priceText(year.prices, 0),
         year.prices.length
           ? `shares are worth their ${priceRange(year.prices)} grant price${year.prices.length > 1 ? "s" : ""}`
           : "shares are worth their grant price",
@@ -162,7 +224,13 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       ),
     // A credit makes up for it, so there's nothing to guess. A note says so.
     taxedByTwoStates: () => {},
-    livesInNewYorkCity: () => guess("you live in New York City", "city"),
+    livesInNewYorkCity: () => {
+      const text = "you live in New York City";
+      // The home page asks about the first place only.
+      if (job.places[0]?.state.value === "NY" && isUnsure(job.places[0].livesInNewYorkCity))
+        ask("state", "Home", "New York City", text, ...year.cityChanges);
+      else guess(text, ...year.cityChanges);
+    },
     leftStateStopsTaxing: () =>
       guess("a state with a flat rate taxes nothing after a move away", "state"),
     statePayrollTaxLeftOut: () => guess("no state payroll tax", "payroll"),
@@ -183,6 +251,14 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       has("vesting") &&
       choices.whenSharesVest.value === "sellForTax" &&
       guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
+    // The same. The tax due follows 2026's own brackets.
+    newYorkWithholdingFrom2027: () =>
+      guess(
+        "New York withholds tax in 2026 at its 2027 rates",
+        ...(has("vesting") && choices.whenSharesVest.value === "sellForTax"
+          ? (["stock"] as const)
+          : []),
+      ),
     onlyFirstMatchCounted: () => guess("one employer 401(k) match"),
     payElsewhereLeftOut: () => guess("no pay from another job this year", "federal", "payroll"),
     payElsewhereSameState: () =>
@@ -196,6 +272,12 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   // The total is as much of a guess as the taxes in it.
   for (const g of list) if (g.marks.some((id) => TAXES.includes(id))) g.marks.push("taxes");
   return list;
+}
+
+/** The guesses no one can change by tapping, in one sentence for "How we worked this out". */
+export function otherGuesses(list: Guess[]): string {
+  const texts = list.filter((g) => !g.asks).map((g) => g.text);
+  return `We also assumed ${new Intl.ListFormat("en-US").format(texts)}.`;
 }
 
 /** Says so when someone asked to save more than the rules allow. */
@@ -316,6 +398,25 @@ export function notes(job: Job, year: Year): string[] {
   if (year.assumptions.includes("massachusettsTaxEstimated"))
     list.push(
       `Massachusetts’ ${TAX_YEAR} tax figures are still a draft. The final ones could change the tax a little.`,
+    );
+  const { salary, bonus, oneTimeCash } = year.flow.parts;
+  const leave = paidFamilyLeave(TAX_YEAR);
+  // Past this much cash pay the contribution stops growing, so stock can't change it.
+  if (
+    year.places.some(isIn("NY")) &&
+    has("vesting") &&
+    salary + bonus + oneTimeCash < leave.most / leave.rate
+  )
+    list.push(
+      "We assume New York’s family leave contribution comes out of stock too. The state doesn’t say, and it’s at most a few hundred dollars a year.",
+    );
+  if (
+    year.places.some(isIn("MA")) &&
+    changesState(year) &&
+    income(year.flow) > surtaxStart(TAX_YEAR)
+  )
+    list.push(
+      `Massachusetts adds 4% past ${dollars(surtaxStart(TAX_YEAR))} of income taxed there. We assume that amount isn’t lowered for part of a year.`,
     );
   for (const { name } of typedRates(year))
     list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);

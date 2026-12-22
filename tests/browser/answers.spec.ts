@@ -1,0 +1,603 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// Answers are never lost, misread or hidden. Every number is made up.
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const editor = (page: Page) => page.locator(".editor");
+const STOCK = "Stock grant, total over 4 years";
+const BONUS = "Yearly bonus";
+
+type Saved = {
+  person: { choices: Record<string, { value: unknown }>; monthlySpending: unknown };
+  jobs: { sharePrice: unknown; pay: { kind: string; [detail: string]: unknown }[] }[];
+};
+const saved = (page: Page): Promise<Saved> =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("comp-calculator") ?? "null"));
+const piece = async (page: Page, kind: string) =>
+  (await saved(page)).jobs[0]?.pay.find((p) => p.kind === kind);
+
+const start = async (page: Page, salary = "150000", state = "CA") => {
+  await page.goto("/");
+  await field(page, "Yearly salary").fill(salary);
+  await field(page, "State you work in").selectOption(state);
+};
+const add = async (page: Page, name: string, label: string, amount: string) => {
+  await button(page, name).click();
+  await field(page, label).fill(amount);
+  await button(page, "Done").click();
+};
+const fullJob = async (page: Page) => {
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await add(page, "Stock", STOCK, "200000");
+  await add(page, "Sign-on cash", "Sign-on or relocation cash", "30000");
+  await add(page, "401(k)", "Share of salary you put in", "8");
+  await add(page, "HSA", "What you put in, per year", "3000");
+};
+
+test.describe("a grant switched to shares", () => {
+  test.beforeEach(async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "200000");
+    await part(page, "vesting").click();
+    await page.getByRole("radio", { name: "Shares" }).check();
+  });
+  const total = { total: { value: { unit: "dollars", amount: 200000 }, source: "typed" } };
+
+  test("is kept when the next answer is how it arrives", async ({ page }) => {
+    await page.getByRole("radio", { name: "More later" }).click();
+    expect(await piece(page, "stockGrant")).toMatchObject(total);
+    await page.keyboard.press("Escape");
+    await expect(part(page, "vesting")).toBeVisible();
+  });
+  test("is kept when the next answer is a share price", async ({ page }) => {
+    await field(page, "Share price today").fill("50");
+    expect(await piece(page, "stockGrant")).toMatchObject(total);
+  });
+  test("is kept when shares are typed and then erased", async ({ page }) => {
+    await field(page, "Share price today").fill("50");
+    await field(page, STOCK).fill("4000");
+    await expect(part(page, "vesting")).toContainText("$4,170");
+    await field(page, STOCK).fill("");
+    await page.getByRole("radio", { name: "More up front" }).click();
+    expect(await piece(page, "stockGrant")).toMatchObject(total);
+    await button(page, "Done").click();
+    await expect(page.getByText("Enter an amount, or choose “Remove stock”.")).toBeVisible();
+  });
+});
+
+test("a share price of $0 is refused", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  const more = page.getByRole("button", { name: /^Show \d more guesses$/ });
+  if (await more.isVisible()) await more.click();
+  await page.locator('[data-topic="prices"]').click();
+  await field(page, "Share price today").fill("0");
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter a share price above $0.")).toBeVisible();
+  expect((await saved(page)).jobs[0]?.sharePrice).toBeNull();
+  await field(page, "Share price today").fill("50");
+  await field(page, "Share price when it was granted").fill("0");
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter a share price above $0, or leave it blank.")).toBeVisible();
+  expect(await piece(page, "stockGrant")).toMatchObject({ grantPrice: null });
+  await expect(part(page, "vesting")).toContainText("$4,170");
+});
+
+test("clearing forgets typed tax rates and unfinished text", async ({ page }) => {
+  await start(page, "150000", "OR");
+  const state = field(page, "State you work in");
+  const rate = field(page, "Your state income tax rate");
+  await rate.fill("9");
+  await state.selectOption("NJ");
+  await state.selectOption("TX");
+  const clear = async () => {
+    await button(page, "Clear my data").click();
+    await button(page, "Yes, clear it").click();
+  };
+  await clear();
+  await field(page, "Yearly salary").fill("150000");
+  await state.selectOption("OR");
+  await expect(rate).toHaveValue("");
+  await field(page, "Yearly salary").fill("180x000");
+  await clear();
+  await expect(field(page, "Yearly salary")).toHaveValue("");
+  await expect(page.getByText("Enter a number, like")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+});
+
+test.describe("behind the open questions", () => {
+  for (const height of [667, 740, 812])
+    test(`every bar stays in view when it's tapped, ${height}px tall`, async ({ page }) => {
+      test.skip(!isPhone(page), "Questions sit beside the flow on wide screens");
+      await page.setViewportSize({ width: 375, height });
+      await fullJob(page);
+      const ids = await page
+        .locator("[data-part]")
+        .evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.part ?? ""));
+      expect(ids.length).toBeGreaterThan(11);
+      for (const id of ids) {
+        await part(page, id).click();
+        await expect(editor(page)).toContainText("a month");
+        await expect(async () => {
+          const [bar, panel] = [
+            await part(page, id).boundingBox(),
+            await editor(page).boundingBox(),
+          ];
+          expect(bar?.y, id).toBeGreaterThanOrEqual(0);
+          expect((bar?.y ?? 0) + (bar?.height ?? 0), id).toBeLessThanOrEqual(panel?.y ?? 0);
+        }).toPass({ timeout: 2000 });
+        await button(page, "Done").click();
+      }
+    });
+
+  test("Tab never lands on something hidden", async ({ page }) => {
+    if (!isPhone(page)) await page.setViewportSize({ width: 640, height: 400 });
+    await fullJob(page);
+    await part(page, "salary").click();
+    let outside = 0;
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Tab");
+      const at = await page.evaluate(() => {
+        const e = document.activeElement;
+        const panel = document.querySelector(".editor");
+        if (!e || e === document.body || !panel || panel.contains(e)) return null;
+        const { top, bottom } = e.getBoundingClientRect();
+        return { name: e.textContent, top, hidden: bottom - panel.getBoundingClientRect().top };
+      });
+      if (!at) continue;
+      outside++;
+      expect(at.hidden, `${at.name} is behind the questions`).toBeLessThanOrEqual(0.5);
+      expect(at.top, `${at.name} is above the screen`).toBeGreaterThanOrEqual(-0.5);
+    }
+    expect(outside).toBeGreaterThan(20);
+  });
+});
+
+test("two tabs can answer the same questions without undoing each other", async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  await add(page, "401(k)", "Share of salary you put in", "8");
+  const other = await context.newPage();
+  await other.goto("/");
+  for (const tab of [page, other]) await part(tab, "k401").click();
+  await field(page, "Extra after-tax 401(k), per year").fill("6000");
+  await other.getByRole("radio", { name: "Roth, taxed now" }).click();
+  const { choices } = (await saved(page)).person;
+  expect(choices.afterTax401kYearly?.value).toBe(6000);
+  expect(choices.type401k?.value).toBe("roth");
+  await expect(field(other, "Extra after-tax 401(k), per year")).toHaveValue("6,000");
+  await expect(page.getByRole("radio", { name: "Roth, taxed now" })).toBeChecked();
+});
+
+test.describe("more going out than comes in", () => {
+  test("asks about everything behind it, including shares kept", async ({ page }) => {
+    await start(page, "60000", "TX");
+    await add(page, "Stock", STOCK, "2000000");
+    await page.locator('[data-topic="sales"]').click();
+    await page.getByRole("radio", { name: "None are sold" }).click();
+    await button(page, "Done").click();
+    await expect(part(page, "cash")).toHaveCount(0);
+    await part(page, "fromSavings").click();
+    await field(page, "Monthly spending").fill("3000");
+    await expect(part(page, "spending")).toContainText("$3,000");
+    await page.getByRole("radio", { name: "All are sold" }).click();
+    await expect(part(page, "fromSavings")).toHaveCount(0);
+    const { person } = await saved(page);
+    expect(person.monthlySpending).toEqual({ value: 3000, source: "typed" });
+    expect(person.choices.whenSharesVest?.value).toBe("sellAll");
+  });
+});
+
+test.describe("a bonus", () => {
+  const amount = async (page: Page) => (await piece(page, "bonus"))?.amount as { value: unknown };
+  test("is worth the same after switching units and back", async ({ page }) => {
+    await start(page, "187000");
+    await button(page, "Bonus").click();
+    await page.getByRole("radio", { name: "Dollars" }).check();
+    await field(page, BONUS).fill("15000");
+    await page.getByRole("radio", { name: "Percent of salary" }).check();
+    await field(page, BONUS).focus();
+    await field(page, BONUS).blur();
+    await page.getByRole("radio", { name: "Dollars" }).check();
+    await expect(field(page, BONUS)).toHaveValue("15,000");
+  });
+  test("follows a typed symbol", async ({ page }) => {
+    await start(page);
+    await button(page, "Bonus").click();
+    await field(page, BONUS).pressSequentially("$4000");
+    await expect(page.getByRole("radio", { name: "Dollars" })).toBeChecked();
+    expect((await amount(page)).value).toEqual({ unit: "dollars", amount: 4000 });
+    await field(page, BONUS).fill("");
+    await field(page, BONUS).pressSequentially("15%");
+    await expect(page.getByRole("radio", { name: "Percent of salary" })).toBeChecked();
+    await button(page, "Done").click();
+    expect((await amount(page)).value).toEqual({ unit: "percent", amount: 15 });
+  });
+  test("too large for a percent points to dollars, and leaves nothing half typed", async ({
+    page,
+  }) => {
+    await start(page);
+    await button(page, "Bonus").click();
+    await field(page, BONUS).pressSequentially("15000");
+    await button(page, "Done").click();
+    await expect(page.getByText("Enter 500% or less, or switch to $ for dollars.")).toBeVisible();
+    expect(await piece(page, "bonus")).toBeUndefined();
+  });
+});
+
+test("the first click after a mistake counts", async ({ page }) => {
+  await start(page);
+  await button(page, "Bonus").click();
+  await field(page, BONUS).fill("abc");
+  // A person's click: the button is wherever it was when they pressed.
+  const box = await button(page, "Cancel").or(button(page, "Done")).last().boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 8, (box?.y ?? 0) + 8);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(editor(page)).toHaveCount(0);
+
+  // The add buttons below are checked the same way.
+  await button(page, "Stock").click();
+  await field(page, STOCK).fill("abc");
+  const chip = editor(page).getByRole("button", { name: "HSA" });
+  await chip.scrollIntoViewIfNeeded();
+  const at = await chip.boundingBox();
+  await page.mouse.move((at?.x ?? 0) + 8, (at?.y ?? 0) + 8);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(field(page, STOCK)).toBeFocused();
+  await expect(page.getByText("Enter a number, like 200,000 or 200k.")).toBeVisible();
+});
+
+test("a number that could be read two ways is questioned", async ({ page }) => {
+  await start(page);
+  await part(page, "salary").click();
+  await field(page, "Yearly salary").fill("180.000,50");
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter a number, like 150,000 or 150k.")).toBeVisible();
+  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 150000 } });
+});
+
+test("a salary can be erased and typed again without losing the field", async ({ page }) => {
+  await start(page);
+  const salary = field(page, "Yearly salary");
+  await salary.click();
+  await salary.fill("");
+  await expect(salary).toBeFocused();
+  await salary.pressSequentially("90000");
+  await expect(salary).toHaveValue("90000");
+  await expect(part(page, "salary")).toContainText("$7,500");
+});
+
+test("Escape keeps a small salary", async ({ page }) => {
+  await start(page);
+  await part(page, "salary").click();
+  await field(page, "Yearly salary").fill("9000");
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
+  await expect(part(page, "salary")).toContainText("$750");
+});
+
+test("Done asks for the amount when only a schedule was chosen", async ({ page }) => {
+  await start(page);
+  await button(page, "Stock").click();
+  await page.getByRole("radio", { name: "More later" }).click();
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter an amount, like 200,000 or 200k.")).toBeVisible();
+  await expect(field(page, STOCK)).toBeFocused();
+  await field(page, STOCK).fill("200k");
+  await button(page, "Done").click();
+  // 5% of it in year 1.
+  await expect(part(page, "vesting")).toContainText("$830");
+});
+
+async function expectClearLabels(page: Page) {
+  for (const width of [1040, 1100, 1180, 1280, 1500]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(async () => {
+      const crossed = await page.evaluate(() => {
+        const paths = [...document.querySelectorAll<SVGPathElement>(".flow-diagram path")];
+        const svg = document.querySelector(".flow-diagram svg")?.getBoundingClientRect();
+        return [...document.querySelectorAll(".flow-diagram button")].flatMap((label) => {
+          // The letters themselves, without the space above and below them.
+          const lines = [...label.querySelectorAll(":scope > span, small")].map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            const text = [...range.getClientRects()].filter((r) => r.height > 5);
+            return {
+              left: Math.min(...text.map((r) => r.left)),
+              right: Math.max(...text.map((r) => r.right)),
+              top: Math.min(...text.map((r) => r.top)) + 4,
+              bottom: Math.max(...text.map((r) => r.bottom)) - 4,
+            };
+          });
+          const isCrossed = lines.some(({ left, right, top, bottom }) => {
+            for (let x = left; x <= right; x += 3)
+              for (const y of [top, bottom])
+                if (
+                  paths.some((p) =>
+                    p.isPointInFill(new DOMPoint(x - (svg?.x ?? 0), y - (svg?.y ?? 0))),
+                  )
+                )
+                  return true;
+            return false;
+          });
+          return isCrossed ? [label.textContent] : [];
+        });
+      });
+      expect(crossed, `${width}px wide`).toEqual([]);
+    }).toPass({ timeout: 1500 });
+  }
+}
+
+test("no ribbon crosses a label", async ({ page }) => {
+  test.skip(isPhone(page), "Phones have bars");
+  await start(page);
+  await expectClearLabels(page);
+  await add(page, "Bonus", BONUS, "10");
+  await expectClearLabels(page);
+  await page.evaluate(() => localStorage.clear());
+  await fullJob(page);
+  await expectClearLabels(page);
+});
+
+test("sign-on cash says when it's paid, and marks it until that's answered", async ({ page }) => {
+  await start(page);
+  await button(page, "Sign-on cash").click();
+  await expect(page.getByText("We’ll assume all of it when you start.")).toBeVisible();
+  await field(page, "Sign-on or relocation cash").fill("24000");
+  await button(page, "Done").click();
+  await expect(part(page, "oneTimeCash")).toContainText("$2,000");
+  await expect(part(page, "oneTimeCash")).toContainText("guess");
+  await page.locator('[data-topic="signOn"]').click();
+  await page.getByRole("radio", { name: "Half when you start, half a year later" }).click();
+  await expect(part(page, "oneTimeCash")).toContainText("$1,000");
+  await expect(part(page, "oneTimeCash")).not.toContainText("guess");
+  await button(page, "Done").click();
+  await expect(page.locator('[data-topic="signOn"]')).toHaveCount(0);
+});
+
+test("a saved move is explained, and choosing another state replaces it", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "");
+    const typed = (value: unknown) => ({ value, source: "typed" });
+    record.jobs[0].start = typed("2026-01-01");
+    record.jobs[0].places.push({
+      state: typed("WA"),
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      start: typed("2026-07-01"),
+    });
+    localStorage.setItem("comp-calculator", JSON.stringify(record));
+  });
+  await page.reload();
+  await page.getByText("How we worked this out").click();
+  await expect(page.getByText(/^We also assumed .*built up evenly/)).toBeVisible();
+  await part(page, "state").click();
+  await expect(editor(page)).toContainText("after a move");
+  await field(page, "State you work in").selectOption("TX");
+  await expect(part(page, "state")).toHaveCount(0);
+  const [job] = (await saved(page)).jobs as unknown as { places: unknown[] }[];
+  expect(job?.places).toEqual([
+    {
+      state: { value: "TX", source: "typed" },
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      start: null,
+    },
+  ]);
+});
+
+test("New York City is asked about in New York only, and not sure is a marked guess", async ({
+  page,
+}) => {
+  const city = page.getByRole("group", { name: "Do you live in New York City?" });
+  const pick = (name: string) => city.getByRole("radio", { name, exact: true }).click();
+  await start(page, "150000", "NY");
+  await expect(city.getByRole("radio", { name: "Not sure" })).toBeChecked();
+  await expect(part(page, "city")).toContainText("guess");
+  await expect(page.locator('[data-topic="state"]')).toBeVisible();
+  await expect(page.locator(".basics .field")).toHaveCount(3);
+  await page.screenshot({
+    path: `screenshots/home-new-york-${page.viewportSize()?.width}px.png`,
+    fullPage: true,
+  });
+  await pick("Yes");
+  await expect(page.locator('[data-topic="state"]')).toHaveCount(0);
+  await expect(part(page, "city")).toBeVisible();
+  await pick("No");
+  await expect(part(page, "city")).toHaveCount(0);
+  // Another state doesn't ask, and coming back brings the answer back.
+  await field(page, "State you work in").selectOption("MA");
+  await expect(city).toHaveCount(0);
+  await expect(part(page, "state")).toBeVisible();
+  await field(page, "State you work in").selectOption("NY");
+  await expect(city.getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await page.reload();
+  await expect(part(page, "city")).toHaveCount(0);
+  await expect(part(page, "state")).toBeVisible();
+});
+
+test("tapping the guess about New York City asks the question", async ({ page }) => {
+  await start(page, "150000", "NY");
+  await page.locator('[data-topic="state"]').click();
+  await expect(editor(page).getByText("Do you live in New York City?")).toBeVisible();
+  await expect(part(page, "state")).toBeInViewport();
+  await page.screenshot({
+    path: `screenshots/home-new-york-asked-${page.viewportSize()?.width}px.png`,
+  });
+  await page.getByRole("radio", { name: "No", exact: true }).click();
+  await button(page, "Done").click();
+  await expect(part(page, "city")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^State New York, outside the city$/ }),
+  ).toBeVisible();
+});
+
+test("answers saved before New York had rules still load, and use them", async ({ page }) => {
+  await start(page, "150000", "NY");
+  await add(page, "Stock", STOCK, "200000");
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "");
+    record.version = 1;
+    const [place] = record.jobs[0].places;
+    // The page used to ask for a rate, and had no question about the city.
+    place.taxRatePercent = { value: 6, source: "typed" };
+    delete place.livesInNewYorkCity;
+    localStorage.setItem("comp-calculator", JSON.stringify(record));
+  });
+  await page.reload();
+  await expect(part(page, "vesting")).toBeVisible();
+  await expect(part(page, "city")).toContainText("guess");
+  await expect(page.getByRole("button", { name: /^State New York$/ })).toBeVisible();
+  await expect(page.getByText("a flat 6% state tax")).toHaveCount(0);
+});
+
+test("turning or resizing the screen keeps the question about clearing", async ({ page }) => {
+  await start(page);
+  await button(page, "Clear my data").click();
+  for (const width of [1280, 900, 1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.getByText("Clear everything you entered?")).toBeFocused();
+  }
+  await button(page, "Yes, clear it").click();
+  await expect(page.getByText("Your data is cleared.")).toBeFocused();
+  // Turning the screen again shows it without needing another tap.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByText("Your data is cleared.")).toBeVisible();
+});
+
+test("an erased 401(k) percent asks for a number, even with an after-tax amount", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "401(k)", "Share of salary you put in", "8");
+  await part(page, "k401").click();
+  await field(page, "Extra after-tax 401(k), per year").fill("5000");
+  await button(page, "Done").click();
+  await part(page, "k401").click();
+  await field(page, "Share of salary you put in").fill("");
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter a number, or 0 if you put in nothing.")).toBeVisible();
+  await expect(field(page, "Share of salary you put in")).toBeFocused();
+  await field(page, "Share of salary you put in").fill("0");
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+  const { choices } = (await saved(page)).person;
+  expect([choices.percent401k?.value, choices.afterTax401kYearly?.value]).toEqual([0, 5000]);
+});
+
+test("a first salary being corrected never brings the sample back", async ({ page }) => {
+  await page.goto("/");
+  await field(page, "State you work in").selectOption("CA");
+  const salary = field(page, "Yearly salary");
+  const sample = page.getByRole("heading", { name: /^Sample:/ });
+  await salary.pressSequentially("140000");
+  await expect(sample).toHaveCount(0);
+  await salary.press("x");
+  await expect(sample).toHaveCount(0);
+  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
+  for (let i = 0; i < 4; i++) await salary.press("Backspace");
+  await expect(salary).toHaveValue("140");
+  await expect(sample).toHaveCount(0);
+  await page.reload();
+  await expect(sample).toHaveCount(0);
+  await expect(part(page, "salary")).toBeVisible();
+});
+
+test("closing without an amount keeps none of the other choices", async ({ page }) => {
+  await start(page);
+  await button(page, "401(k)").click();
+  await page.getByRole("radio", { name: "Roth, taxed now" }).click();
+  await expect(page.getByRole("radio", { name: "Roth, taxed now" })).toBeChecked();
+  await button(page, "Cancel").click();
+  await button(page, "HSA").click();
+  await page.getByRole("radio", { name: "Me and family" }).click();
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
+  const { choices } = (await saved(page)).person;
+  expect(choices.type401k).toEqual({ value: "traditional", source: "assumed" });
+  expect(choices.hsaCoverage).toEqual({ value: "self", source: "assumed" });
+  // Chosen first, it's saved along with the amount.
+  await button(page, "401(k)").click();
+  await page.getByRole("radio", { name: "Roth, taxed now" }).click();
+  await field(page, "Share of salary you put in").fill("8");
+  await button(page, "Done").click();
+  expect((await saved(page)).person.choices.type401k?.value).toBe("roth");
+});
+
+test("a bonus removed in another tab stays removed", async ({ page, context }) => {
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await part(page, "bonus").click();
+  await field(page, BONUS).fill("12");
+  const other = await context.newPage();
+  await other.goto("/");
+  await part(other, "bonus").click();
+  await button(other, "Remove bonus").click();
+  await expect(part(page, "bonus")).toHaveCount(0);
+  await field(page, BONUS).press("End");
+  await field(page, BONUS).press("x");
+  await expect(field(page, BONUS)).toHaveValue("12x");
+  expect(await piece(page, "bonus")).toBeUndefined();
+});
+
+test("a grant switched to shares and back shows its saved amount", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await part(page, "vesting").click();
+  await page.getByRole("radio", { name: "Shares" }).check();
+  await expect(field(page, STOCK)).toHaveValue("");
+  await page.getByRole("radio", { name: "Dollars" }).check();
+  await expect(field(page, STOCK)).toHaveValue("200,000");
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+});
+
+test("tapping a bar that barely shows above the questions opens it", async ({ page }) => {
+  test.skip(!isPhone(page), "Questions sit beside the flow on wide screens");
+  await fullJob(page);
+  await part(page, "cash").click();
+  await expect(editor(page)).toContainText("a month");
+  const target = part(page, "federal");
+  await expect(async () => {
+    const [bar, panel] = [await target.boundingBox(), await editor(page).boundingBox()];
+    const by = (bar?.y ?? 0) + 12 - (panel?.y ?? 0);
+    await page.evaluate((top) => scrollBy({ top, behavior: "instant" }), by);
+    expect(Math.abs(by)).toBeLessThan(1);
+  }).toPass({ timeout: 3000 });
+  const bar = await target.boundingBox();
+  await page.mouse.move(200, (bar?.y ?? 0) + 6);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(editor(page).getByRole("heading").first()).toHaveText("Federal income tax");
+});
+
+test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) => {
+  await start(page, "30000", "TX");
+  await button(page, "401(k)").click();
+  await field(page, "Extra after-tax 401(k), per year").fill("29000");
+  await button(page, "Done").click();
+  await add(page, "HSA", "What you put in, per year", "4000");
+  await part(page, "fromSavings").click();
+  await expect(field(page, "Monthly spending")).toBeVisible();
+  await field(page, "What you put in an HSA, per year").fill("3000");
+  // Emptying a field doesn't take its question away.
+  const afterTax = field(page, "Extra after-tax 401(k), per year");
+  await afterTax.fill("");
+  await expect(afterTax).toBeFocused();
+  await expect(part(page, "fromSavings")).toHaveCount(0);
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+});

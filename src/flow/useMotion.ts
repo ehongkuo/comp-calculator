@@ -31,9 +31,9 @@ export function useMotion(target: Picture) {
         longest: mix(from.longest, target.longest),
       }
     : target;
-  const animate = () => {
+  const animate = (start = picture) => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
-    setFrom(picture);
+    setFrom(start);
     setProgress(0);
   };
   return { picture, animate, stop: () => setFrom(null) };

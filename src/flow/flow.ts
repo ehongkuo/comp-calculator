@@ -64,17 +64,27 @@ export type Year = {
   limited: PartId[];
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
   prices: number[];
+  /** What would change if they turn out to live outside New York City. Empty once they've said. */
+  cityChanges: PartId[];
 };
 export type Years = { ok: true; years: Year[] } | { ok: false; problems: Problem[] };
 
 /** Every year of the job worth showing. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
 export function flowYears(person: Person, job: Job, priceChange = 0): Years {
   const years: Year[] = [];
+  const outside = outsideTheCity(job);
   for (let year = 1; year <= yearCount(job); year++) {
     const translated = fromPay(person, job, year);
     if (!translated.ok) return translated;
-    const pay = calculatePay(atPrice(translated.input, 1 + priceChange));
-    const flow = toFlow(pay, translated.cash, translated.yearlySpending ?? 0);
+    const flowOf = ({ input, cash, yearlySpending }: typeof translated) => {
+      const pay = calculatePay(atPrice(input, 1 + priceChange));
+      return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
+    };
+    const { pay, flow } = flowOf(translated);
+    const other = translated.assumptions.includes("livesInNewYorkCity")
+      ? fromPay(person, outside, year)
+      : null;
+    const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
       assumptions: translated.assumptions,
@@ -84,10 +94,23 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
       prices: sharePrices(job, translated.input),
+      cityChanges: [...TAXES, "stock" as const].filter((id) =>
+        isShown(Math.abs(flow.parts[id] - without[id])),
+      ),
     });
   }
   return { ok: true, years };
 }
+
+/** The same job, with every guess about New York City turned the other way. */
+const outsideTheCity = (job: Job): Job => ({
+  ...job,
+  places: job.places.map((p) =>
+    p.livesInNewYorkCity && p.livesInNewYorkCity.source !== "assumed"
+      ? p
+      : { ...p, livesInNewYorkCity: { value: false, source: "assumed" } },
+  ),
+});
 
 /** How the math's warnings name the savings a limit can cut. */
 const LIMITED: [string, PartId][] = [
