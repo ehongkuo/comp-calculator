@@ -3,3 +3,41 @@
 See where every dollar of your salary, bonus and stock goes: through taxes and savings, to where it ends up.
 
 Early work in progress.
+
+## Run it
+
+You need [Node](https://nodejs.org) 24 or newer.
+
+```sh
+git config core.hooksPath .githooks                  # once, turns on the personal data check
+npm install                                          # once
+npx playwright install --only-shell chromium         # once, the browser the checks use
+npm run dev                                          # opens the app at the address it prints
+```
+
+## Check it
+
+`npm run check` runs everything below, in order, and stops at the first problem. Pull requests run the same command.
+
+| Check | Command |
+|---|---|
+| Personal data | `npm run check:private` |
+| Types | `npm run check:types` |
+| Lint and formatting | `npm run check:lint` (`npm run fix` repairs most of it) |
+| Unit tests | `npm run check:unit` |
+| Build | `npm run build` |
+| Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
+
+Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
+"App checks" run and find them under Artifacts at the bottom of its summary.
+
+## Where things go
+
+| Folder | Holds |
+|---|---|
+| `src/styles/tokens.css` | Colors, type, spacing and corners from [DESIGN.md](DESIGN.md) |
+| `src/math/` | Tax and pay math |
+| `src/storage/` | Saved data |
+| `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
+
+The typeface, Hanken Grotesk, is in `src/fonts/` under the [SIL Open Font License](src/fonts/OFL.txt).

@@ -1,0 +1,39 @@
+/* The look from DESIGN.md, defined once. Use these everywhere, never one-off values.
+   tokens.test.ts fails if this file and DESIGN.md disagree. */
+:root {
+  --font: "Hanken Grotesk", system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* In rem, so text follows the browser's own size setting. 1rem is normally 16px. */
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-24: 1.5rem;
+  --text-32: 2rem;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-64: 64px;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  --color-page: #f5f6f4;
+  --color-surface: #ffffff;
+  --color-line: #d8ddd9;
+  --color-text: #16211d;
+  --color-text-quiet: #56625d;
+  --color-control: #17453a;
+
+  /* Stock and taxes are below 4.5 to 1 contrast, so don't use them for text. */
+  --color-cash: #1f5a4b;
+  --color-stock: #b1873a;
+  --color-savings: #476a98;
+  --color-taxes: #b5634d;
+}

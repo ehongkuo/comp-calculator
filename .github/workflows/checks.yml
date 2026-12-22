@@ -1,0 +1,33 @@
+name: App checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run check
+      # Not zipped, so each one opens in the browser from the run's summary page.
+      - name: Phone screenshot
+        if: ${{ !cancelled() && hashFiles('screenshots/phone-375px.png') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: screenshots/phone-375px.png
+          archive: false
+      - name: Desktop screenshot
+        if: ${{ !cancelled() && hashFiles('screenshots/desktop-1280px.png') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: screenshots/desktop-1280px.png
+          archive: false

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+screenshots/
+test-results/
 .DS_Store
 .env*
 
