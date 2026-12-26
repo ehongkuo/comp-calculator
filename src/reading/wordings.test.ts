@@ -8,6 +8,30 @@ const foundIn = (text: string) =>
   Object.fromEntries(readPay(linesOf(text)).found.map(({ id, value }) => [id, value]));
 
 const BLANK: Record<string, string[]> = {
+  "words like ordinary layouts, that mean something else": [
+    "You will work at our client's office in Reno, Nevada.",
+    "You will work at our customer site in Reno, Nevada.",
+    "You will interview at our laboratory in Rochester, New York.",
+    "We offer you a role supporting the team at our plant in Rochester, New York.",
+    "We offer you the job, and the wider group sits at our plant in Rochester, New York.",
+    "We confirm you will replace Pat, who served as Port Trainee in Mobile, Alabama.",
+    "Where: Austin, TX or Boise, ID",
+    "Office: Hartford, Connecticut or remote",
+    "Base pay: 156k to 170k",
+    "Base pay: 156k CAD",
+    "Budget for team: 156k",
+    "Because your current salary is high, you will receive a sign-on bonus of $7,500 if you stay a year.",
+    "In addition to what they pay, you will receive a bonus of 10% of their profits.",
+    "You will earn up to one hundred twenty thousand dollars ($120,000) each year.",
+    "You'd get a salary of $158,500 if you passed the exam.",
+    "You'd asked for a salary of $158,500.",
+    "Target bonus (12.5%) $16,000 or $20,000",
+    "Sign-on bonus (one time) $12,000 or more",
+    "Equity - $60K in RSUs, vests over 3 yrs",
+    "Sign-on bonus: $9,000 in exchange for your bonus",
+    "Your bonus target under the old plan will be 14%.",
+    "Weekly payroll\nPaid every two weeks\nPay date 05/22/2026\nDescription  HRS  Amount  YTD Amount\nRegular  40.00  1,450.00  30,450.00\nNet pay  1,130.53  23,741.13",
+  ],
   "words like ones we read, that mean something else": [
     "You will receive a sign-on bonus of $20,000 one time in stock.",
     "You will be granted RSUs worth $80,000, vesting over four years for each year of service.",
@@ -301,6 +325,63 @@ test.each<[string, Record<string, string>]>([
   ],
   [
     "Pay cycle: Semi-monthly\nPeriod: 08/16/2026 - 08/31/2026\nBase salary: 124,800.00 per year\nEARNINGS   CURRENT   YTD\nRegular Pay   5,200.00   83,200.00\nNet Pay   3,377.68   54,042.88",
+    { salary: "$124,800" },
+  ],
+  ["You will work at our laboratory in Rochester, New York.", { state: "New York" }],
+  ["You will work on our main campus in Des Moines, Iowa.", { state: "Iowa" }],
+  ["You will join our Denver, Colorado newsroom on May 3, 2027.", { state: "Colorado" }],
+  ["We are pleased to appoint you as Port Trainee in Mobile, Alabama.", { state: "Alabama" }],
+  [
+    "We offer you the Engineer position at our fabrication site in Albany, New York.",
+    { state: "New York" },
+  ],
+  ["- Where: our Boulder, Colorado office, three days a week in person", { state: "Colorado" }],
+  ["Where: Austin, TX, with two work-from-home days a week", { state: "Texas" }],
+  [
+    "Office: 3rd floor, Hartford, Connecticut (hybrid, Tuesdays to Thursdays on site)",
+    { state: "Connecticut" },
+  ],
+  ["location = Chicago, IL (hybrid, Tues-Thurs in the Loop office)", { state: "Illinois" }],
+  ["You'll be fully remote, working from your home in Portland, Oregon.", { state: "Oregon" }],
+  ["Base pay: 156k\nSign on: 20k", { salary: "$156,000", signOn: "$20,000" }],
+  [
+    "Base Salary : USD 122,500 p.a.\nSign-On Award : USD 18,000 cash, paid once within 45 days of joining",
+    { salary: "$122,500", signOn: "$18,000" },
+  ],
+  [
+    "Sign-on bonus (one time) ........ $12,000\nTarget bonus (12.5%) ....... $16,000",
+    { signOn: "$12,000", bonus: "12.5% of salary" },
+  ],
+  [
+    "Because this role has been hard to fill, you will also receive a sign-on bonus of $7,500, less taxes.",
+    { signOn: "$7,500" },
+  ],
+  [
+    "You will earn one hundred twenty thousand dollars ($120,000) each year, paid biweekly in arrears.",
+    { salary: "$120,000" },
+  ],
+  [
+    "You will be paid $3,480.00 every two weeks, which is equal to an annual salary of $90,480.00.",
+    { salary: "$90,480" },
+  ],
+  ["You'd join us as Senior Manager on a salary of $158,500.", { salary: "$158,500" }],
+  ["Your bonus target under the corporate plan will be 14%.", { bonus: "14% of salary" }],
+  ["Joining award   $20,000, once only, with your first paycheck", { signOn: "$20,000" }],
+  ["Equity - $60K in RSUs, vests over 4 yrs", { stock: "$60,000" }],
+  [
+    "Dear Lee,\nThis letter confirms our offer.\nAnnual salary:   $83,000\nPay frequency:   Biweekly (26 pay dates)\nVacation accrues each pay period.\nBonus opportunity:   $6,500 per year at target",
+    { salary: "$83,000", bonus: "$6,500" },
+  ],
+  [
+    "Weekly payroll\nPay date 05/22/2026\nDescription  HRS  Amount  YTD Amount\nRegular  40.00  1,450.00  30,450.00\nNet pay  1,130.53  23,741.13",
+    { salary: "$75,400" },
+  ],
+  [
+    "Pay schedule: Semi-monthly\nPeriod: 08/16/2026 - 08/31/2026\nEarnings  Current  YTD\nSalary  5,200.00  83,200.00\nHSA Employee  100.00  1,600.00\nNet pay  3,900.00  62,400.00\nHSA election: $2,400.00 for the year",
+    { salary: "$124,800", hsa: "$2,400" },
+  ],
+  [
+    "Pay schedule: Semi-monthly\nPeriod: 08/16/2026 - 08/31/2026\nEarnings  Current  YTD\nSalary  5,200.00  83,200.00\nHSA Employee  100.00  1,600.00\nNet pay  3,900.00  62,400.00\nHSA election: $3,000.00 for the year",
     { salary: "$124,800" },
   ],
 ])("read: %s", (text, truth) => {

@@ -21,6 +21,8 @@ const PAYSTUB = [
   /\b(?:fica|medicare|withholding)\b/i,
 ];
 export const isPaystub = (lines: Line[]) =>
+  // A letter can mention a pay period and a pay date too.
+  !(lines.some((l) => /^dear\b/i.test(l.text)) && lines.some((l) => /\boffer\b/i.test(l.text))) &&
   PAYSTUB.filter((p) => lines.some((l) => p.test(l.text))).length >= 2;
 
 const DATE =
@@ -80,15 +82,17 @@ function paychecksFrom(start: Date, end: Date): number | null {
 }
 const HOW_OFTEN: [RegExp, number][] = [
   [/\bsemi-?\s?monthly\b|\btwice a month\b/i, 24],
-  [/\bbi-?\s?weekly\b|\bevery (?:two|2|other) weeks?\b/i, 26],
+  [/\bbi-?\s?weekly\b|\bevery\s+(?:two|2|other) weeks?\b/i, 26],
   [/(?<!bi-?\s?)\bweekly\b/i, 52],
-  [/(?<!semi-?\s?)\bmonthly\b/i, 12],
+  [/(?<!semi-?\s?)\bmonthly\b|\bonce a month\b/i, 12],
 ];
 /** Null when it doesn't say, or says two different things. */
 function paychecksAYear(lines: Line[], dates: Dates[]): number | null {
   const said = lines
     .filter((l) =>
-      /frequency|schedule|cycle|pay ?(?:group|period|type|basis)|\bpaid\b/i.test(l.text),
+      /frequency|schedule|cycle|pay ?(?:group|period|type|basis)|\bpaid\b|\b(?:weekly|monthly) payroll\b/i.test(
+        l.text,
+      ),
     )
     .flatMap((l) => HOW_OFTEN.filter(([p]) => p.test(l.text)).map(([, n]) => n));
   const all: Dates = Object.assign({}, ...dates);
@@ -161,6 +165,8 @@ const NOT_FULL =
   /\bnot\b|n't|\b(?:less|notice|until|if|after|when|once|than|before|next|first|without)\b/i;
 const saysFull = (lines: Line[]) =>
   lines.some(({ text }) => FULL.test(text) && !NOT_FULL.test(text));
+/** A sentence or a list of choices about the year, not a deduction. */
+const YEARLY_CHOICE = /\b(?:elections|for the (?:plan )?year|per (?:calendar |plan )?year)\b/i;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
@@ -314,6 +320,7 @@ export function readPaystub(lines: Line[]): Reading {
   const mine = rows.filter(
     (r) =>
       r.from !== "employer" &&
+      !YEARLY_CHOICE.test(r.words) &&
       !/loan|total|limit|balance|vested|\belection\b|\byou (?:chose|elected|will|can|may)\b/i.test(
         r.label,
       ),
@@ -374,6 +381,10 @@ export function readPaystub(lines: Line[]): Reading {
         }),
       });
   }
+  const saidForHsa = lines
+    .filter(({ text }) => YEARLY_CHOICE.test(text) && /\bhsa\b|health savings/i.test(text))
+    .flatMap(({ text }) => [...text.matchAll(/\$ ?(\d[\d,]*(?:\.\d\d)?)/g)])
+    .map(([, n = ""]) => Number(n.replaceAll(",", "")));
   const yearly = (id: "afterTax" | "hsa", some: Row[], isKnown: boolean) => {
     const now = paid(some);
     if (!now.length) return;
@@ -397,6 +408,11 @@ export function readPaystub(lines: Line[]): Reading {
       doubt(id, "The year so far doesn’t show the same amount each paycheck.");
     else {
       const total = Math.round(amount * paychecks);
+      // What they chose for the year, when it says, has to come to the same.
+      if (id === "hsa" && saidForHsa.some((n) => Math.abs(n - total) > 1)) {
+        doubt(id, "It gives a different amount for the year.");
+        return;
+      }
       findings.push({
         id,
         value: dollars(total),
