@@ -96,7 +96,7 @@ const LINK = new RegExp(
 );
 /** What can come after it: nothing, a pause, or how it's paid. Not "per certification" or "for the period". */
 const AFTER =
-  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
+  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:paid|payable|gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
 
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
@@ -179,7 +179,7 @@ const OTHER_PERIOD =
 // an example or a condition is left out, whatever amounts it has.
 
 const ELSEWHERE =
-  /\b(?:previous\w*|prior|former\w*|past|existing|last (?:year|month|quarter|cycle|season)\w*|histor\w+|averag\w+|typical\w*|usual\w*|forfeit\w*|unvested|outstanding|leaving behind|giv(?:e|ing) up|walk\w* away|old (?:job|role|employer|company|firm)|other (?:employees|people|staff|candidates|offers?|compan\w+|employers?|roles?|jobs?|teams?)|colleagues|peers|teammates|competitors?|competing|counter-?offers?|another (?:company|employer|offer|firm|job)|elsewhere|used to|to date|so far|(?:for|an) example|e\.g|illustrat\w+|hypothetical\w*|(?:from|with|by|at) them|their (?:bonus|stock|equity|salary|offer)|was|were|paid you|gave|today|now)\b|\bcurrent(?:ly)?\b(?! (?:fair|market|share|stock price|trading|policy|policies|plan|benefit))|\byou (?!will|shall|can|may|would|to)(?:\w+ )?(?:received|earned|had|made|got|held|left|get|have|earn|make|earning|making|getting|hold|told|said|mentioned|asked|requested|wanted|want|proposed|need|needed)\b/i;
+  /\b(?:previous\w*|prior|former\w*|past|existing|last (?:year|month|quarter|cycle|season)\w*|histor\w+|averag\w+|typical\w*|usual\w*|forfeit\w*|unvested|outstanding|leaving behind|giv(?:e|ing) up|walk\w* away|old (?:job|role|employer|company|firm)|other (?:employees|people|staff|candidates|offers?|compan\w+|employers?|roles?|jobs?|teams?)|colleagues|peers|teammates|competitors?|competing|counter-?offers?|another (?:company|employer|offer|firm|job)|elsewhere|used to|to date|so far|(?:for|an) example|e\.g|illustrati\w+|hypothetical\w*|(?:from|with|by|at) them|their (?:bonus|stock|equity|salary|offer)|was|were|paid you|gave|today|now)\b|\bcurrent(?:ly)?\b(?! (?:fair|market|share|stock price|trading|policy|policies|plan|benefit))|\byou (?!will|shall|can|may|would|to)(?:\w+ )?(?:received|earned|had|made|got|held|left|get|have|earn|make|earning|making|getting|hold|told|said|mentioned|asked|requested|wanted|want|proposed|need|needed)\b/i;
 /** A promise, said or as a heading. "You asked for a salary of" isn't one. */
 const PROMISE =
   /\b(?:will|shall|can|offer\w*|is|are|includes?|including|receive|get|granted|pay|paid|be|we|we're|plus|with|you'll)\b|'ll\b/i;
@@ -329,7 +329,7 @@ export function readOffer(lines: Line[]): Reading {
       const isPercent = a.unit === "percent";
       // "10% of salary ($18,000)" is the percent.
       if (hasPercent && !isPercent) continue;
-      if (NOT_YEARLY.test(text) || (!isPercent && !isYearlyBonus))
+      if (NOT_YEARLY.test(text.replace(ONCE_FOR_OTHER, "")) || (!isPercent && !isYearlyBonus))
         doubt("bonus", "It isn’t clearly a yearly amount.");
       else if (
         isPercent &&
@@ -387,7 +387,7 @@ export function readOffer(lines: Line[]): Reading {
     const place = workplaceIn(text);
     const states = place ? statesIn(place) : [];
     if (states.length > 1) doubt("state", "It shows more than one state.");
-    else if (states.length && UNSETTLED.test(text))
+    else if (states.length && UNSETTLED.test(text.replace(/\bOR\b/g, "Oregon")))
       doubt("state", "Where you’d work isn’t settled.");
     // An office someone doesn't go to says nothing about them.
     else if (states.length && isRemote && !REMOTE.test(text) && !/\bhome\b/i.test(text))
@@ -406,6 +406,9 @@ export function readOffer(lines: Line[]): Reading {
   return settle(findings, ["salary", "state"]);
 }
 
+/** "One-time" said of other pay in the same sentence. */
+const ONCE_FOR_OTHER =
+  /\bone[- ]time,? (?:(?:cash|new|hire|new-hire) )*(?:sign|joining|retention|relocation|equity|stock|rsu|restricted)/gi;
 const NOT_YEARLY =
   /quarter|month|\bhalf\b|semi|one[- ]time|\bfirst[- ]year|\byear (?:one|1)\b|\bonly\b|per (?:project|sale|deal)|launch|referral/i;
 

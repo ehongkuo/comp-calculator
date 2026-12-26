@@ -66,8 +66,9 @@ const DAY = 86_400_000;
 function paychecksFrom(start: Date, end: Date): number | null {
   const days = Math.round((end.getTime() - start.getTime()) / DAY) + 1;
   if (days === 7) return 52;
-  if (days === 14) return 26;
   const isMonthEnd = new Date(end.getTime() + DAY).getUTCDate() === 1;
+  // The second half of a February can be 14 days too, so those don't say which.
+  if (days === 14) return isMonthEnd && start.getUTCMonth() === end.getUTCMonth() ? null : 26;
   const isOneMonth = start.getUTCMonth() === end.getUTCMonth() && days <= 31;
   if (!isOneMonth) return null;
   if (start.getUTCDate() === 1 && isMonthEnd) return 12;
@@ -121,6 +122,12 @@ const sum = (rows: Row[], column: "current" | "ytd" | "hours") =>
 /** Pay we know is part of salary or isn't earnings at all. Anything else might count toward a 401(k) too. */
 const NOT_EARNED =
   /\b(?:tax(?:es|able)?|withh\w*|fica|oasdi|medicare|social security|sdi|sui|pfl|pfml|fli|vdi|disability|hsa|fsa|401|medical|dental|vision|health|insurance|loan|garnish\w*|union|parking|commut\w+|transit|charity|deductions?|contributions?|gross|net|total|direct deposit|checking|savings|espp|purchase plan)\b|401 ?\(?k/i;
+
+/** Pay on top of salary. Anything we don't know could be in place of some of it, such as pay while on leave. */
+const isExtra = (r: Row) =>
+  /\b(?:overtime|o\/?t|bonus|commissions?|tips?|on[- ]?call|shift|differential|premium|retro\w*|spot|award|rsus?|stock|imputed|gtl|group term|stipend|allowance|reimburs\w*|incentive|referral|sign[- ]?on)\b/i.test(
+    r.label,
+  );
 
 /** Whether the hours are exactly a full pay period's. */
 function isFullPeriod(hours: number, paychecks: number, { start, end }: Dates): boolean {
@@ -177,18 +184,31 @@ export function readPaystub(lines: Line[]): Reading {
   const soFar = perPaycheck ? sum(base, "ytd") / perPaycheck : 0;
   const isRepeated = isRepeating(soFar);
   const isShort =
-    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)/i.test(
+    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence/i.test(
       whole,
     );
   const isWhole =
     !!paychecks && !isShort && (hours ? isFullPeriod(hours, paychecks, all) : isRepeated);
   const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
+  // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
+  const isAllKnown =
+    hours > 0 ||
+    rows.every(
+      (r) =>
+        r.table !== regular[0]?.table ||
+        !isPaid(r) ||
+        base.includes(r) ||
+        isExtra(r) ||
+        NOT_EARNED.test(r.label) ||
+        !!stateTaxed(r.label),
+    );
   // Cents on a paycheck are rounded, so a year of them can be a few cents out.
-  const worked =
+  const aYear =
     paychecks && perPaycheck && regular.length === 1 && isWhole && !hasOddYear(whole)
       ? Math.round(perPaycheck * paychecks)
       : null;
-  const saysTwo = printed.some((p) => worked && Math.abs(worked - p.yearly) > p.yearly * 0.01);
+  const worked = isAllKnown ? aYear : null;
+  const saysTwo = printed.some((p) => aYear && Math.abs(aYear - p.yearly) > p.yearly * 0.01);
   for (const p of printed)
     findings.push({
       id: "salary",
@@ -211,6 +231,7 @@ export function readPaystub(lines: Line[]): Reading {
     else if (!isBaseSure) doubt("salary", UNSURE_COLUMN);
     else if (regular.length > 1) doubt("salary", "It shows more than one line of regular pay.");
     else if (!paychecks) doubt("salary", HOW_OFTEN_UNKNOWN);
+    else if (!isAllKnown) doubt("salary", "It shows a kind of pay we don’t know.");
     else doubt("salary", "We can’t tell that this paycheck covers a full pay period.");
   }
 

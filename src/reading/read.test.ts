@@ -512,3 +512,17 @@ test("shares are saved with the price they typed", () => {
     vesting: { source: "document" },
   });
 });
+
+test("fourteen days that could be half a February don't say how often someone is paid", () => {
+  const stub = (dates: string) =>
+    `Pay period ${dates}\nEarnings Current YTD\nSalary 3,750.00 15,000.00\nNet pay 2,800.00`;
+  expect(why(stub("02/16/2028 - 02/29/2028"), "salary")).toMatch(/how often/);
+  expect(get(stub("02/14/2028 - 02/27/2028"))).toMatchObject({ salary: "$97,500" });
+});
+
+test("pay we don't know leaves salary blank unless the hours show a full paycheck", () => {
+  const stub = (hours: string) =>
+    `Pay period 02/07/2028 - 02/20/2028\nEarnings ${hours ? "Hours " : ""}Current YTD\nSalary ${hours}4,000.00 16,000.00\nTidal credit ${hours ? "0.00 " : ""}500.00 500.00\nNet pay 3,000.00`;
+  expect(why(stub(""), "salary")).toMatch(/kind of pay/);
+  expect(get(stub("80.00 "))).toMatchObject({ salary: "$104,000" });
+});

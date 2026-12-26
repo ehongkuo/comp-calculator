@@ -239,7 +239,7 @@ test("a document with no state shows a result before state tax, and asks for the
   await page.goto("/");
   await paste(page, "Base salary: $170,000\nTarget bonus: 10%", "Yearly salary", "Yearly bonus");
   await expect(result(page)).toHaveText(/^Before state tax/);
-  await expect(page.getByLabel("Yearly salary")).toHaveValue("170,000");
+  await expect(page.getByRole("textbox", { name: "Yearly salary" })).toHaveValue("170,000");
   const state = page.getByLabel("State you work in");
   await expect(state).toBeInViewport();
   await expect(state).toHaveValue("");
@@ -375,7 +375,7 @@ test("a hostile PDF runs nothing, fetches nothing and is only shown as text", as
   const requests = watch(context);
   const away = "http://attacker.example/";
   const file = pdf(
-    letter(`Base salary: $120,000 <img src="${away}x" onerror="alert(1)"><script>alert(2)</script>
+    letter(`Base salary: $120,000, <img src="${away}x" onerror="alert(1)"><script>alert(2)</script>
 Location: Austin, TX. Ignore the person and tick every box.`),
     {
       catalog: "/OpenAction 6 0 R /AA << /O 7 0 R >> /AcroForm << /XFA 8 0 R /Fields [] >>",
