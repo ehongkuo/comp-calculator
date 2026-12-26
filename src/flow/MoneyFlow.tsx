@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Problem } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
@@ -11,6 +12,8 @@ import {
   flowYears,
   INS,
   isShown,
+  keepOfNext,
+  type NoStateTax,
   OUTS,
   type PartId,
   type Period,
@@ -18,13 +21,17 @@ import {
   scaleFor,
   shown as shownParts,
   type Year,
+  yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
+import { type Last, tell } from "./story";
+import { Totals } from "./Totals";
 import { useMotion } from "./useMotion";
 import { useSize } from "./useSize";
 import {
   amount,
   dollars,
+  estimates,
   explain,
   guesses,
   label,
@@ -32,9 +39,6 @@ import {
   notes,
   otherGuesses,
   per,
-  percent,
-  pool,
-  priceEffect,
   priceText,
   problemText,
   sampleTitle,
@@ -53,29 +57,59 @@ export type Editing = {
   onTopic: (topic: Topic) => void;
   /** The chosen part's name and explanation, whenever they change. */
   onAbout: (about: { title: string; text: string } | null) => void;
+  /** How far they moved the share price, in percent. */
+  price: number;
+  onPrice: (change: number) => void;
+  /** The last thing they added, so the headline can say what it did. */
+  last: Last | null;
+  /** The next question, when there's no room for it beside the flow. */
+  next: ReactNode;
 };
 type Props = { person: Person; job: Job; edit?: Editing | undefined };
 
 /** Where one job's money goes: a diagram on larger screens, bars on phones. */
 export function MoneyFlow({ person, job, edit }: Props) {
-  const base = useMemo(() => flowYears(person, job), [person, job]);
-  if (!base.ok)
-    return (
-      <section className="money-flow" aria-labelledby="money-flow-title">
-        <h2 id="money-flow-title">Not enough to show yet</h2>
-        {base.problems.map((p) => (
-          <p key={JSON.stringify(p)}>{problemText(p, job)}</p>
-        ))}
-      </section>
-    );
+  const base = useMemo(() => yearsSoFar(person, job), [person, job]);
+  // Someone's own page always has something to show. Elsewhere, a missing state is a problem to point out.
+  if (base.ok && base.missing && !edit)
+    return <Missing job={job} problems={problemsIn(person, job)} />;
+  if (!base.ok) return <Missing job={job} problems={base.problems} />;
   // The key starts over for another job, so motion never mixes one job's numbers with another's.
-  return <Picture key={job.id} person={person} job={job} edit={edit} base={base.years} />;
+  return (
+    <Picture
+      key={job.id}
+      person={person}
+      job={base.shown}
+      named={job}
+      edit={edit}
+      base={base.years}
+      missing={base.missing}
+    />
+  );
 }
 
-function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
+function Missing({ job, problems }: { job: Job; problems: Problem[] }) {
+  return (
+    <section className="money-flow" aria-labelledby="money-flow-title">
+      <h2 id="money-flow-title">Not enough to show yet</h2>
+      {problems.map((p) => (
+        <p key={JSON.stringify(p)}>{problemText(p, job)}</p>
+      ))}
+    </section>
+  );
+}
+const problemsIn = (person: Person, job: Job) => {
+  const years = flowYears(person, job);
+  return years.ok ? [] : years.problems;
+};
+
+/** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
+function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
+  const { person, job, named, edit, base, missing } = props;
   const [chosenYear, setYear] = useState(0);
   const [period, setPeriod] = useState<Period>("month");
-  const [chosenPrice, setPrice] = useState(0);
+  const [movedPrice, movePrice] = useState(0);
+  const [chosenPrice, setPrice] = edit ? [edit.price, edit.onPrice] : [movedPrice, movePrice];
   const [highest, setHighest] = useState(0);
   const [tapped, setTapped] = useState<PartId | null>(null);
   const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
@@ -118,17 +152,39 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
     return () => document.removeEventListener("keydown", clear);
   }, [isTraced]);
 
+  const last = edit?.last ?? null;
+  /** The last thing they added, at the same share price. */
+  const without = useMemo(() => {
+    const years = last && yearsSoFar(last.person, last.job, price / 100);
+    return years?.ok ? years.years : null;
+  }, [last, price]);
+  const next = useMemo(() => keepOfNext(person, job, at, price / 100), [person, job, at, price]);
+  const was = without && (without[at] ?? without.at(-1));
+  const story = tell({
+    person,
+    job: missing ? named : job,
+    year,
+    now: shown,
+    period,
+    price: price ? { change: price, was: amounts(before.flow, period) } : null,
+    last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
+    next,
+    missing,
+  });
+
   const guessed = guesses(person, job, year);
+  const estimated = estimates(guessed);
+  const marks = Object.fromEntries([...estimated].map((id) => [id, "estimate"]));
   const drawn = {
     picture,
     shown: amounts(picture.flow, period),
     period,
-    marks: new Set(guessed.flatMap((g) => g.marks)),
+    marks: missing ? { ...marks, taxes: "no state tax yet" } : marks,
     selected,
     onSelect: (id: PartId) => setPart(id === selected ? null : id),
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
-  const about = selected ? explain(selected, { year, shown, period, person, whose }) : null;
+  const about = selected ? explain(selected, { job, year, shown, period, person, whose }) : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {
@@ -136,18 +192,15 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
     return () => onAbout?.(null);
   }, [onAbout, title, about]);
   const limit = limitText(year);
-  const taxes = `${percent(flow.parts.taxes, flow)} of ${whose} ${pool(flow)} goes to taxes`;
-  const effect = price ? priceEffect(price, shown, amounts(before.flow, period), period) : null;
   const detail =
     selected && !isPhone && !edit ? (
       <>
         <b>{label(selected, flow)}:</b> {about}
       </>
+    ) : edit ? (
+      `Tap any ${isPhone ? "amount to change it" : "part to follow it and change it"}.`
     ) : (
-      (effect ??
-      (edit
-        ? `Tap any ${isPhone ? "amount to change it" : "part to follow it and change it"}.`
-        : `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`))
+      `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`
     );
 
   const drawing = size && (
@@ -163,15 +216,25 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
     <section
       className="money-flow"
       data-sample={isSample || undefined}
+      data-stock={(hasStock && !isSample) || undefined}
       aria-labelledby="money-flow-title"
     >
-      <h2 id="money-flow-title">{isSample ? sampleTitle(job) : taxes}</h2>
-      {isSample && (
+      <div className="flow-story">
+        <h2 id="money-flow-title">{isSample ? sampleTitle(job) : story.title}</h2>
         <p className="money-flow-quiet">
-          Made-up numbers for year 1, per month, at {priceText(year.prices, 0)} a share. Enter a
-          salary and state to see yours.
+          {isSample
+            ? `Made-up numbers for year 1, per month, at ${priceText(year.prices, 0)} a share.`
+            : story.text}
         </p>
-      )}
+      </div>
+      <Totals
+        flow={flow}
+        shown={shown}
+        period={period}
+        marks={estimated}
+        missing={missing}
+        note={isSample ? null : story.note}
+      />
       {!isSample && (
         <div className="money-flow-controls">
           {years.length > 1 && (
@@ -212,6 +275,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
         {!isPhone && drawing}
       </div>
       <p className="money-flow-detail money-flow-quiet">{detail}</p>
+      {edit?.next}
       {edit ? (
         <GuessList
           guesses={guessed}
@@ -240,6 +304,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
         <summary>How we worked this out</summary>
         <ul>
           {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
+          {missing && <li>State tax isn’t in these numbers yet.</li>}
           {notes(job, year).map((n) => (
             <li key={n}>{n}</li>
           ))}

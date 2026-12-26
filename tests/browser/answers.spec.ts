@@ -4,6 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
+const total = (page: Page, name: string) => page.locator(".flow-totals > div", { hasText: name });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const editor = (page: Page) => page.locator(".editor");
@@ -24,8 +25,19 @@ const start = async (page: Page, salary = "150000", state = "CA") => {
   await field(page, "Yearly salary").fill(salary);
   await field(page, "State you work in").selectOption(state);
 };
+/** Opens the questions for a kind of pay: the one suggested, or one from the list behind "Add something else". */
+const offer = async (page: Page, name: string) => {
+  const suggested = page
+    .locator(".next")
+    .getByRole("button", { name: `Add ${name.toLowerCase()}` });
+  if (await suggested.count()) return suggested;
+  const more = button(page, "Add something else");
+  if (await more.count()) await more.click();
+  return page.locator(".next").getByRole("button", { name, exact: true });
+};
+const open = async (page: Page, name: string) => (await offer(page, name)).click();
 const add = async (page: Page, name: string, label: string, amount: string) => {
-  await button(page, name).click();
+  await open(page, name);
   await field(page, label).fill(amount);
   await button(page, "Done").click();
 };
@@ -198,7 +210,7 @@ test.describe("a bonus", () => {
   const amount = async (page: Page) => (await piece(page, "bonus"))?.amount as { value: unknown };
   test("is worth the same after switching units and back", async ({ page }) => {
     await start(page, "187000");
-    await button(page, "Bonus").click();
+    await open(page, "Bonus");
     await page.getByRole("radio", { name: "Dollars" }).check();
     await field(page, BONUS).fill("15000");
     await page.getByRole("radio", { name: "Percent of salary" }).check();
@@ -209,7 +221,7 @@ test.describe("a bonus", () => {
   });
   test("follows a typed symbol", async ({ page }) => {
     await start(page);
-    await button(page, "Bonus").click();
+    await open(page, "Bonus");
     await field(page, BONUS).pressSequentially("$4000");
     await expect(page.getByRole("radio", { name: "Dollars" })).toBeChecked();
     expect((await amount(page)).value).toEqual({ unit: "dollars", amount: 4000 });
@@ -223,7 +235,7 @@ test.describe("a bonus", () => {
     page,
   }) => {
     await start(page);
-    await button(page, "Bonus").click();
+    await open(page, "Bonus");
     await field(page, BONUS).pressSequentially("15000");
     await button(page, "Done").click();
     await expect(page.getByText("Enter 500% or less, or switch to $ for dollars.")).toBeVisible();
@@ -233,7 +245,7 @@ test.describe("a bonus", () => {
 
 test("the first click after a mistake counts", async ({ page }) => {
   await start(page);
-  await button(page, "Bonus").click();
+  await open(page, "Bonus");
   await field(page, BONUS).fill("abc");
   // A person's click: the button is wherever it was when they pressed.
   const box = await button(page, "Cancel").or(button(page, "Done")).last().boundingBox();
@@ -244,7 +256,7 @@ test("the first click after a mistake counts", async ({ page }) => {
   await expect(editor(page)).toHaveCount(0);
 
   // The add buttons below are checked the same way.
-  await button(page, "Stock").click();
+  await open(page, "Stock");
   await field(page, STOCK).fill("abc");
   const chip = editor(page).getByRole("button", { name: "HSA" });
   await chip.scrollIntoViewIfNeeded();
@@ -288,7 +300,7 @@ test("Escape keeps a small salary", async ({ page }) => {
 
 test("Done asks for the amount when only a schedule was chosen", async ({ page }) => {
   await start(page);
-  await button(page, "Stock").click();
+  await open(page, "Stock");
   await page.getByRole("radio", { name: "More later" }).click();
   await button(page, "Done").click();
   await expect(page.getByText("Enter an amount, like 200,000 or 200k.")).toBeVisible();
@@ -309,9 +321,15 @@ async function expectClearLabels(page: Page) {
         return [...document.querySelectorAll(".flow-diagram button")].flatMap((label) => {
           // The letters themselves, without the space above and below them.
           const lines = [...label.querySelectorAll(":scope > span, small")].map((e) => {
-            const range = document.createRange();
-            range.selectNodeContents(e);
-            const text = [...range.getClientRects()].filter((r) => r.height > 5);
+            const all = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+            const text: DOMRect[] = [];
+            while (all.nextNode()) {
+              // "a month" is only read aloud, so there's nothing to cross.
+              if (all.currentNode.parentElement?.closest(".visually-hidden")) continue;
+              const range = document.createRange();
+              range.selectNodeContents(all.currentNode);
+              text.push(...[...range.getClientRects()].filter((r) => r.height > 5));
+            }
             return {
               left: Math.min(...text.map((r) => r.left)),
               right: Math.max(...text.map((r) => r.right)),
@@ -351,16 +369,17 @@ test("no ribbon crosses a label", async ({ page }) => {
 
 test("sign-on cash says when it's paid, and marks it until that's answered", async ({ page }) => {
   await start(page);
-  await button(page, "Sign-on cash").click();
+  await open(page, "Sign-on cash");
   await expect(page.getByText("We’ll assume all of it when you start.")).toBeVisible();
   await field(page, "Sign-on or relocation cash").fill("24000");
   await button(page, "Done").click();
   await expect(part(page, "oneTimeCash")).toContainText("$2,000");
-  await expect(part(page, "oneTimeCash")).toContainText("guess");
+  await expect(part(page, "oneTimeCash")).toContainText("estimate");
   await page.locator('[data-topic="signOn"]').click();
   await page.getByRole("radio", { name: "Half when you start, half a year later" }).click();
   await expect(part(page, "oneTimeCash")).toContainText("$1,000");
-  await expect(part(page, "oneTimeCash")).not.toContainText("guess");
+  await expect(part(page, "oneTimeCash")).not.toContainText("estimate");
+  await expect(editor(page)).toContainText("Paid in 2 years, not every year.");
   await button(page, "Done").click();
   await expect(page.locator('[data-topic="signOn"]')).toHaveCount(0);
 });
@@ -405,7 +424,7 @@ test("New York City is asked about in New York only, and not sure is a marked gu
   const pick = (name: string) => city.getByRole("radio", { name, exact: true }).click();
   await start(page, "150000", "NY");
   await expect(city.getByRole("radio", { name: "Not sure" })).toBeChecked();
-  await expect(part(page, "city")).toContainText("guess");
+  await expect(total(page, "Taxes")).toContainText("estimate");
   await expect(page.locator('[data-topic="state"]')).toBeVisible();
   await expect(page.locator(".basics .field")).toHaveCount(3);
   await page.screenshot({
@@ -458,7 +477,8 @@ test("answers saved before New York had rules still load, and use them", async (
   });
   await page.reload();
   await expect(part(page, "vesting")).toBeVisible();
-  await expect(part(page, "city")).toContainText("guess");
+  await expect(part(page, "city")).toBeVisible();
+  await expect(page.locator('[data-topic="state"]')).toBeVisible();
   await expect(page.getByRole("button", { name: /^State New York$/ })).toBeVisible();
   await expect(page.getByText("a flat 6% state tax")).toHaveCount(0);
 });
@@ -475,6 +495,66 @@ test("turning or resizing the screen keeps the question about clearing", async (
   // Turning the screen again shows it without needing another tap.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText("Your data is cleared.")).toBeVisible();
+});
+
+test("the question about clearing stays when the screen turns with other questions open", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await part(page, "bonus").click();
+  await button(page, "Clear my data").click();
+  for (const width of [900, 1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.getByText("Clear everything you entered?")).toBeVisible();
+  }
+  await button(page, "Yes, clear it").click();
+  await expect(page.getByText("Your data is cleared.")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+});
+
+test("the New York City guess stays in view once there's stock", async ({ page }) => {
+  await start(page, "150000", "NY");
+  await add(page, "Stock", STOCK, "200000");
+  await add(page, "Sign-on cash", "Sign-on or relocation cash", "24000");
+  // It's never one of the guesses behind "Show more".
+  await expect(page.getByRole("button", { name: /^Show \d more/ })).toBeVisible();
+  await expect(page.locator('[data-topic="state"]')).toBeVisible();
+});
+
+test("the three totals follow the year, the time period and the share price", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await add(page, "Sign-on cash", "Sign-on or relocation cash", "24000");
+  const read = async () => {
+    const all = await page.locator(".flow-totals b").allTextContents();
+    return all.map((t) => Number(t.replace(/\D/g, "")));
+  };
+  // $12,500 of salary, $4,170 of stock and $2,000 of sign-on cash.
+  const month = await read();
+  expect(month[0]).toBe(18670);
+  await button(page, "Yearly").click();
+  await expect(total(page, "Total pay")).toContainText("$224,000 a year");
+  await button(page, "Monthly").click();
+  await page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 2" }).click();
+  await expect(total(page, "Total pay")).toContainText("$16,670");
+  await page.getByRole("button", { name: isPhone(page) ? "Previous year" : "Year 1" }).click();
+  await button(page, "Drop it 30%").click();
+  // 30% less stock is $1,250 less.
+  await expect(total(page, "Total pay")).toContainText("$17,420");
+  const dropped = await read();
+  expect(dropped[1]).toBeLessThan(month[1] ?? 0);
+});
+
+test("less take-home says why, beside the amount", async ({ page }) => {
+  await start(page);
+  await add(page, "401(k)", "Share of salary you put in", "10");
+  await expect(total(page, "Take-home")).toContainText(
+    /\$\d+ less a month than without a 401\(k\)/,
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^Saving \$1,250 a month/ }),
+  ).toBeVisible();
 });
 
 test("an erased 401(k) percent asks for a number, even with an after-tax amount", async ({
@@ -507,21 +587,23 @@ test("a first salary being corrected never brings the sample back", async ({ pag
   await salary.press("x");
   await expect(sample).toHaveCount(0);
   expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
+  // Deleting some of it isn't a smaller salary. The last whole one stays the answer.
   for (let i = 0; i < 4; i++) await salary.press("Backspace");
   await expect(salary).toHaveValue("140");
   await expect(sample).toHaveCount(0);
+  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
   await page.reload();
   await expect(sample).toHaveCount(0);
-  await expect(part(page, "salary")).toBeVisible();
+  await expect(part(page, "salary")).toContainText("$11,670");
 });
 
 test("closing without an amount keeps none of the other choices", async ({ page }) => {
   await start(page);
-  await button(page, "401(k)").click();
+  await open(page, "401(k)");
   await page.getByRole("radio", { name: "Roth, taxed now" }).click();
   await expect(page.getByRole("radio", { name: "Roth, taxed now" })).toBeChecked();
   await button(page, "Cancel").click();
-  await button(page, "HSA").click();
+  await open(page, "HSA");
   await page.getByRole("radio", { name: "Me and family" }).click();
   await page.keyboard.press("Escape");
   await expect(editor(page)).toHaveCount(0);
@@ -529,7 +611,7 @@ test("closing without an amount keeps none of the other choices", async ({ page 
   expect(choices.type401k).toEqual({ value: "traditional", source: "assumed" });
   expect(choices.hsaCoverage).toEqual({ value: "self", source: "assumed" });
   // Chosen first, it's saved along with the amount.
-  await button(page, "401(k)").click();
+  await open(page, "401(k)");
   await page.getByRole("radio", { name: "Roth, taxed now" }).click();
   await field(page, "Share of salary you put in").fill("8");
   await button(page, "Done").click();
@@ -586,7 +668,7 @@ test("tapping a bar that barely shows above the questions opens it", async ({ pa
 
 test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) => {
   await start(page, "30000", "TX");
-  await button(page, "401(k)").click();
+  await open(page, "401(k)");
   await field(page, "Extra after-tax 401(k), per year").fill("29000");
   await button(page, "Done").click();
   await add(page, "HSA", "What you put in, per year", "4000");

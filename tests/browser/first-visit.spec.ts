@@ -5,18 +5,18 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 // Lower a limit when the app gets better. Raising one makes first visits slower, so the owner decides.
 
 type Limits = { words: number; controls: number; controlsAfter: number };
-const PHONE: Limits = { words: 85, controls: 8, controlsAfter: 13 };
-const DESKTOP: Limits = { words: 105, controls: 13, controlsAfter: 17 };
+const PHONE: Limits = { words: 80, controls: 8, controlsAfter: 10 };
+const DESKTOP: Limits = { words: 95, controls: 13, controlsAfter: 13 };
 const limits = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? PHONE : DESKTOP);
 
-/** GOALS.md: "a few answers show where the money goes". The app does it in two, so that's the limit. */
+/** GOALS.md: "a few answers show where the money goes". The salary alone does, and the state makes it complete. */
 const MOST_ANSWERS = 2;
 /** DESIGN.md rules 25 and 26. */
 const RESULT_MS = 100;
 const LOAD_MS = 2500;
 
 const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: / });
-const result = (page: Page) => page.getByRole("heading", { name: /of your pay goes to taxes$/ });
+const result = (page: Page) => page.getByRole("heading", { name: /of your next \$1,000$/ });
 const takeHome = (page: Page) =>
   page.getByRole("group", { name: "Where the money goes" }).getByRole("button", {
     name: "Take-home cash",
@@ -77,34 +77,52 @@ test("the first screen says what it does, shows a sample and stays short", async
   expect(controls, "controls on the first screen").toBeLessThanOrEqual(limits(page).controls);
 });
 
-test("two answers show a first result, at once and without scrolling", async ({ page }) => {
+test("the salary alone shows a result, and the state completes it, at once and without scrolling", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator(".field"), "questions before the result").toHaveCount(MOST_ANSWERS);
-  await page.getByLabel("Yearly salary").fill("150000");
-  await state(page).focus();
-  // Timed inside the page, from the last answer to the result being there.
-  const took = await state(page).evaluate(async (list: HTMLSelectElement) => {
-    const isShown = () => /of your pay goes to taxes/.test(document.body.textContent ?? "");
-    if (isShown()) throw new Error("The result was there before the last answer.");
-    const began = performance.now();
-    list.value = "CA";
-    list.dispatchEvent(new Event("change", { bubbles: true }));
-    while (!isShown() && performance.now() - began < 5000) await new Promise(requestAnimationFrame);
-    return performance.now() - began;
-  });
-  expect(took, "milliseconds to the result").toBeLessThan(RESULT_MS);
+  await expect(result(page)).toHaveCount(0);
+  // Timed inside the page, from each answer to the result being there.
+  const timed = (field: Locator, value: string, words: string) =>
+    field.evaluate(
+      async (element, [value, words]) => {
+        const isShown = () =>
+          document.querySelector("#money-flow-title")?.textContent?.startsWith(words);
+        if (isShown()) throw new Error("The result was there before the answer.");
+        const isList = element instanceof HTMLSelectElement;
+        const { prototype } = isList ? HTMLSelectElement : HTMLInputElement;
+        const began = performance.now();
+        Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(element, value);
+        element.dispatchEvent(new Event(isList ? "change" : "input", { bubbles: true }));
+        while (!isShown() && performance.now() - began < 5000)
+          await new Promise(requestAnimationFrame);
+        return performance.now() - began;
+      },
+      [value, words] as const,
+    );
+  const seen = [result(page), page.locator(".flow-totals"), takeHome(page)];
 
+  const first = await timed(page.getByLabel("Yearly salary"), "150000", "Before state tax");
+  expect(first, "milliseconds to the first result").toBeLessThan(RESULT_MS);
   expect(await page.evaluate(() => scrollY), "pixels scrolled").toBe(0);
-  await expectSeen(result(page), takeHome(page));
+  await expectSeen(...seen);
+
+  const second = await timed(state(page), "CA", "You’d keep");
+  expect(second, "milliseconds to the full result").toBeLessThan(RESULT_MS);
+  expect(await page.evaluate(() => scrollY), "pixels scrolled").toBe(0);
+  await expectSeen(...seen);
   const { controls } = await onScreen(page);
   expect(controls, "controls beside the result").toBeLessThanOrEqual(limits(page).controlsAfter);
 });
 
-// A goal the app misses today: the first result should take two answers wherever someone works. These places ask for a
-// tax rate first, and show nothing without it. The goal is 0. Lower this as places are added, and never raise it.
-const PLACES_WITHOUT_A_RESULT = 39;
+// Every place shows a result from the salary and state. A goal the app still misses: these places need a tax rate before
+// state tax is in it. The goal is 0. Lower this as places are added, and never raise it.
+const PLACES_WITHOUT_STATE_TAX = 39;
 
-test("no more places than today need a tax rate before the first result", async ({ page }) => {
+test("every place shows a result, and no more than today need a tax rate for state tax", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.getByLabel("Yearly salary").fill("150000");
   const codes = await state(page)
@@ -114,11 +132,12 @@ test("no more places than today need a tax rate before the first result", async 
   const missing: string[] = [];
   for (const code of codes) {
     await state(page).selectOption(code);
-    if (!(await result(page).count())) missing.push(code);
+    await expect(result(page), code).toHaveCount(1);
+    if ((await result(page).textContent())?.startsWith("Before state tax")) missing.push(code);
   }
   test.info().annotations.push({
     type: "misses the goal",
-    description: `${missing.length} of ${codes.length} places show no result from two answers: ${missing.join(" ")}`,
+    description: `${missing.length} of ${codes.length} places leave state tax out until there's a rate: ${missing.join(" ")}`,
   });
-  expect(missing.length, missing.join(" ")).toBeLessThanOrEqual(PLACES_WITHOUT_A_RESULT);
+  expect(missing.length, missing.join(" ")).toBeLessThanOrEqual(PLACES_WITHOUT_STATE_TAX);
 });
