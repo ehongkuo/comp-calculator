@@ -85,6 +85,44 @@ test("an earlier job in the same state adds no place", () => {
   expect(save(away, EARLIER, { state: "CA" }).jobs[0]?.places).toHaveLength(1);
 });
 
+describe("changing the state this job starts in leaves the earlier job where it was", () => {
+  const to = (record: PayRecord, state: string, city: "yes" | "no" | null = null) =>
+    write(record, "state", { ...read(record), state, rate: null, city });
+  const added = (state = "CA") =>
+    save(base(state), EARLIER, { start: "2026-09-01", amount: "90000" });
+  test("even when only its pay was saved", () => {
+    const before = statesIn(added(), 2026, true);
+    const next = to(added(), "TX");
+    expect(statesIn(next, 2026, true).states).toEqual(["CA", "TX"]);
+    // California's part of a full year's tax on 150,000, which is 9,560.84 by hand below.
+    expect(before.tax).toBeCloseTo(9560.84, 0);
+    expect(statesIn(next, 2026, true).tax).toBeCloseTo((9560.84 * 90000) / 150000, 0);
+    // The years of this job don't have it, and it isn't a move.
+    expect(statesIn(next, 1)).toEqual({ states: ["TX"], tax: 0 });
+    expect(readDates(next).moves).toEqual([]);
+    expect(isPayRecord(next)).toBe(true);
+  });
+  test("through several changes, and with moves", () => {
+    const record = save(added(), NEW_MOVE, { state: "NY", city: "no", date: "2027-03-15" });
+    const next = to(to(to(record, "WA"), "FL"), "MA");
+    expect(readDates(next).earlier?.place?.state.value).toBe("CA");
+    expect(readDates(next).moves.map((p) => p.state.value)).toEqual(["NY"]);
+  });
+  test("and its own answers can still be changed after coming back", () => {
+    const home = to(added("CA"), "NY", "yes");
+    const back = to(to(home, "TX"), "CA");
+    expect(readDates(back).earlier?.place?.state.value).toBe("CA");
+    const inNewYork = to(save(home, EARLIER, { state: "NY" }), "TX");
+    expect(readDates(inNewYork).earlier?.place?.livesInNewYorkCity?.value).toBe(true);
+    const again = to(inNewYork, "NY", "no");
+    expect(asks(again, EARLIER, draftOf(again, EARLIER))).toContain("city");
+    expect(save(again, EARLIER, {})).toEqual(again);
+  });
+  test("and without earlier pay adds nothing", () => {
+    expect(to(moved(), "TX").jobs[0]?.places).toHaveLength(2);
+  });
+});
+
 test("a new start date never turns the earlier job into a move", () => {
   const record = save(base(), EARLIER, { start: "2026-09-01", amount: "90000", state: "WA" });
   for (const start of ["2024-02-29", "2026-01-01", "2027-06-30"]) {

@@ -11,6 +11,7 @@ import type {
   Value,
 } from "../model/pay";
 import { emptyRecord } from "../model/start";
+import { placesWithEarlierJob } from "./earlierJob";
 
 // Turns the saved record into answers to the questions on the home page, and answers back into the record.
 // `null` means not answered, or "Not sure". The record then holds our default, marked as assumed.
@@ -238,8 +239,10 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           : null,
         start: job.places[0]?.start ?? null,
       };
-      // Moves are their own answers, so they stay.
-      return withJob({ places: [place, ...job.places.slice(1)] });
+      // Moves and the earlier job's state are their own answers, so they stay.
+      const isNewState = job.places[0]?.state.value !== a.state;
+      const places = isNewState ? placesWithEarlierJob(record, job) : job.places;
+      return withJob({ places: [place, ...places.slice(1)] });
     }
     case "bonus": {
       if (!a.bonus) return record;

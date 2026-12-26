@@ -127,7 +127,7 @@ export type Guess = {
 };
 
 /** Where they lived before this job, for pay from an earlier one. */
-const isEarlier = (job: Job, place: Place) =>
+export const isEarlier = (job: Job, place: Place) =>
   !!place.start && !!job.start && place.start.value < job.start.value;
 /** The questions that ask about one of the job's places. */
 function topicOf(job: Job, place: Place | undefined): Topic {
@@ -327,6 +327,20 @@ const stateEstimates: Assumption[] = [
   "newYorkTaxEstimated",
 ];
 
+/** Why more than one state taxes the year. */
+function whyStates({ isCalendar, taxYear, places }: Year): string {
+  const moves = places.filter((p) => p.start?.value.startsWith(`${taxYear}-`)).length;
+  // Someone who only moves has one more place than moves.
+  if (!isCalendar || places.length <= moves + 1) return "after a move";
+  return moves ? "for two jobs and a move" : "for your earlier job and this one";
+}
+
+/** When the math counts the bonus. March, until they can say. */
+function bonusMonth(job: Job): string {
+  const month = job.pay.flatMap((p) => (p.kind === "bonus" && p.paidInMonth) || [])[0]?.value ?? 3;
+  return new Date(2027, month - 1, 1).toLocaleString("en-US", { month: "long" });
+}
+
 /** Only the states that take something from this year's paychecks. One they left can still tax stock, but not pay. */
 function payrollText({ payrollStates }: Year): string {
   const [state, ...others] = [...new Set(payrollStates)];
@@ -383,7 +397,7 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     state: changesState(year)
       ? !isEstimate && !taxing.includes(" and ")
         ? `${possessive(taxing)} tax on its part of the year.`
-        : `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, after a move.`
+        : `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, ${whyStates(year)}.`
       : !places.some(hasBrackets)
         ? `A flat rate, not ${possessive(taxing)} real brackets.`
         : year.assumptions.includes("massachusettsTaxEstimated")
@@ -473,8 +487,10 @@ export function notes(job: Job, year: Year): string[] {
     list.push(
       "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",
     );
-  if (changesState(year) && !year.isCalendar)
-    list.push("In a year on the job, a move partway through a month counts from the next one.");
+  if (changesState(year) && has("bonus"))
+    list.push(
+      `We count the bonus as paid at the start of ${bonusMonth(job)}. Whether that’s before or after a move decides which state taxes it.`,
+    );
   const next = typedRates(year).map((r) => r.name);
   for (const { state, pay } of year.earnedBefore)
     list.push(

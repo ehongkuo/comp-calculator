@@ -453,6 +453,39 @@ test("a calendar year uses its own year's rules and words", () => {
   expect(assumedIn(first, what, who)).toContain("no pay from your earlier job");
 });
 
+test("the state taxes say whether it was a move, an earlier job or both", () => {
+  const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) });
+  const says = (...others: Place[]) => {
+    const what = job({
+      start: typed("2026-09-01"),
+      places: [place("CA", null, null), ...others],
+    });
+    return say("state", yearsOf(who, what)[0] as Year);
+  };
+  const earlier = place("MA", null, "2025-09-01");
+  const move = place("NY", null, "2026-11-10");
+  expect(says(earlier)).toContain(
+    "Massachusetts and California, for your earlier job and this one.",
+  );
+  expect(says(move)).toContain("California and New York, after a move.");
+  expect(says(earlier, move)).toContain("New York, for two jobs and a move.");
+});
+
+test("a year with a move says when the bonus counts", () => {
+  const bonus: Piece = {
+    kind: "bonus",
+    id: "bonus",
+    amount: typed({ unit: "percent", amount: 10 }),
+    paidInMonth: null,
+  };
+  const places = [place("CA", null, null), place("NY", null, "2027-03-20")];
+  const what = job({ start: typed("2026-09-01"), places, pay: [salary, bonus] });
+  const [first] = yearsOf(person, what).map((y) => notes(what, y).join()) as string[];
+  expect(first).toContain("We count the bonus as paid at the start of March.");
+  const stays = job({ pay: [salary, bonus] });
+  expect(notes(stays, yearsOf(person, stays)[0] as Year).join()).not.toContain("the bonus as paid");
+});
+
 test("a guess about when sign-on cash is paid names the time, and opens its question", () => {
   const cash: Piece = {
     kind: "oneTimeCash",

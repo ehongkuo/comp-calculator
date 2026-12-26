@@ -160,7 +160,7 @@ York's tax on it is $1,479 and Massachusetts' is $1,212.50, so Massachusetts tak
 
 What we assumed, where the rules leave room or we don't ask:
 
-- **Time is counted in months, not workdays.** In a year of the job, a move partway through a month counts from the next one.
+- **Time is counted in months, not workdays.** The month of a move is split by its days.
 - **Stock** is earned evenly from its grant to its vest, and a **stock plan discount** over the offering.
 - **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
 - **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who

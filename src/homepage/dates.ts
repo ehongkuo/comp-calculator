@@ -1,6 +1,7 @@
-import { dateText, stateName } from "../flow/words";
+import { dateText, isEarlier, stateName } from "../flow/words";
 import type { IsoDate, Job, PayRecord, Place, Value } from "../model/pay";
 import { type Answers, asksCity, needsRate } from "./answers";
+import { yearBefore } from "./earlierJob";
 import { errorIn, type NumberRules, showNumber } from "./questions";
 
 // When the job starts, moves to another state, and pay from an earlier job. All optional. Like answers.ts, this turns
@@ -36,9 +37,6 @@ const keep = <T>(value: T, old: Value<T> | null | undefined) =>
 const isSame = (a: Place, b: Place | null) => JSON.stringify(a) === JSON.stringify(b);
 const yearOf = (date: IsoDate) => Number(date.slice(0, 4));
 
-const isEarlier = (job: Job, place: Place) =>
-  !!place.start && !!job.start && place.start.value < job.start.value;
-
 export type Dates = {
   start: IsoDate | null;
   /** In order. */
@@ -72,9 +70,11 @@ export function draftOf(record: PayRecord, form: DatesForm): Draft {
   };
 }
 
-/** The earlier job was in the state this one starts in, so there's nothing more to ask about it. */
+/** The earlier job was in the state this one starts in, and has no answers of its own about it. */
 const isAtHome = (record: PayRecord, form: DatesForm, state: string) =>
-  form.kind === "earlier" && state === record.jobs[0]?.places[0]?.state.value;
+  form.kind === "earlier" &&
+  state === record.jobs[0]?.places[0]?.state.value &&
+  state !== readDates(record).earlier?.place?.state.value;
 
 /** What a group asks, in order. Four at most. */
 export function asks(record: PayRecord, form: DatesForm, { state }: Draft): DraftId[] {
@@ -207,9 +207,6 @@ export function entryOf(
     amount: form.kind === "earlier" ? numbers.amount : null,
   };
 }
-/** The same day a year before. February 29 becomes the 28th. */
-const yearBefore = (date: IsoDate) =>
-  `${yearOf(date) - 1}${date.slice(4).replace("-02-29", "-02-28")}`;
 
 const withJob = (record: PayRecord, change: (job: Job) => Job): PayRecord => ({
   ...record,

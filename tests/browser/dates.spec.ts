@@ -365,3 +365,24 @@ test("earlier pay follows a start date into another year only when they say so",
   await expect(page.getByText(/^January to December 2027/)).toBeVisible();
   await expectYearsMatch(page, 4, 2027);
 });
+
+test("a new first state leaves the earlier job's taxes alone, and never repeats a move", async ({
+  page,
+}) => {
+  await enterJob(page);
+  await enterMove(page, "NY", "2026-09-01", "2027-03-15");
+  await button(page, EARLIER).click();
+  await field(page, "What it paid in 2026").fill("90000");
+  await button(page, "Done").click();
+  await page.getByRole("button", { name: "State California" }).click();
+  await field(page, "State you work in").selectOption("NY");
+  await button(page, "Done").click();
+  await expect(part(page, "state")).toBeVisible();
+  await expectYearsMatch(page, 4, 2026);
+  const places = (await saved(page)).jobs[0]?.places.map((p) => p.state.value);
+  expect(places).toEqual(["NY", "NY", "CA"]);
+  // They're already in New York by then, so it isn't a move.
+  await page.reload();
+  await expect(page.getByText("Sep 1, 2026 to Aug 31, 2027.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/You move to/)).toHaveCount(0);
+});
