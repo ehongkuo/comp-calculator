@@ -1,4 +1,5 @@
 import { dollars } from "../flow/words";
+import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { type Line, statementsOf } from "./lines";
@@ -579,15 +580,16 @@ export function readOffer(lines: Line[]): Reading {
       if (hasDollars && a.unit === "shares") continue;
       if (isRecurring(a)) doubt("stock", "It may be for one year, and we need the total.");
       else if (!isFourYears)
-        doubt(
-          "stock",
-          "It doesn’t clearly arrive over 4 years, which is all this page handles so far.",
-        );
+        doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
       else
         findings.push({
           id: "stock",
           value: a.unit === "shares" ? `${a.n.toLocaleString("en-US")} shares` : dollars(a.n),
-          answers: { stock: a.n, stockUnit: a.unit === "shares" ? "shares" : "dollars" },
+          answers: {
+            stock: a.n,
+            stockUnit: a.unit === "shares" ? "shares" : "dollars",
+            grantYears: USUAL_YEARS,
+          },
           words: [quote(a), ...vestingWords.filter((v) => v !== text).map((v) => excerpt(v))].join(
             " … ",
           ),
@@ -790,7 +792,7 @@ function vestingIn(text: string, isFourYears: boolean): Finding | null {
   const found = (vesting: "even" | "later" | "front", value: string): Finding => ({
     id: "vesting",
     value,
-    answers: { vesting },
+    answers: { grantYears: USUAL_YEARS, vesting },
     words,
   });
   const all = percents.join();

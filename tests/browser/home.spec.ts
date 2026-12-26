@@ -339,6 +339,10 @@ test("the whole path works by keyboard", async ({ page }) => {
   await page.keyboard.type("200k");
   await tabTo("Dollars");
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "4", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  // Past "Another split", whose own questions come and go without taking the focus.
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("radio", { name: "More up front" })).toBeChecked();
   await tabTo("Done");
