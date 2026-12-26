@@ -8,6 +8,7 @@ import { excerpt, type Finding, type Id, type Reading, settle } from "./found";
 import { cellsOf, type Line } from "./lines";
 import { CODE } from "./places";
 import { type Row, rowsOf } from "./table";
+import { hasOddYear } from "./year";
 
 const PAYSTUB = [
   /pay ?period|period (?:begin|start|end)/i,
@@ -97,30 +98,53 @@ const K401 = /401 ?\(?k\)?/i;
 const AFTER_TAX = /after[- ]?tax|\bat\b|mega/i;
 /** In this paycheck, as far as we can tell. An empty place means it's only in the year so far. */
 const isPaid = (r: Row) => !r.isSure || !!r.amounts.current;
+/** Every word has to be one we know, so "Base draw" and "Holiday premium" aren't taken for salary. */
 const isRegular = (r: Row) =>
-  /^(?:\w+ )?(?:regular|salary|base)\b/i.test(r.label) &&
-  !/overtime|bonus|retro|total|annual|rate|year/i.test(r.label);
+  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base)\b)(?:\W|\b(?:regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
+    r.label,
+  );
 const isLeave = (r: Row) =>
-  /\b(?:holiday|vacation|pto|paid time off|sick|personal)\b/i.test(r.label) &&
-  !/balance|accru|available|total/i.test(r.label);
+  /^(?=.*\b(?:holiday|vacation|pto|paid time off|sick|personal)\b)(?:\W|\b(?:holiday|vacation|pto|paid|time|off|sick|personal|leave|day|pay|hours|hrs|taken|used|regular|\d+)\b)+$/i.test(
+    r.label,
+  );
+/** The same for savings, so a correction, a catch-up or a one-time amount isn't taken for the usual one. */
+const isUsual = (r: Row) =>
+  /^(?:\W|\b(?:401|k|401k|hsa|health|savings|account|roth|traditional|trad|pre|pretax|before|after|aftertax|post|tax|at|mega|employee|ee|er|elective|deferrals?|contributions?|plan|retirement|deduction|your|regular)\b)+$/i.test(
+    r.label,
+  );
 const cents = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const join = (rows: Row[]) => excerpt(rows.map((r) => r.words).join("; "));
 const sum = (rows: Row[], column: "current" | "ytd" | "hours") =>
   rows.reduce((n, r) => n + (r.amounts[column] ?? 0), 0);
 
-/** The hours in a full pay period, by paychecks a year. */
-const FULL_HOURS: Record<number, [number, number]> = {
-  52: [39, 41],
-  26: [79, 81],
-  24: [72, 97],
-  12: [144, 185],
-};
+/** Pay we know is part of salary or isn't earnings at all. Anything else might count toward a 401(k) too. */
+const NOT_EARNED =
+  /\b(?:tax(?:es|able)?|withh\w*|fica|oasdi|medicare|social security|sdi|sui|pfl|pfml|fli|vdi|disability|hsa|fsa|401|medical|dental|vision|health|insurance|loan|garnish\w*|union|parking|commut\w+|transit|charity|deductions?|contributions?|gross|net|total|direct deposit|checking|savings|espp|purchase plan)\b|401 ?\(?k/i;
+
+/** Whether the hours are exactly a full pay period's. */
+function isFullPeriod(hours: number, paychecks: number, { start, end }: Dates): boolean {
+  const usual = { 52: [40], 26: [80], 24: [86.67], 12: [173.33] }[paychecks] ?? [];
+  if (start && end && paychecks < 26) {
+    let days = 0;
+    for (let at = start.getTime(); at <= end.getTime(); at += DAY)
+      if (new Date(at).getUTCDay() % 6) days++;
+    usual.push(days * 8);
+  }
+  return usual.some((n) => Math.abs(n - hours) < 0.02);
+}
 const UNSURE_COLUMN = "We can’t tell this paycheck’s amount from the year so far.";
 const HOW_OFTEN_UNKNOWN = "It doesn’t clearly say how often you’re paid.";
+const NOT_SURE_WHOSE = "We can’t tell whether it’s your money or your employer’s.";
+const UNUSUAL = "It may not be your usual amount.";
+/** Whether a year so far is several paychecks just like this one. */
+const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
+  // One that was cancelled or replaced says nothing about what they're paid.
+  if (lines.some((l) => /\bvoid(?:ed)?\b|\breversal\b|\bcorrected\b/i.test(l.text)))
+    return { found: [], blank: [] };
   const rows = rowsOf(lines);
   const dates = datesOf(lines);
   const paychecks = paychecksAYear(lines, dates);
@@ -138,7 +162,7 @@ export function readPaystub(lines: Line[]): Reading {
       ? [{ yearly: amount.amount, words: excerpt(line.text.replaceAll("\t", " "), at) }]
       : [];
   });
-  const regular = rows.filter((r) => !r.isEmployer && isRegular(r) && isPaid(r));
+  const regular = rows.filter((r) => r.from === "person" && isRegular(r) && isPaid(r));
   const base = [
     ...regular,
     ...rows.filter((r) => isLeave(r) && r.table === regular[0]?.table && isPaid(r)),
@@ -146,11 +170,22 @@ export function readPaystub(lines: Line[]): Reading {
   const isBaseSure = base.length > 0 && base.every((r) => r.isSure);
   const perPaycheck = isBaseSure ? sum(base, "current") : 0;
   const hours = sum(base, "hours");
-  const [fewest, most] = FULL_HOURS[paychecks ?? 0] ?? [0, 0];
-  const isWholePeriod = !hours || (hours >= fewest && hours <= most);
+  const all: Dates = Object.assign({}, ...dates);
+  const whole = lines.map((l) => l.text).join("\n");
+  // One paycheck stands for the year only when it's shown to be a full one: by its hours, or by the year so far being
+  // several just like it. A first, last or short paycheck fits neither.
+  const soFar = perPaycheck ? sum(base, "ytd") / perPaycheck : 0;
+  const isRepeated = isRepeating(soFar);
+  const isShort =
+    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)/i.test(
+      whole,
+    );
+  const isWhole =
+    !!paychecks && !isShort && (hours ? isFullPeriod(hours, paychecks, all) : isRepeated);
+  const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Cents on a paycheck are rounded, so a year of them can be a few cents out.
   const worked =
-    paychecks && perPaycheck && regular.length === 1 && isWholePeriod
+    paychecks && perPaycheck && regular.length === 1 && isWhole && !hasOddYear(whole)
       ? Math.round(perPaycheck * paychecks)
       : null;
   const saysTwo = printed.some((p) => worked && Math.abs(worked - p.yearly) > p.yearly * 0.01);
@@ -161,6 +196,8 @@ export function readPaystub(lines: Line[]): Reading {
       answers: { salary: p.yearly },
       words: p.words,
     });
+  if (printed.length && isPartSchedule)
+    doubt("salary", "It may be for a full-time schedule, not what you’re paid.");
   if (saysTwo) doubt("salary", "The yearly salary and this paycheck don’t agree.");
   else if (!printed.length && base.length) {
     if (worked)
@@ -174,7 +211,7 @@ export function readPaystub(lines: Line[]): Reading {
     else if (!isBaseSure) doubt("salary", UNSURE_COLUMN);
     else if (regular.length > 1) doubt("salary", "It shows more than one line of regular pay.");
     else if (!paychecks) doubt("salary", HOW_OFTEN_UNKNOWN);
-    else doubt("salary", "The hours don’t add up to a full pay period.");
+    else doubt("salary", "We can’t tell that this paycheck covers a full pay period.");
   }
 
   // State, from a line that says so or from state tax.
@@ -185,7 +222,7 @@ export function readPaystub(lines: Line[]): Reading {
   }
   if (!taxed.size)
     for (const r of rows) {
-      const state = r.isEmployer || !isPaid(r) ? null : stateTaxed(r.label);
+      const state = r.from === "employer" || !isPaid(r) ? null : stateTaxed(r.label);
       if (state && !taxed.has(state)) taxed.set(state, r.words);
     }
   if (taxed.size > 1) doubt("state", "It shows more than one state.");
@@ -194,13 +231,14 @@ export function readPaystub(lines: Line[]): Reading {
       findings.push({ id: "state", value: STATES[state] ?? state, answers: { state }, words });
 
   // Savings, using the app's own paystub math for what the person chose.
-  const mine = rows.filter((r) => !r.isEmployer && !/loan|total|limit|balance/i.test(r.label));
+  const mine = rows.filter(
+    (r) => r.from !== "employer" && !/loan|total|limit|balance|vested/i.test(r.label),
+  );
   const in401k = mine.filter((r) => K401.test(r.label));
   const mega = in401k.filter((r) => AFTER_TAX.test(r.label));
   const roth = in401k.filter((r) => !mega.includes(r) && /roth/i.test(r.label));
   const traditional = in401k.filter((r) => !mega.includes(r) && !roth.includes(r));
   const hsa = mine.filter((r) => /\bhsa\b|health savings/i.test(r.label));
-  const all: Dates = Object.assign({}, ...dates);
   const elections = chosen({
     date: (all.paid ?? all.end)?.toISOString().slice(0, 10) ?? `${TAX_YEAR}-01-01`,
     salary: isBaseSure ? perPaycheck : 0,
@@ -217,18 +255,29 @@ export function readPaystub(lines: Line[]): Reading {
     const said = both.map((r) => r.percent).find((p) => p != null);
     const elected = elections[type];
     const share = elected?.mode === "percent" ? Math.round(elected.value * 10_000) / 100 : null;
-    const hasBonus = mine.some((r) => /bonus|commission/i.test(r.label) && isPaid(r));
+    // A share of pay is certain only when all the pay is salary. Overtime, tips and back pay often count too.
+    const hasOther = rows.some(
+      (r) =>
+        isPaid(r) &&
+        r.from !== "employer" &&
+        !base.includes(r) &&
+        !NOT_EARNED.test(r.label) &&
+        !stateTaxed(r.label),
+    );
     const percent = said ?? share;
-    if (both.some((r) => !r.isSure) && said == null) doubt("k401", UNSURE_COLUMN);
-    else if (said == null && hasBonus)
-      doubt("k401", "This paycheck has a bonus, so the share of salary isn’t clear.");
+    if (both.some((r) => !r.from)) doubt("k401", NOT_SURE_WHOSE);
+    else if (!both.every(isUsual)) doubt("k401", UNUSUAL);
+    else if (both.length > 1) doubt("k401", "It shows more than one 401(k) line.");
+    else if (both.some((r) => !r.isSure) && said == null) doubt("k401", UNSURE_COLUMN);
+    else if (said == null && hasOther)
+      doubt("k401", "This paycheck has pay besides salary, so the share isn’t clear.");
     else if (said == null && !perPaycheck) doubt("k401", NO_SALARY);
     else if (percent == null)
       doubt(
         "k401",
         "The yearly limit may be reached, so this paycheck doesn’t show your usual amount.",
       );
-    else if (said != null && share != null && !hasBonus && Math.abs(said - share) > 0.6)
+    else if (said != null && share != null && !hasOther && Math.abs(said - share) > 0.6)
       doubt("k401", "The percent and the amount don’t agree.");
     else
       findings.push({
@@ -246,12 +295,22 @@ export function readPaystub(lines: Line[]): Reading {
     if (!now.length) return;
     const amount = sum(now, "current");
     if (now.some((r) => !r.isSure)) doubt(id, UNSURE_COLUMN);
+    else if (now.some((r) => !r.from)) doubt(id, NOT_SURE_WHOSE);
+    else if (!now.every(isUsual)) doubt(id, UNUSUAL);
+    else if (now.length > 1) doubt(id, "It shows more than one line for this.");
+    else if (hasOddYear(whole)) doubt(id, HOW_OFTEN_UNKNOWN);
     else if (!paychecks) doubt(id, HOW_OFTEN_UNKNOWN);
     else if (!isKnown)
       doubt(
         id,
         "The yearly limit may be reached, so this paycheck doesn’t show your usual amount.",
       );
+    // And as many as there have been of salary, when we know. One that began later may not be settled yet.
+    else if (
+      !isRepeating(sum(now, "ytd") / amount) ||
+      (isRepeated && Math.abs(sum(now, "ytd") / amount - soFar) > 0.1)
+    )
+      doubt(id, "The year so far doesn’t show the same amount each paycheck.");
     else {
       const total = Math.round(amount * paychecks);
       findings.push({
@@ -270,7 +329,8 @@ export function readPaystub(lines: Line[]): Reading {
     const at = text.search(
       /filing status|marital status|tax status|federal\s*:?\s*(?:single|married)/i,
     );
-    if (at < 0) continue;
+    // A state has its own status, which can differ.
+    if (at < 0 || /\b(?:state|local|city)\s*$/i.test(text.slice(0, at))) continue;
     const status = text
       .slice(at)
       .match(/single(?: or married.*)?|married[^\t;]*|head of household/i)?.[0];

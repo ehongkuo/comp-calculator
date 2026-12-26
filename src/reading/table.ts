@@ -11,8 +11,8 @@ export type Row = {
   /** Whether we know which column each amount is in. */
   isSure: boolean;
   percent: number | null;
-  /** Money from the employer, not the person's own. */
-  isEmployer: boolean;
+  /** Whose money it is. Null when it's under a heading we don't know. */
+  from: "person" | "employer" | null;
   /** Rows of one table share a number. */
   table: number;
   words: string;
@@ -37,8 +37,10 @@ type Table = {
   from: number;
 };
 
+const MOST_IN_HEADING = 400;
 /** The tables a heading line starts. Two can sit side by side. Null when it isn't a heading. */
 function headingOf({ text, xs }: Line): Table[] | null {
+  if (text.length > MOST_IN_HEADING) return null;
   const lower = text.toLowerCase();
   const tables: Table[] = [];
   const x = (i: number) => xs?.[i] ?? i;
@@ -94,7 +96,11 @@ function place(amounts: Cell[], { columns }: Table, hasPositions: boolean): Row[
   return Object.fromEntries(chosen.map((c, i) => [c?.kind, amounts[i]?.amount]));
 }
 
-const EMPLOYER = /\b(?:employer|company|er)\b|\bmatch/i;
+const EMPLOYER =
+  /\b(?:employer|company|er|us|we|our|firm|corporate|sponsor\w*|non-?elective|profit[- ]sharing|safe harbor|on your behalf|for you)\b|\bmatch/i;
+/** Headings over the person's own pay and deductions. Under any other, whose money it is isn't certain. */
+const PERSON =
+  /^(?:\W|\b(?:your|my|employee|ee|earnings?|deductions?|tax(?:es|able)?|pay|wages|income|hours|gross|net|description|type|item|code|other|statutory|voluntary|regular|pre-?|post-?|before|after|and|withh\w+|contributions|savings|retirement|elections?|details?|summary|federal|state|local)\b)*$/i;
 
 export function rowsOf(lines: Line[]): Row[] {
   const rows: Row[] = [];
@@ -107,7 +113,8 @@ export function rowsOf(lines: Line[]): Row[] {
     if (heading) {
       first += tables.length;
       tables = heading;
-      section = "";
+      // A title can sit in its own line above the columns.
+      section = EMPLOYER.test(section) ? section : "";
       continue;
     }
     const cells = cellsOf(line);
@@ -150,7 +157,11 @@ export function rowsOf(lines: Line[]): Row[] {
         amounts: placed ?? (alone != null ? { current: alone } : {}),
         isSure: placed != null || alone != null,
         percent: group.cells.find((c) => c.percent != null)?.percent ?? null,
-        isEmployer: [label, table?.title ?? "", section].some((t) => EMPLOYER.test(t)),
+        from: [label, table?.title ?? "", section].some((t) => EMPLOYER.test(t))
+          ? "employer"
+          : [table?.title ?? "", tables.length ? section : ""].every((t) => PERSON.test(t))
+            ? "person"
+            : null,
         table: first + (at ?? -1),
         words: group.cells.map((c) => c.text).join(" "),
       });

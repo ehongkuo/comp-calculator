@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
-import { parseNumber } from "../homepage/questions";
+import { parseNumber, showNumber } from "../homepage/questions";
 import { answerText } from "../homepage/words";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm } from "./confirm";
@@ -213,8 +214,8 @@ const FORMS: Record<Id, Form | null> = {
   stock: "stock",
   vesting: null,
   signOn: "signOn",
-  k401: "k401",
-  afterTax: "k401",
+  k401: null,
+  afterTax: null,
   hsa: "hsa",
   filing: "filing",
 };
@@ -223,6 +224,12 @@ function replaces({ id, answers }: Found, now: Answers): string | null {
   const isSame = Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
   if (isSame) return "Already in your pay";
   if (id === "vesting") return now.vesting && "Replaces the schedule you have now";
+  if (id === "k401") {
+    if (now.k401 == null) return null;
+    const type = now.k401Type === "roth" ? "Roth" : "traditional";
+    return `Replaces ${showNumber(now.k401, 3)}%, ${type}${now.k401Type ? "" : " (our guess)"}`;
+  }
+  if (id === "afterTax") return now.afterTax ? `Replaces ${dollars(now.afterTax)}` : null;
   const form = FORMS[id];
   return form && has(form, now) ? `Replaces ${answerText(form, now)}` : null;
 }

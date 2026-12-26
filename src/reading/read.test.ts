@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { read, write } from "../homepage/answers";
+import { type Answers, read, write } from "../homepage/answers";
 import { emptyRecord } from "../model/start";
 import { isPayRecord } from "../storage/check";
 import { confirm } from "./confirm";
@@ -65,7 +65,7 @@ test("a paystub with the year first, semi-monthly pay, holiday pay and a Roth 40
 Period Beginning  Period Ending  Check Date
 05/16/2027        05/31/2027     06/01/2027
 Description     YTD         Current
-Regular Pay     45,000.00   4,500.00
+Regular Pay     49,000.00   4,500.00
 Holiday Pay     1,000.00    500.00
 Bonus           8,000.00    0.00
 Roth 401(k)     3,680.00    400.00
@@ -119,13 +119,13 @@ test("what a paystub leaves unclear is blank, with the reason", () => {
   expect(why(noPeriod, "hsa")).toMatch(/how often/);
   expect(get(noPeriod)).toMatchObject({ k401: "10%, traditional" });
   // Part of a pay period.
-  expect(why(COLUMNS.replace("80.00 ", "56.00 "), "salary")).toMatch(/hours/);
+  expect(why(COLUMNS.replace("80.00 ", "56.00 "), "salary")).toMatch(/full pay period/);
   // One amount where there should be two.
   expect(why(COLUMNS.replace("600.00       3,600.00", "600.00"), "k401")).toMatch(/year so far/);
   // Two states, a bonus, both types of 401(k), and statuses that mean several things.
   expect(why(COLUMNS.replace("CA SDI", "NY SDI"), "state")).toMatch(/more than one state/);
   const bonus = "Bonus   0   0   2,000.00   2,000.00\nTaxes      ";
-  expect(why(COLUMNS.replace("Taxes      ", bonus), "k401")).toMatch(/bonus/);
+  expect(why(COLUMNS.replace("Taxes      ", bonus), "k401")).toMatch(/besides salary/);
   const roth = COLUMNS.replace("HSA  ", "Roth 401(k)  ");
   expect(why(roth, "k401")).toMatch(/both/);
   for (const status of ["Married", "Single or Married filing separately", "Head of household"])
@@ -200,7 +200,7 @@ Relocation: up to $10,000`),
 test("an offer as a table, and one with the amount before its name", () => {
   expect(
     get(
-      "Annual salary\t$130,000\nAnnual bonus\t$13,000\nStock award\t$90,000\nOffice\tSeattle, Washington",
+      "Annual salary\t$130,000\nAnnual bonus\t$13,000\nStock award\t$90,000\nWork location\tSeattle, Washington",
     ),
   ).toEqual({
     salary: "$130,000",
@@ -225,21 +225,179 @@ test("an offer as a table, and one with the amount before its name", () => {
 
 test("what an offer leaves unclear is blank, with the reason", () => {
   const cases: [string, string, RegExp][] = [
-    ["Your base salary will be between $150,000 and $180,000 per year.", "salary", /more than one/],
+    ["Your base salary will be between $150,000 and $180,000 per year.", "salary", /exact/],
     ["You will be paid a base rate of $65 per hour.", "salary", /hour/],
     ["Your bonus is up to 20% of salary.", "bonus", /most you could get/],
-    ["You can earn a quarterly bonus of $5,000.", "bonus", /yearly/],
+    ["You can earn a quarterly bonus of $5,000.", "bonus", /not sure/],
     ["You will get a one-time bonus of $20,000.", "bonus", /yearly/],
-    ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /plain amount/],
+    ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
     ["RSUs: $90,000\nThe RSUs vest over three years.", "stock", /4 years/],
-    ["Your position can be based in our Oregon or Ohio office.", "state", /more than one state/],
+    ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
   for (const [text, id, reason] of cases) {
     expect(why(text, id), text).toMatch(reason);
     expect(get(text), text).not.toHaveProperty(id);
+  }
+});
+
+// Each of these once came back with a wrong value, or is a near relative of one that did.
+test("a range, a rough figure or one of several payments is never the amount", () => {
+  for (const amount of [
+    "$71,000 - $84,000",
+    "$71,000-84,000",
+    "$71,000 – $84,000",
+    "$71,000—$84,000",
+    "$71,000 to $84,000",
+    "$71k-$84k",
+    "$71k to 84k",
+    "$71,000 through $84,000",
+    "$71,000/$84,000",
+    "between $71,000 and $84,000",
+    "from $71,000",
+    "$71,000+",
+    "$71,000 or more",
+    "about $71,000",
+    "min $71,000, max $84,000",
+    "$71,000\nto $84,000",
+  ]) {
+    expect(get(`Base salary: ${amount}`), amount).toEqual({ blank: ["salary", "state"] });
+    expect(get(`Annual bonus: ${amount}`), amount).not.toHaveProperty("bonus");
+    expect(get(`Stock grant: ${amount}`), amount).not.toHaveProperty("stock");
+    expect(get(`Sign-on bonus: ${amount}`), amount).not.toHaveProperty("signOn");
+  }
+  expect(get("Your signing bonus is paid in two payments of $6,000.")).not.toHaveProperty("signOn");
+});
+
+test("only words saying where this person works give a state", () => {
+  for (const text of [
+    "Your manager sits in our Portland, Oregon office.",
+    "You will report to Lane Example in Denver, Colorado.",
+    "You will work remotely and visit our Austin, Texas office twice a year.",
+    "You will work with our team based in Chicago, Illinois.",
+    "You will work from our Reno, Nevada office until the Boise, Idaho one opens.",
+    "You will work from our Tampa, Florida office.\nYou will relocate to Atlanta, Georgia in June.",
+    "This role is fully remote.\nYour position is based in our Dallas, Texas office.",
+    "Our offices are in Phoenix, Arizona, where you may work.",
+    "Orientation location: Omaha, Nebraska",
+    "You will work at 40 Washington Street.",
+  ])
+    expect(get(text), text).not.toHaveProperty("state");
+  for (const [text, state] of [
+    ["You will work remotely from your home in Boulder, Colorado.", "Colorado"],
+    ["Your position will be based in our Kansas City, Missouri office.", "Missouri"],
+    [
+      "Your manager sits in Portland, Oregon, and you will work in Tacoma, Washington.",
+      "Washington",
+    ],
+    ["Primary work location: Raleigh, NC", "North Carolina"],
+  ])
+    expect(get(text ?? ""), text).toMatchObject({ state });
+});
+
+test("pay from another job or another time is never read as the offer", () => {
+  for (const text of [
+    "Your previous employer paid you a bonus of $9,000.",
+    "At your current company you hold RSUs worth $70,000.",
+    "You told us you earn a base salary of $88,000 with an annual bonus of 7%.",
+    "We know you are giving up $31,000 of unvested stock.",
+    "Current package\nBase salary: $88,000\nAnnual bonus: 7%\nRSUs: $70,000",
+    "Last year the average annual bonus was $12,000.",
+    "Annual bonuses have historically paid 14% of salary.",
+  ])
+    expect(readPay(linesOf(text)).found, text).toEqual([]);
+  expect(
+    get("Current package\nBase salary: $88,000\nWhat we offer\nBase salary: $97,000"),
+  ).toMatchObject({
+    salary: "$97,000",
+  });
+});
+
+test("a bonus that hangs on something is blank, and a target isn’t", () => {
+  for (const text of [
+    "You will get an annual bonus of $8,000 if the team ships on time.",
+    "Once revenue doubles, your annual bonus will be 20%.",
+    "An annual bonus of 10% could be paid, depending on results.",
+    "Your annual bonus is 3% of net sales.",
+  ])
+    expect(why(text, "bonus"), text).toBeDefined();
+  expect(
+    get(
+      "Your annual target bonus is 11% of salary, based on goals being met, if you remain employed.",
+    ),
+  ).toMatchObject({ bonus: "11% of salary" });
+});
+
+test("a year of salary is 12 plain months of the job they’d do", () => {
+  for (const text of [
+    "Your salary is $7,500 per month, paid 13 times a year.",
+    "Your salary is $7,500 per month, plus a 14th month salary in December.",
+    "Your salary is $7,500 per month for a six-month contract.",
+    "Your salary is $90,000 on a full-time equivalent basis. You will work 24 hours per week.",
+    "Annual salary: $90,000 (1.0 FTE)\nSchedule: 60% time",
+  ])
+    expect(why(text, "salary"), text).toBeDefined();
+});
+
+/** A biweekly paystub with these earnings and deductions, each with this paycheck and the year so far. */
+const stub = (earnings: string, deductions = "", extra = "") => `
+Pay period: 06/07/2027 - 06/20/2027   Pay date: 06/25/2027
+${extra}
+Earnings   Current   YTD
+${earnings}
+Deductions   Current   YTD
+${deductions}`;
+const PLAIN = "Regular   4,000.00   48,000.00";
+
+test("any pay besides salary leaves the 401(k) share blank", () => {
+  const saving = "401(k)   240.00   2,880.00";
+  expect(get(stub(PLAIN, saving))).toMatchObject({ salary: "$104,000", k401: "6%, traditional" });
+  for (const other of [
+    "Overtime",
+    "Cash tips",
+    "Retro pay",
+    "Shift differential",
+    "On-call",
+    "Commission",
+  ])
+    expect(why(stub(`${PLAIN}\n${other}   300.00   300.00`, saving), "k401"), other).toMatch(
+      /besides salary/,
+    );
+});
+
+test("a short, first or last paycheck isn’t scaled up to a year", () => {
+  for (const [what, text] of [
+    ["the first", stub("Regular   1,600.00   1,600.00")],
+    ["after a short one", stub("Regular   4,000.00   21,600.00")],
+    [
+      "nothing to compare",
+      stub("Regular   4,000.00   48,000.00").replaceAll("YTD", "").replaceAll("48,000.00", ""),
+    ],
+    ["unpaid days", stub(`${PLAIN}\nUnpaid leave   0.00   0.00`)],
+    ["thirteen", stub(PLAIN, "", "Paid in 13 periods a year")],
+  ] as const)
+    expect(why(text, "salary"), what).toBeDefined();
+});
+
+test("money the employer puts in isn’t the person’s", () => {
+  for (const heading of [
+    "Paid by us",
+    "Our share",
+    "Company-paid benefits",
+    "Employer contributions",
+    "What we add for you",
+    "Other amounts from Acorn",
+  ]) {
+    const table = `${heading}   Current   YTD\nHSA   50.00   600.00\n401(k)   120.00   1,440.00`;
+    const above = `${heading}\nDescription   Current   YTD\nHSA   50.00   600.00\n401(k)   120.00   1,440.00`;
+    const under = `${heading}\nHSA   50.00   600.00\n401(k)   120.00   1,440.00`;
+    for (const part of heading.startsWith("Other") ? [table, under] : [table, above, under]) {
+      const found = get(`${stub(PLAIN)}\n${part}`);
+      expect(found, part).not.toHaveProperty("hsa");
+      expect(found, part).not.toHaveProperty("k401");
+    }
   }
 });
 
@@ -273,7 +431,9 @@ test("odd characters and very long text are handled quickly", () => {
     const text = piece.repeat(Math.floor(200_000 / piece.length));
     const began = performance.now();
     readPay(linesOf(text));
-    expect(performance.now() - began, piece).toBeLessThan(2000);
+    // A tenth of a long sentence each, so nothing is dropped for its length.
+    readPay(linesOf(text.replace(/(.{300}) /g, "$1.\n")));
+    expect(performance.now() - began, piece).toBeLessThan(1000);
   }
 });
 
@@ -310,6 +470,28 @@ test("only confirmed values are saved, marked as from a document", () => {
   });
   // The same salary, confirmed, stays as they typed it.
   expect(confirm(before, { salary: 150_000 })).toEqual(before);
+});
+
+test("each value alone saves nothing else", () => {
+  const all: Partial<Answers>[] = [
+    { salary: 97_000 },
+    { state: "TX" },
+    { bonus: 9, bonusUnit: "percent" },
+    { stock: 64_000, stockUnit: "dollars" },
+    { signOn: 7_000 },
+    { k401: 6, k401Type: "roth" },
+    { afterTax: 4_000 },
+    { hsa: 1_300 },
+    { filing: "marriedJointly" },
+  ];
+  for (const one of all) {
+    const after = confirm(emptyRecord(), one);
+    expect(read(after)).toEqual({ ...read(emptyRecord()), ...one });
+    const saved = JSON.stringify(after).split('"source":"document"').length - 1;
+    expect(saved, JSON.stringify(one)).toBe(
+      Object.keys(one).filter((k) => !k.endsWith("Unit")).length,
+    );
+  }
 });
 
 test("shares are saved with the price they typed", () => {

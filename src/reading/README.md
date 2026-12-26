@@ -12,6 +12,8 @@ are saved, marked as from a `document`.
 | `table.ts`    | A paystub's tables, and which column each amount is in                               |
 | `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`     |
 | `offer.ts`    | What an offer letter says                                                            |
+| `places.ts`   | Which states some words name                                                         |
+| `year.ts`     | Signs that a year of pay isn't 12 plain months                                       |
 | `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                   |
 | `confirm.ts`  | Puts confirmed values in the record                                                  |
 
@@ -22,10 +24,14 @@ are saved, marked as from a `document`.
 - **Nothing is kept but what's ticked.** The file and its text live in the open panel and go when it closes.
 - **Nothing starts ticked,** and each value shows the document's own words and any sum we did.
 - **Blank beats wrong.** Two answers, "up to", an unclear column or an unusual schedule leaves it blank and says why.
+- **Only wording we know counts.** An amount in a letter is used when every word around it is on our lists, and a paystub
+  line when its label is. A list of wording to refuse always misses some.
+- **A salary or a savings rate comes only from a full, ordinary paycheck:** regular pay, a whole pay period and nothing
+  else earned. Money from the employer is never counted as the person's.
 - **A paycheck is never mixed up with the year so far.** An amount whose column isn't certain isn't used.
 - **A document is only ever text.** It's never run, followed or shown as HTML. Size, pages, text and time are capped.
 - **Scans and photos aren't read.** We say so, and offer pasting or typing.
 
 ## Adding a layout
 
-Add a made-up sample to `read.test.ts` first. Never use a real document, even with the names changed.
+Add a made-up sample to `samples.test.ts` first, with what it truly says. Never use a real document, even with the names changed.

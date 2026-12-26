@@ -16,6 +16,12 @@ export function confirm(record: PayRecord, confirmed: Partial<Answers>, price?: 
   const owners = new Set(Object.keys(changes).map((id) => OWNER[id as keyof Answers]));
   let after = record;
   for (const owner of owners) after = write(after, owner as Saved, { ...read(after), ...changes });
+  // `write` puts a 0 beside an after-tax amount when there's no share of salary yet. Nobody confirmed that.
+  if (changes.k401 == null && before.k401 == null) {
+    const { person } = after;
+    const { percent401k } = record.person.choices;
+    after = { ...after, person: { ...person, choices: { ...person.choices, percent401k } } };
+  }
   const marked = fromDocument(record, after) as PayRecord;
   if (price == null) return marked;
   const jobs = marked.jobs.map((job, i) =>

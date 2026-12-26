@@ -69,6 +69,7 @@ export function cellsOf({ text, xs }: Line): Cell[] {
   return cells;
 }
 
+const MOST_IN_SENTENCE = 1500;
 /**
  * Sentences and labelled lines, with the line breaks inside a paragraph taken out. A break ends a statement when it
  * isn't clearly a wrap, since splitting too much only loses a value, and joining too much could mix two up.
@@ -82,14 +83,19 @@ export function statementsOf(lines: Line[]): string[] {
       before.length >= Math.max(50, longest * 0.6) &&
       !/[.:;]$/.test(before) &&
       !/^(?:[-•*·▪●]|\d+[.)]\s|[A-Z][^.:\t]{1,40}[:\t])/.test(text);
-    if (text && isWrap) blocks.push(`${blocks.pop() ?? ""} ${text}`);
+    // The middle of a sentence, or a value under its label.
+    const isRest = before && !/[.;]$/.test(before) && /^(?:-? ?\$|[a-z(])/.test(text);
+    if (text && (isWrap || isRest)) blocks.push(`${blocks.pop() ?? ""} ${text}`);
     else if (text) {
       // A sentence that ended a line, but may not have ended the paragraph, stands alone all the same.
       blocks.push(text);
     }
     before = text;
   }
-  return blocks
-    .flatMap((b) => b.replace(/\s+/g, " ").split(/(?<=[.;!?])\s+(?=[A-Z"•])/))
-    .filter(Boolean);
+  return (
+    blocks
+      .flatMap((b) => b.replace(/\s+/g, " ").split(/(?<=[.;!?])\s+(?=[A-Z"•])/))
+      // Longer than any sentence, so there is no telling what belongs to what.
+      .filter((s) => s && s.length <= MOST_IN_SENTENCE)
+  );
 }
