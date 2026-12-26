@@ -24,7 +24,7 @@ import { type DatesForm, formFor, isNew } from "./dates";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
-import type { Next } from "./next";
+import { backToGrant, type Next } from "./next";
 import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
@@ -86,8 +86,13 @@ export function Home() {
   const onChange = (form: Form, typed: (keyof Answers)[]) => {
     setPriceLatest(false);
     // A price they typed replaces one they tried. Other answers leave it where it is.
-    if (typed.includes("price") || typed.includes("grantPrice")) setPrice(0);
-    setChanged(form);
+    const isPrice = typed.includes("price") || typed.includes("grantPrice");
+    if (isPrice) {
+      setPrice(0);
+      // Going back to the grant price is a new question for new prices.
+      setTried((all) => new Set([...all].filter((id) => id !== "grantPrice")));
+    }
+    setChanged(isPrice ? "prices" : form);
   };
   const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
@@ -277,10 +282,12 @@ export function Home() {
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
-      onDropPrice={() => {
+      onTryPrice={(to) => {
+        // Either one shows what moving the price does.
         didTry("price");
+        didTry(to);
         setMovedOn(true);
-        movePrice(DROP);
+        movePrice(to === "price" ? DROP : (backToGrant(answers) ?? 0));
         showResult();
       }}
     />
@@ -364,6 +371,7 @@ export function Home() {
                 onTypePrice: () => edit("prices", "[data-type-price]"),
                 price,
                 isPriceLatest,
+                isTypedPriceLatest: changed === "prices",
                 onPrice: (change) => {
                   didTry("price");
                   movePrice(change);

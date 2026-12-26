@@ -253,6 +253,22 @@ const LIMITED: [string, PartId][] = [
   ["Employee HSA", "hsa"],
 ];
 
+/** The same job with every share still at its grant price. Null when today's price is no different, or either is missing. */
+export function atGrantPrices(job: Job): Job | null {
+  const today = job.sharePrice;
+  const isMoved = job.pay.some(
+    (p) => p.kind === "stockGrant" && p.grantPrice && p.grantPrice.value !== today?.value,
+  );
+  if (!today || !isMoved) return null;
+  return {
+    ...job,
+    sharePrice: null,
+    pay: job.pay.map((p) =>
+      p.kind === "stockGrant" ? { ...p, grantPrice: p.grantPrice ?? today } : p,
+    ),
+  };
+}
+
 /** From the grants that vest this year, or from every grant when none do. */
 function sharePrices(job: Job, { grants }: PayInput): number[] {
   if (job.sharePrice) return [job.sharePrice.value];

@@ -1,17 +1,43 @@
+import { priceOf } from "../flow/words";
 import { type Answers, has, offered, type PIECES } from "./answers";
 
-/** Something to suggest: a kind of pay, or moving the share price. */
-export type Next = (typeof PIECES)[number] | "price";
+/** Something to suggest: a kind of pay, or moving the share price, down or back to the grant's. */
+export type Next = (typeof PIECES)[number] | "price" | "grantPrice";
+
+/** How far today's share price would move to be back at the grant's, in percent. Null when it's there already. */
+export const backToGrant = ({ price, grantPrice }: Answers) =>
+  price && grantPrice && price !== grantPrice ? (grantPrice / price - 1) * 100 : null;
 
 /** One suggestion at a time, from what they've answered. Null until there's a state, since that comes first. */
 export function nextQuestion(a: Answers, tried: ReadonlySet<Next>): Next | null {
   if (a.salary == null || a.state == null) return null;
-  const order: Next[] = ["stock", "price", "bonus", "k401", "signOn", "hsa", "match", "stockPlan"];
-  const fits = (id: Next) => (id === "price" ? has("stock", a) : offered(a).includes(id));
+  const order: Next[] = [
+    "stock",
+    "grantPrice",
+    "price",
+    "bonus",
+    "k401",
+    "signOn",
+    "hsa",
+    "match",
+    "stockPlan",
+  ];
+  const fits = (id: Next) => {
+    if (id === "grantPrice") return has("stock", a) && backToGrant(a) != null;
+    return id === "price" ? has("stock", a) : offered(a).includes(id);
+  };
   return order.find((id) => fits(id) && !tried.has(id)) ?? null;
 }
 
-export const ASKS: Record<Next, { question: string; text?: string; button: string }> = {
+type Ask = { question: string; text?: string; button: string };
+export function askFor(next: Next, a: Answers): Ask {
+  if (next !== "grantPrice") return ASKS[next];
+  return {
+    question: `What if shares ${(backToGrant(a) ?? 0) > 0 ? "climb" : "fall"} back?`,
+    button: `Try ${priceOf(a.grantPrice ?? 0)} a share`,
+  };
+}
+const ASKS: Record<Exclude<Next, "grantPrice">, Ask> = {
   stock: {
     question: "What happens when stock arrives?",
     text: "It’s taxed as pay that day.",

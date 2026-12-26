@@ -26,9 +26,12 @@ const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const dollars = (value: number) =>
   `${value < 0 ? "−" : ""}$${number.format(Math.abs(value))}`;
 /** A share price, which can have cents: $50 or $47.50. */
-const priceOf = (value: number) =>
+/** How far a price moved. Going back to a typed price is rarely a whole percent. */
+export const movedBy = (change: number) =>
+  `${Math.round(Math.abs(change))}% ${change < 0 ? "lower" : "higher"}`;
+export const priceOf = (value: number) =>
   `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(".00", "")}`;
-const priceRange = (prices: number[], change = 0) => {
+export const priceRange = (prices: number[], change = 0) => {
   const [low = "", high] = [prices[0], prices.at(-1)].map((p) =>
     priceOf((p ?? 0) * (1 + change / 100)),
   );
@@ -540,7 +543,7 @@ export const pool = (flow: Flow) => (isShown(flow.parts.otherIncome) ? "income" 
 
 /** `prices` are the ones before the change. Grants can each have their own. */
 export function priceText(prices: number[], change: number) {
-  const moved = change ? `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"}` : "";
+  const moved = change ? movedBy(change) : "";
   if (!prices.length) return moved || "At grant";
   const now = priceRange(prices, change);
   return moved ? `${now}, ${moved}` : now;

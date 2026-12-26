@@ -668,6 +668,28 @@ test("every group of questions keeps Done on screen beside the flow", async ({ p
   expect(opened.size).toBeGreaterThan(8);
 });
 
+test("two share prices say what the drop cost after tax, then offer the way back", async ({
+  page,
+}) => {
+  const title = page.locator("#money-flow-title");
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await page.locator("[data-type-price]").click();
+  await field(page, "Share price today").fill("45");
+  await field(page, "Share price when it was granted").fill("80");
+  await button(page, "Done").click();
+  await expect(title).toHaveText(/^At \$45 a share, you keep \$[\d,]+ less a month than at \$80$/);
+  await expect(page.getByText(/^After tax, that’s \$[\d,]+ less in stock/)).toBeVisible();
+  await button(page, "Yearly").click();
+  await expect(title).toHaveText(/ less a year than at \$80$/);
+  await expect(page.locator(".next")).toContainText("What if shares climb back?");
+  await button(page, "Try $80 a share").click();
+  await expect(title).toHaveText(/^With shares 78% higher, you keep \$[\d,]+ more a year$/);
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$80, 78% higher");
+  // $50,000 of stock a year, as granted.
+  await expect(part(page, "vesting")).toContainText("$50,000");
+});
+
 test("a share price can be typed from beside the slider", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "192000");

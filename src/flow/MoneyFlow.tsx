@@ -8,6 +8,7 @@ import { ChartSwitch, PeriodSwitch, SharePrice, YearSwitch, yearName } from "./C
 import { Diagram } from "./Diagram";
 import {
   amounts,
+  atGrantPrices,
   type Flow,
   flowYears,
   INS,
@@ -39,6 +40,7 @@ import {
   notes,
   otherGuesses,
   per,
+  priceRange,
   priceText,
   problemText,
   sampleTitle,
@@ -65,6 +67,8 @@ export type Editing = {
   onPrice: (change: number) => void;
   /** They moved the price after their last answer, so the headline is about that. */
   isPriceLatest: boolean;
+  /** A share price was their last answer, so the headline is about how far today's is from the grant's. */
+  isTypedPriceLatest: boolean;
   /** The last thing they added, so the headline can say what it did. */
   last: Last | null;
   /** The next question, when there's no room for it beside the flow. */
@@ -139,7 +143,11 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     };
     // Room for the highest price so far, so nothing rescales between years or as the price falls.
     // Falling can mean drawing more from savings, so there's room for the lowest price too.
-    const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
+    const all = [
+      base,
+      at(hasStock ? Math.max(highest, price) : 0),
+      at(hasStock ? PRICE_RANGE.min : 0),
+    ].flat();
     return [at(price), scaleFor(all)];
   }, [person, job, base, hasStock, price, highest]);
   const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
@@ -172,6 +180,13 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     const years = last && yearsSoFar(last.person, last.job, price / 100);
     return years?.ok ? years.years : null;
   }, [last, price]);
+  /** The same years with shares still at their grant price. */
+  const atGrant = useMemo(() => {
+    const then = edit?.isTypedPriceLatest ? atGrantPrices(job) : null;
+    const years = then && flowYears(person, then);
+    return years?.ok ? years.years : null;
+  }, [person, job, edit?.isTypedPriceLatest]);
+  const then = atGrant?.[at];
   const next = useMemo(
     () => keepOfNext(person, job, at + first - 1, price / 100, year.isCalendar),
     [person, job, at, first, price, year.isCalendar],
@@ -187,6 +202,13 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       price && (edit?.isPriceLatest ?? true)
         ? { change: price, was: amounts(before.flow, period) }
         : null,
+    typed: then
+      ? {
+          today: priceRange(before.prices),
+          atGrant: priceRange(then.prices),
+          was: amounts(then.flow, period),
+        }
+      : null,
     last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
     next,
     missing,
