@@ -277,7 +277,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         const { month, date } = calendar.paid(s.monthsAfterStart);
         const amount = (p.total.value * s.percent) / 100;
         return month >= 12 * year && month < 12 * year + 12
-          ? [{ date, amount, earnedFrom: start }]
+          ? [{ date, amount, earnedFrom: start, isOneTime: true }]
           : [];
       }),
     );

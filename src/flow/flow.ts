@@ -8,8 +8,8 @@ import {
   TAX_YEAR,
 } from "../math/fromPay";
 import { monthsInto } from "../math/places";
-import type { PayInput } from "../math/types";
-import { addMonths, yearOf } from "../math/util";
+import type { CashPayment, PayInput } from "../math/types";
+import { addMonths, monthOf, yearOf } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
@@ -26,6 +26,8 @@ export const PARTS = {
   earlierJob: { label: "Earlier job", kind: "cash", side: "in" },
   otherIncome: { label: "Other income", kind: "cash", side: "in" },
   fromSavings: { label: "From savings", kind: "cash", side: "in" },
+  /** Only in a single month: what earlier paychecks set aside for the stock a plan buys in it. */
+  setAside: { label: "Set aside earlier", kind: "cash", side: "in" },
   purchasePlan: { label: "Stock discount", kind: "stock", side: "in" },
   match: { label: "Employer match", kind: "savings", side: "in" },
   vesting: { label: "Stock vesting", kind: "stock", side: "in" },
@@ -61,12 +63,25 @@ export type Flow = { parts: Record<PartId, number>; links: Link[] };
 export const isShown = (value: number) => value > 0.5;
 export const shown = (flow: Flow, ids: PartId[]) => ids.filter((id) => isShown(flow.parts[id]));
 const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
-/** What came in this year, leaving out money taken from savings. */
+/** Money that came in earlier, so it isn't pay. */
+const NOT_PAY: PartId[] = ["fromSavings", "setAside"];
+/** What came in, leaving out money taken from savings or set aside before. */
 export const income = (flow: Flow) =>
-  sum(INS.filter((id) => id !== "fromSavings").map((id) => flow.parts[id]));
+  sum(INS.filter((id) => !NOT_PAY.includes(id)).map((id) => flow.parts[id]));
+
+/** One month as it really goes, with the tax withheld in it instead of a twelfth of the year's. */
+export type Month = {
+  flow: Flow;
+  /** Money that reaches the bank account. */
+  cash: number;
+};
 
 export type Year = {
   flow: Flow;
+  /** The year's 12 months. Their cash, less `atTaxTime`, is the year's take-home cash. */
+  months: Month[];
+  /** Tax still owed when filing, because too little was withheld. Below 0, it's money back. */
+  atTaxTime: number;
   /** Whose tax rules it uses. */
   taxYear: number;
   /** A real year, from January to December, with pay from an earlier job. The others are years of this job. */
@@ -117,11 +132,14 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       const pay = calculatePay(atPrice(input, 1 + priceChange));
       return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
     };
+    const { input, yearlySpending } = translated;
     const { pay, flow } = flowOf(translated);
     const other = translated.assumptions.includes("livesInNewYorkCity") ? translate(outside) : null;
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
+      months: toMonths(pay, input.cashPayments ?? [], (yearlySpending ?? 0) / 12),
+      atTaxTime: pay.taxBalance,
       taxYear: isCalendar ? calendar : TAX_YEAR,
       isCalendar,
       payrollStates: pay.taxes.audit.payrollStates,
@@ -362,6 +380,7 @@ export function toFlow(
     earlierJob: pay.earnedElsewhere,
     otherIncome: pay.income.spouse + pay.otherIncome,
     fromSavings: Math.max(0, -left),
+    setAside: 0,
     // What the shares are worth beyond what was paid for them. When they're sold, the payments come straight back.
     purchasePlan: espp.proceeds + planShares + espp.refunds + waiting - espp.contributions,
     // Goes straight into the 401(k), never through cash pay. It can still leave more cash, by using up the yearly
@@ -385,6 +404,61 @@ export function toFlow(
     planShares,
     stock: stockKept,
   };
+  return connect(parts, sold, stockTax);
+}
+
+/**
+ * The year's months, each with what's paid and withheld in it. A stock plan sets money aside from every paycheck, and
+ * it comes back in the month the plan buys.
+ */
+export function toMonths(pay: PayYear, payments: CashPayment[], spending: number): Month[] {
+  return pay.months.map((m) => {
+    const isIn = (date: IsoDate) => yearOf(date) === pay.year && monthOf(date) === m.month;
+    const checks = pay.paychecks.filter((p) => isIn(p.date));
+    const paid = (key: "traditional" | "roth" | "mega" | "hsa") => sum(checks.map((p) => p[key]));
+    const once = payments.filter((p) => p.isOneTime && isIn(p.date));
+    const oneTimeCash = Math.min(m.bonus, sum(once.map((p) => p.amount)));
+    const bought = pay.espp.lots.filter((x) => isIn(x.purchaseDate));
+    const spent = sum(bought.map((x) => x.cost)) + m.esppRefund;
+    const planShares = sum(bought.map((x) => (x.held ? x.shares * x.purchasePrice : 0)));
+    const left = m.bankCash - spending;
+    const sold = m.rsuCash + m.rsuSellToCover;
+    const parts: Flow["parts"] = {
+      salary: m.salary,
+      bonus: m.bonus - oneTimeCash,
+      oneTimeCash,
+      earlierJob: m.earnedElsewhere,
+      otherIncome: m.spouseIncome + m.otherIncome,
+      fromSavings: Math.max(0, -left),
+      setAside: Math.max(0, spent - m.esppContributions),
+      purchasePlan: m.esppSaleProceeds + planShares + m.esppRefund - spent,
+      match: m.employer,
+      vesting: m.rsu,
+      cashPay: 0,
+      taxes: m.withholding,
+      spending,
+      cash: Math.max(0, left),
+      deductions: m.benefits,
+      k401: paid("traditional") + paid("roth"),
+      matchSaved: m.employer,
+      afterTax401k: paid("mega"),
+      hsa: paid("hsa"),
+      federal: m.federal,
+      state: m.state - m.city,
+      city: m.city,
+      payroll: m.fica + m.sdi,
+      waiting: Math.max(0, m.esppContributions - spent),
+      planShares,
+      stock: m.rsu - sold,
+    };
+    const stockTax = m.rsuCash > 0 ? Math.min(m.rsuWithholding, sold) : m.rsuSellToCover;
+    return { flow: connect(parts, sold, stockTax), cash: m.bankCash };
+  });
+}
+
+/** Draws the links between the parts. `sold` is this year's stock turned into cash, and `stockTax` the part of it that pays tax. */
+function connect(parts: Flow["parts"], sold: number, stockTax: number): Flow {
+  const { planShares } = parts;
   // The discount on shares they keep is never cash. The rest of what those shares are worth is paid from cash.
   const discountKept = Math.min(parts.purchasePlan, planShares);
 
@@ -454,16 +528,23 @@ export function trace(flow: Flow, id: PartId): Set<PartId> {
   return found;
 }
 
-export type Period = "month" | "year";
+/** An average month, a whole year, or one real month. */
+export type Period = "month" | "year" | "oneMonth";
+/** How many months an amount in the flow is spread over, and what it's rounded to. */
+export const ROUNDING: Record<Period, { months: number; unit: number }> = {
+  month: { months: 12, unit: 10 },
+  year: { months: 1, unit: 100 },
+  oneMonth: { months: 1, unit: 10 },
+};
 export type Amounts = Record<PartId, number> & { total: number };
 /** Cash that reaches the bank account, before any spending. Below zero when savings and taxes take more than the cash. */
 export const takeHome = (a: Record<PartId, number>) => a.cash + a.spending - a.fromSavings;
 /** What comes in without money taken from savings, since that isn't pay. Matches `income`, rounded. */
-export const totalPay = (a: Amounts) => a.total - a.fromSavings;
+export const totalPay = (a: Amounts) => a.total - sum(NOT_PAY.map((id) => a[id]));
 
 /** The rounded amounts to show. What comes in, and where it goes, each add up to the same total exactly. */
 export function amounts(flow: Flow, period: Period): Amounts {
-  const [months, unit] = period === "month" ? [12, 10] : [1, 100];
+  const { months, unit } = ROUNDING[period];
   const units = (id: PartId) => (isShown(flow.parts[id]) ? flow.parts[id] / months / unit : 0);
   const total = Math.round(sum(INS.map(units)));
   const out = Object.fromEntries(PART_IDS.map((id) => [id, 0])) as Amounts;

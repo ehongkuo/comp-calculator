@@ -51,6 +51,8 @@ export type CashPayment = {
   earnedFrom?: number | undefined;
   /** When it's paid, in the same months, if `date` isn't exact. Decides which side of a move it's on. */
   paidAt?: number | undefined;
+  /** Sign-on or relocation cash, not a bonus. The math treats both the same. */
+  isOneTime?: boolean | undefined;
 };
 
 export type Enrollment = {

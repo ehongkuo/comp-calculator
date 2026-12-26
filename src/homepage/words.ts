@@ -46,6 +46,7 @@ export const BEHIND: Record<PartId, Form | null> = {
   purchasePlan: "stockPlan",
   match: "match",
   fromSavings: "shortfall",
+  setAside: "stockPlan",
   vesting: "stock",
   cashPay: null,
   taxes: "filing",

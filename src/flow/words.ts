@@ -13,6 +13,7 @@ import {
   PARTS,
   type PartId,
   type Period,
+  ROUNDING,
   TAXES,
   type Year,
 } from "./flow";
@@ -34,10 +35,11 @@ const priceRange = (prices: number[], change = 0) => {
   );
   return low === high ? low : `${low} to ${high}`;
 };
-export const per = (period: Period) => (period === "month" ? "a month" : "a year");
+export const per = (period: Period) =>
+  ({ month: "a month", year: "a year", oneMonth: "this month" })[period];
 /** A rounded amount. One too small to round up to anything still says it's there. */
 export const amount = (value: number, period: Period) =>
-  value === 0 ? `Under ${period === "month" ? "$10" : "$100"}` : dollars(value);
+  value === 0 ? `Under $${ROUNDING[period].unit}` : dollars(value);
 /** With spending entered, what's left is no longer all of the take-home cash. */
 export function label(id: PartId, flow: Flow) {
   if (id === "cash" && isShown(flow.parts.spending)) return "Cash left over";
@@ -464,11 +466,8 @@ export function explain(
   const { flow, places, taxYear } = year;
   const { parts, links } = flow;
   const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
-  const unit = period === "month" ? 10 : 100;
-  const fromStock = Math.min(
-    shown.taxes,
-    Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
-  );
+  const { months, unit } = ROUNDING[period];
+  const fromStock = Math.min(shown.taxes, Math.round(stockSoldForTax / months / unit) * unit);
   const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
   const taxing = joined(
     places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
@@ -482,8 +481,8 @@ export function explain(
     purchasePlan: "What stock plan shares are worth beyond the discounted price paid for them.",
     match: "Added by the employer for money put into the 401(k).",
     matchSaved: "It goes straight into the 401(k), so it can’t be spent now.",
-    fromSavings:
-      "More goes out than comes in this year, so the rest has to come from somewhere else.",
+    fromSavings: `More goes out than comes in this ${period === "oneMonth" ? "month" : "year"}, so the rest has to come from somewhere else.`,
+    setAside: "Taken from earlier paychecks for the stock bought this month.",
     vesting: "Shares are taxed as pay on the day they arrive.",
     cashPay: "All the cash, before taxes and savings.",
     taxes:
@@ -517,7 +516,7 @@ export function explain(
             : `Based on ${possessive(taxing)} ${taxYear} tax ${places.some(isIn("MA")) ? "rates" : "brackets"}.`,
     city: "On top of New York’s tax, for people who live in the city.",
     payroll: payrollText(year),
-    waiting: "Taken from paychecks for a stock purchase that happens next year.",
+    waiting: `Taken from paychecks for a stock purchase that happens ${period === "oneMonth" ? "later" : "next year"}.`,
     planShares: "Their full value on the day they’re bought, with tax due once they’re sold.",
     stock: isShown(parts.vesting - parts.stock)
       ? "What’s left after some shares are sold, worth more or less as the share price moves."

@@ -33,7 +33,7 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
-| `withholding.test.ts` | What's withheld each month against what's owed, by hand |
+| `withholding.test.ts`                       | What's withheld each month against what's owed, by hand                |
 | `taxSources.ts`                             | Splits the tax bill across salary, bonus and stock                     |
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
@@ -60,10 +60,10 @@ the same in both years.
 | Social Security wage limit                                                           | [SSA](https://www.ssa.gov/oact/cola/cbb.html). 2027: [Federal Register notice](https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt)                                                                          |
 | Medicare, extra Medicare                                                             | [Topic 751](https://www.irs.gov/taxtopics/tc751), [Topic 560](https://www.irs.gov/taxtopics/tc560)                                                                                                                                          |
 | Net investment income tax                                                            | [Topic 559](https://www.irs.gov/taxtopics/tc559)                                                                                                                                                                                            |
-| Withholding on paychecks | 2027: [Publication 15-T](https://www.irs.gov/publications/p15t), worksheet 1A and page 11 |
-| Withholding on bonuses and stock: 22%, then 37% past $1 million in a year | 2027: [Publication 15](https://www.irs.gov/publications/p15), section 7 |
-| California withholding on bonuses and stock: 10.23% | 2027: [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf), page 28 |
-| Nothing withheld when stock plan shares are sold | [26 USC 421(b)](https://www.law.cornell.edu/uscode/text/26/421) |
+| Withholding on paychecks                                                             | 2027: [Publication 15-T](https://www.irs.gov/publications/p15t), worksheet 1A and page 11                                                                                                                                                   |
+| Withholding on bonuses and stock: 22%, then 37% past $1 million in a year            | 2027: [Publication 15](https://www.irs.gov/publications/p15), section 7                                                                                                                                                                     |
+| California withholding on bonuses and stock: 10.23%                                  | 2027: [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf), page 28                                                                                                                                                        |
+| Nothing withheld when stock plan shares are sold                                     | [26 USC 421(b)](https://www.law.cornell.edu/uscode/text/26/421)                                                                                                                                                                             |
 | Stock purchase plan sales, and the $25,000 limit, which never rises with inflation   | [Publication 525](https://www.irs.gov/publications/p525), [26 USC 423(b)(8)](https://www.law.cornell.edu/uscode/text/26/423)                                                                                                                |
 | Largest stock purchase plan discount, 15%                                            | [26 USC 423(b)(6)](https://www.law.cornell.edu/uscode/text/26/423)                                                                                                                                                                          |
 | No tax when a plan buys, and no Social Security or Medicare on the discount          | [Topic 427](https://www.irs.gov/taxtopics/tc427), [26 USC 3121(a)(22)](https://www.law.cornell.edu/uscode/text/26/3121)                                                                                                                     |
