@@ -459,7 +459,7 @@ export const pool = (flow: Flow) => (isShown(flow.parts.otherIncome) ? "income" 
 /** `prices` are the ones before the change. Grants can each have their own. */
 export function priceText(prices: number[], change: number) {
   const moved = change ? `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"}` : "";
-  if (!prices.length) return moved || "Same as at grant";
+  if (!prices.length) return moved || "At grant";
   const now = priceRange(prices, change);
   return moved ? `${now}, ${moved}` : now;
 }

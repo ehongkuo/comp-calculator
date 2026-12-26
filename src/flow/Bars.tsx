@@ -1,10 +1,12 @@
 import { Amount, type Drawn } from "./Diagram";
 import { INS, OUTS, PARTS, type PartId, shown as shownParts, TAXES } from "./flow";
-import { dollars, label, per } from "./words";
+import { dollars, label, per, share } from "./words";
 
 /** The same parts, order, colors and amounts as the diagram, as bars on one scale. */
-export function Bars(props: Drawn & { shown: { total: number }; about: string | null }) {
-  const { picture, shown, period, marks, selected, onSelect, about } = props;
+export function Bars(
+  props: Drawn & { shown: { total: number }; about: string | null; hasPercents: boolean },
+) {
+  const { picture, shown, period, marks, selected, onSelect, about, hasPercents } = props;
   const { flow, longest } = picture;
   const total = `${dollars(shown.total)} ${per(period)}`;
   const row = (id: PartId) => (
@@ -19,6 +21,7 @@ export function Bars(props: Drawn & { shown: { total: number }; about: string | 
         <span>{label(id, flow)}</span>
         <small>
           <Amount {...props} id={id} />
+          {hasPercents && <span> {share(id, flow)}</span>}
           {marks[id] && <span> · {marks[id]}</span>}
         </small>
         <i
