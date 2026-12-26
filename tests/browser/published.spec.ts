@@ -1,25 +1,9 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { type PreviewServer, preview } from "vite";
 
-// The built site in the folder GitHub Pages serves it from, used the way someone sent the link would. The pay is made up.
-
-const FOLDER = "/comp-calculator/";
-let server: PreviewServer;
-let site: string;
-
-test.beforeAll(async () => {
-  // Any free port, so it can't clash with another run.
-  server = await preview({
-    base: FOLDER,
-    logLevel: "error",
-    preview: { host: "127.0.0.1", port: 4320, strictPort: false },
-  });
-  site = server.resolvedUrls?.local[0] ?? "";
-  expect(new URL(site).pathname).toBe(FOLDER);
-});
-test.afterAll(() => server.close());
+// The built site at the root of its address, as it's served to the public, used the way someone sent the link would. The
+// pay is made up.
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const footer = (page: Page) => page.locator(".home-foot");
@@ -29,10 +13,12 @@ const picture = (page: Page, name: string) =>
     fullPage: true,
   });
 
-test("works in its folder: enter pay, read both notes and find the feedback link", async ({
+test("enter pay, read both notes and find the feedback link", async ({
   page,
   context,
+  baseURL,
 }) => {
+  const site = `${baseURL}/`;
   const problems: string[] = [];
   const requests: string[] = [];
   page.on("console", (m) => {
@@ -48,7 +34,7 @@ test("works in its folder: enter pay, read both notes and find the feedback link
     if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`);
   });
 
-  await page.goto(site);
+  await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toEqual(["loaded"]);
   const loaded = requests.length;
@@ -62,6 +48,7 @@ test("works in its folder: enter pay, read both notes and find the feedback link
   const advice = page.getByText("They aren’t financial, tax or legal advice");
   await button(page, "Privacy").click();
   await expect(privacy).toBeInViewport({ ratio: 1 });
+  await expect(privacy).toContainText("Cloudflare hosts it");
   await picture(page, "privacy");
   await button(page, "Estimates, not advice").press("Enter");
   await expect(advice).toBeInViewport({ ratio: 1 });
@@ -96,7 +83,7 @@ test("works in its folder: enter pay, read both notes and find the feedback link
 });
 
 test("the end of the page fits, and is easy to tap and tab through", async ({ page }) => {
-  await page.goto(site);
+  await page.goto("/");
   await expect(page.getByText("it stays in this browser")).toBeInViewport({ ratio: 1 });
 
   // Before there's anything saved, after, and with each note open.
@@ -139,7 +126,7 @@ test("the end of the page fits, and is easy to tap and tab through", async ({ pa
 });
 
 test("the links aren't stuck behind the open questions", async ({ page }) => {
-  await page.goto(site);
+  await page.goto("/");
   await page.getByLabel("Yearly salary").fill("150000");
   await page.getByLabel("State you work in").selectOption("CA");
   await button(page, "Add stock").click();
