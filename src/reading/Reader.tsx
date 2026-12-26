@@ -1,0 +1,349 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Answers, type Form, has, read } from "../homepage/answers";
+import { parseNumber } from "../homepage/questions";
+import { answerText } from "../homepage/words";
+import { payStore, usePay } from "../storage/usePay";
+import { confirm } from "./confirm";
+import { type Found, type Id, LABELS, type Reading } from "./found";
+import { type Line, linesOf } from "./lines";
+import type { Trouble } from "./pdf";
+import { readPay } from "./read";
+import "./reader.css";
+
+const INSTEAD = "Paste its text below, or close this and type your pay.";
+const NO_PAY = `We didn’t find any pay in that. ${INSTEAD}`;
+const TROUBLES: Record<Trouble | "notPdf" | "picture" | "notLoaded", string> = {
+  locked: `This PDF needs a password, so we can’t read it. ${INSTEAD}`,
+  noText: `This PDF is a scan or picture with no text in it, so we can’t read it. ${INSTEAD}`,
+  picture: `We can’t read photos or pictures. ${INSTEAD}`,
+  tooBig: `This PDF is too large for us to read. ${INSTEAD}`,
+  broken: `This PDF is damaged, so we can’t read it. ${INSTEAD}`,
+  notPdf: `We can only read PDFs. ${INSTEAD}`,
+  notLoaded: `The PDF reader didn’t load. Check your connection and try again, or paste the text below.`,
+};
+const MOST_BYTES = 15_000_000;
+const MOST_PASTED = 200_000;
+
+type Pdf = typeof import("./pdf");
+/** The library and its worker, ready before any file is opened. */
+const load = async (): Promise<{ pdf: Pdf; worker: Worker }> => {
+  const pdf = await import("./pdf");
+  return { pdf, worker: await pdf.startReader() };
+};
+
+/**
+ * Reads a paystub or offer letter and asks about each value. The file, its text and what was found live only in this
+ * component, so closing it lets go of all of them.
+ */
+export function Reader({ onClose }: { onClose: (added: number) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const title = useId();
+  const [reading, setReading] = useState<Reading | null>(null);
+  const added = useRef(0);
+  useEffect(() => {
+    const box = dialog.current;
+    box?.showModal();
+    return () => box?.close();
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new step starts at its heading.
+  useLayoutEffect(() => {
+    heading.current?.focus();
+    dialog.current?.scrollTo(0, 0);
+  }, [reading]);
+  return (
+    <dialog
+      ref={dialog}
+      className="reader"
+      aria-labelledby={title}
+      onClose={() => onClose(added.current)}
+    >
+      <h2 id={title} ref={heading} tabIndex={-1}>
+        {reading ? "Check each value" : "Fill in from a paystub or offer"}
+      </h2>
+      {reading ? (
+        <Review
+          reading={reading}
+          onBack={() => setReading(null)}
+          onAdd={(count) => {
+            added.current = count;
+            dialog.current?.close();
+          }}
+        />
+      ) : (
+        <Choose onRead={setReading} onCancel={() => dialog.current?.close()} />
+      )}
+    </dialog>
+  );
+}
+
+function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const [trouble, setTrouble] = useState("");
+  const [isReading, setIsReading] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const loading = useRef<ReturnType<typeof load> | null>(null);
+  const isGone = useRef(false);
+  const id = useId();
+
+  /** Lets go of the worker, whether or not it was used. */
+  const stop = () => {
+    loading.current?.then(({ worker }) => worker.terminate()).catch(() => {});
+    loading.current = null;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Only when this closes.
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
+      stop();
+    };
+  }, []);
+
+  const start = () => {
+    loading.current ??= load();
+    // Said when they choose a file, since they may not.
+    loading.current.catch(() => {});
+    return loading.current;
+  };
+  const use = (lines: Line[]) => {
+    const reading = readPay(lines);
+    if (reading.found.length) props.onRead(reading);
+    else setTrouble(NO_PAY);
+  };
+  const open = async (chosen: File) => {
+    setTrouble("");
+    if (/^image\//.test(chosen.type)) return setTrouble(TROUBLES.picture);
+    if (chosen.size > MOST_BYTES) return setTrouble(TROUBLES.tooBig);
+    setIsReading(true);
+    let found = "";
+    let lines: Line[] = [];
+    try {
+      const { pdf, worker } = await start();
+      const data = await chosen.arrayBuffer();
+      const top = new TextDecoder("latin1").decode(data.slice(0, 1024));
+      if (!top.includes("%PDF-")) found = TROUBLES.notPdf;
+      else
+        lines = await pdf.readPdf(data, worker).catch((error) => {
+          found = TROUBLES[error instanceof pdf.PdfError ? error.trouble : "broken"];
+          return [];
+        });
+    } catch {
+      found = TROUBLES.notLoaded;
+    }
+    stop();
+    if (isGone.current) return;
+    setIsReading(false);
+    if (found) setTrouble(found);
+    else use(lines);
+  };
+
+  return (
+    <>
+      <p className="home-quiet">
+        It’s read in this browser. Nothing is uploaded, and neither the file nor its text is kept.
+      </p>
+      <input
+        ref={file}
+        type="file"
+        accept=".pdf,application/pdf"
+        hidden
+        aria-label="PDF file"
+        onChange={(e) => {
+          const [chosen] = e.target.files ?? [];
+          // Choosing the same file again should read it again.
+          e.target.value = "";
+          if (chosen) open(chosen);
+        }}
+      />
+      <button
+        type="button"
+        className="home-main"
+        disabled={isReading}
+        onClick={() => {
+          start();
+          file.current?.click();
+        }}
+      >
+        {isReading ? "Reading…" : "Choose a PDF"}
+      </button>
+      <p className="field-hint">Scans and photos can’t be read. Paste or type those instead.</p>
+      <p className="field-error" role="alert">
+        {trouble}
+      </p>
+      <label className="reader-label" htmlFor={id}>
+        Or paste its text
+      </label>
+      {/* Some browsers and tools send what's in a field away to check its spelling. */}
+      <textarea
+        id={id}
+        rows={5}
+        value={text}
+        maxLength={MOST_PASTED}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-gramm="false"
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="reader-actions">
+        <button
+          type="button"
+          className="reader-second"
+          disabled={!text.trim() || isReading}
+          onClick={() => {
+            setTrouble("");
+            use(linesOf(text));
+          }}
+        >
+          Read this text
+        </button>
+        <button type="button" className="home-link" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}
+
+const FORMS: Record<Id, Form | null> = {
+  salary: "salary",
+  state: "state",
+  bonus: "bonus",
+  stock: "stock",
+  vesting: null,
+  signOn: "signOn",
+  k401: "k401",
+  afterTax: "k401",
+  hsa: "hsa",
+  filing: "filing",
+};
+/** What confirming this would take the place of. */
+function replaces({ id, answers }: Found, now: Answers): string | null {
+  const isSame = Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
+  if (isSame) return "Already in your pay";
+  if (id === "vesting") return now.vesting && "Replaces the schedule you have now";
+  const form = FORMS[id];
+  return form && has(form, now) ? `Replaces ${answerText(form, now)}` : null;
+}
+
+function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: number) => void }) {
+  const { found, blank } = props.reading;
+  const { record } = usePay();
+  const now = useMemo(() => read(record), [record]);
+  const [ticked, setTicked] = useState<Id[]>([]);
+  const [price, setPrice] = useState("");
+  const [isTried, setIsTried] = useState(false);
+  const priceField = useRef<HTMLInputElement>(null);
+  const id = useId();
+
+  const chosen = found.filter((f) => ticked.includes(f.id));
+  const answers: Partial<Answers> = Object.assign({}, ...chosen.map((f) => f.answers));
+  const needsPrice = answers.stockUnit === "shares" && now.price == null;
+  const typedPrice = parseNumber(price.replace("$", ""));
+  const isPriceBad = needsPrice && !(typedPrice > 0 && typedPrice <= 1e6);
+  const hasStock = answers.stock != null || now.stock != null;
+
+  const add = () => {
+    setIsTried(true);
+    if (isPriceBad) return priceField.current?.focus();
+    payStore.update((latest) => confirm(latest, answers, needsPrice ? typedPrice : undefined));
+    props.onAdd(chosen.length);
+  };
+  return (
+    <>
+      <p className="home-quiet">Tick the ones that are right. Only those are added to your pay.</p>
+      <ul className="reader-found">
+        {found.map((f) => {
+          const note = replaces(f, now);
+          const isWaiting = f.id === "vesting" && !hasStock;
+          return (
+            <li key={f.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={isWaiting}
+                  checked={ticked.includes(f.id) && !isWaiting}
+                  aria-describedby={`${id}-${f.id}`}
+                  onChange={(e) =>
+                    setTicked(
+                      e.target.checked
+                        ? [...ticked, f.id]
+                        : // Its schedule goes with it.
+                          ticked.filter(
+                            (t) => t !== f.id && !(f.id === "stock" && t === "vesting"),
+                          ),
+                    )
+                  }
+                />
+                <span>
+                  <span>{LABELS[f.id]}</span>
+                  <b>{f.value}</b>
+                </span>
+              </label>
+              <div id={`${id}-${f.id}`}>
+                <q>{f.words}</q>
+                {f.how && <p>{f.how}</p>}
+                {note && <p>{note}</p>}
+                {isWaiting && <p>Tick the stock grant first.</p>}
+              </div>
+              {f.id === "stock" && needsPrice && (
+                <div className="field">
+                  <label htmlFor={`${id}-price`}>Share price today</label>
+                  <div className="field-box" data-bad={(isTried && isPriceBad) || undefined}>
+                    <span aria-hidden="true">$</span>
+                    <input
+                      ref={priceField}
+                      id={`${id}-price`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={price}
+                      aria-invalid={isTried && isPriceBad}
+                      aria-describedby={`${id}-price-help`}
+                      onChange={(e) => {
+                        setPrice(e.target.value);
+                        setIsTried(false);
+                      }}
+                    />
+                  </div>
+                  <p
+                    id={`${id}-price-help`}
+                    className={isTried && isPriceBad ? "field-error" : "field-hint"}
+                  >
+                    {isTried && isPriceBad
+                      ? "Enter a share price, like 50."
+                      : "Turns your shares into dollars."}
+                  </p>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {blank.length > 0 && (
+        <section className="reader-blank">
+          <h3>Left blank</h3>
+          <ul>
+            {blank.map((b) => (
+              <li key={b.id}>
+                <b>{LABELS[b.id]}:</b> {b.why}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="reader-actions">
+        <button type="button" className="home-main" disabled={!chosen.length} onClick={add}>
+          {chosen.length > 1 ? `Add ${chosen.length} values` : "Add 1 value"}
+        </button>
+        <button type="button" className="home-link" onClick={props.onBack}>
+          Read another
+        </button>
+        <button type="button" className="home-link" onClick={() => props.onAdd(0)}>
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}

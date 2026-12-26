@@ -44,6 +44,7 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 | `src/math/` | Tax and pay math |
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
+| `src/reading/` | [Reading a paystub or offer letter](src/reading/README.md), in the browser |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |

@@ -4,6 +4,7 @@ import type { PartId } from "../flow/flow";
 import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import { fromPay } from "../math/fromPay";
+import { ReadPay } from "../reading/ReadPay";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
@@ -190,6 +191,7 @@ export function Home() {
   const adds = isReady && <AddPay key="adds" answers={answers} onAdd={add} />;
   const foot = (
     <footer key="foot" className="home-foot">
+      <ReadPay />
       <p>These are estimates, not advice.</p>
       <SavedData step={clearing} setStep={setClearing} />
     </footer>
