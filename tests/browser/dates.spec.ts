@@ -487,3 +487,169 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   await expect(page.getByText(/^We assume all of this year’s stock arrives/)).toBeVisible();
   await expectYearsMatch(page, 4);
 });
+
+test.describe("on desktop, with a move, a start partway through a year and an earlier job", () => {
+  test.beforeEach(async ({ page }) => {
+    test.skip(isPhone(page), "Phones always have bars, and nothing stays put");
+    await enterJob(page);
+    await enterMove(page, "NY", "2026-09-15", "2027-03-10");
+    await offer(page, EARLIER);
+    await field(page, "What it paid in 2026").fill("90000");
+    await button(page, "Done").click();
+  });
+  const YEARS = ["All of 2026", "Year 1", "Year 2", "Year 3", "Year 4"];
+  const HEADER = ".home > header";
+
+  test("bars and the flow show the same numbers in every year", async ({ page }) => {
+    const read = () =>
+      page.locator("[data-part]").evaluateAll((all) =>
+        all
+          .map((e) => [
+            (e as HTMLElement).dataset.part ?? "",
+            e.querySelector("small")?.textContent?.match(/\$[\d,]+|<?\d+%/g) ?? [],
+          ])
+          // The diagram's middle step has no bar of its own.
+          .filter(([id]) => id !== "cashPay")
+          .sort(([a], [b]) => String(a).localeCompare(String(b))),
+      );
+    for (const year of YEARS) {
+      await button(page, year).click();
+      const inFlow = await read();
+      expect(inFlow.length, year).toBeGreaterThan(5);
+      await button(page, "Show bars").click();
+      await expect(page.locator(".flow-bars")).toBeVisible();
+      expect(await read(), year).toEqual(inFlow);
+      await button(page, "Show flow").click();
+      await expect(page.locator(".flow-diagram")).toBeVisible();
+    }
+    await button(page, "Show bars").click();
+    await expectYearsMatch(page, 4, 2026);
+    await expectSound(page);
+  });
+
+  test("a price they tried stays after a move, and its headline adds up in every year", async ({
+    page,
+  }) => {
+    const totals = async () => {
+      const shown = await amounts(page);
+      return { stock: shown.stock ?? 0, cash: shown.cash ?? 0 };
+    };
+    const before = [];
+    for (const year of YEARS) {
+      await button(page, year).click();
+      before.push(await totals());
+    }
+    await button(page, "Try 30% lower").click();
+    const title = page.locator("#money-flow-title");
+    const text = page.locator(".flow-story p");
+    const money = (value: number) => `$${Math.abs(value).toLocaleString("en-US")}`;
+    for (const [i, year] of YEARS.entries()) {
+      await button(page, year).click();
+      if (!i) {
+        // The first stock comes in 2027.
+        await expect(title).toHaveText("With shares 30% lower, you keep the same");
+        await expect(text).toHaveText("No stock arrives this year.");
+        expect(await totals()).toEqual(before[i]);
+        continue;
+      }
+      await expect(title).toHaveText(/^With shares 30% lower, you keep \$[\d,]+ less a month$/);
+      const now = await totals();
+      const [stock, cash] = [
+        now.stock - (before[i]?.stock ?? 0),
+        now.cash - (before[i]?.cash ?? 0),
+      ];
+      await expect(title).toContainText(`${money(stock + cash)} less`);
+      const part = (by: number, name: string) =>
+        by ? [`${money(by)} ${by < 0 ? "less" : "more"} in ${name}`] : [];
+      await expect(text).toHaveText(
+        `That’s ${[...part(stock, "stock"), ...part(cash, "cash")].join(" and ")}.`,
+      );
+    }
+    // Another answer about dates leaves the price alone, and takes the headline back.
+    await page.getByRole("button", { name: "Move New York, Mar 10, 2027" }).click();
+    await field(page, "Date you move").fill("2027-04-10");
+    await button(page, "Done").click();
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "30% lower");
+    await expect(title).not.toContainText("30%");
+  });
+
+  test("the year row fits beside the title, and never covers what Tab reaches", async ({
+    page,
+  }) => {
+    test.slow();
+    for (const width of [1040, 1100, 1280, 1512]) {
+      // Short enough that both charts scroll well past the row.
+      await page.setViewportSize({ width, height: 600 });
+      for (const isScrolled of [false, true]) {
+        for (const chart of ["Show bars", "Show flow"]) {
+          await page.evaluate((all) => scrollTo(0, all ? 600 : 0), isScrolled);
+          const at = `${width}, ${isScrolled ? "scrolled" : "at the top"}, ${chart}`;
+          const boxes = await page.evaluate(() => {
+            const box = (e: Element | null | undefined) => {
+              const { left, right, top, bottom } = e?.getBoundingClientRect() ?? new DOMRect();
+              return { left, right, top, bottom };
+            };
+            const title = document.createRange();
+            title.selectNodeContents(document.querySelector("h1") as HTMLElement);
+            const { right, bottom } = title.getBoundingClientRect();
+            const row = document.querySelector(".money-flow-controls");
+            return {
+              title: { right, bottom },
+              bar: box(document.querySelector(".home > header")),
+              row: box(row),
+              all: [...(row?.children ?? [])].map(box),
+              buttons: [...(row?.querySelectorAll("button") ?? [])].map(box),
+            };
+          });
+          // One row, with nothing cut off or overlapping.
+          expect(new Set(boxes.buttons.map((b) => Math.round(b.top / 4))).size, at).toBe(1);
+          for (const [i, b] of boxes.all.entries()) {
+            expect(b.left, at).toBeGreaterThanOrEqual(boxes.all[i - 1]?.right ?? boxes.row.left);
+            expect(b.right, at).toBeLessThanOrEqual(boxes.row.right + 0.5);
+          }
+          if (isScrolled) {
+            expect(boxes.title.right, at).toBeLessThan(boxes.row.left);
+            expect(boxes.row.top, at).toBeGreaterThanOrEqual(boxes.bar.top);
+            expect(boxes.row.bottom, at).toBeLessThanOrEqual(boxes.bar.bottom);
+          }
+          await button(page, chart).click();
+        }
+      }
+      if (width === 1280) {
+        await page.evaluate(() => scrollTo(0, 600));
+        await picture(page, "scrolled");
+      }
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      for (const key of ["Shift+Tab", "Tab"])
+        for (let i = 0; i < 45; i++) {
+          await page.keyboard.press(key);
+          const covered = await page.evaluate((header) => {
+            const e = document.activeElement;
+            const bar = document.querySelector(header);
+            if (!e || e === document.body || !bar || e.closest(".money-flow-controls")) return null;
+            const { top, bottom } = (e.closest("label") ?? e).getBoundingClientRect();
+            const under = bar.getBoundingClientRect().bottom;
+            return top < under - 0.5 || bottom > innerHeight + 0.5 ? e.textContent || e.id : null;
+          }, HEADER);
+          expect(covered, `${key} at ${width}`).toBeNull();
+        }
+    }
+  });
+
+  test("questions about dates keep Done on screen", async ({ page }) => {
+    for (const [width, height] of [
+      [1280, 720],
+      [1280, 440],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const name of [/^Start date/, /^Move New York/, /^Earlier job/]) {
+        await page.locator(".answers").getByRole("button", { name }).click();
+        const done = button(page, "Done");
+        await expect(done).toBeInViewport({ ratio: 1 });
+        await done.focus();
+        await expect(done).toBeInViewport({ ratio: 1 });
+        await done.click();
+      }
+    }
+  });
+});

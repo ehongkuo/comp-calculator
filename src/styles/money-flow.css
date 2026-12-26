@@ -129,7 +129,28 @@
   margin: var(--space-16) 0;
 }
 
-.money-flow .flow-period {
+@media (min-width: 65em) and (min-height: 30em) {
+  .home .money-flow-controls {
+    position: sticky;
+    z-index: 2;
+    top: calc((var(--bar) - 44px) / 2);
+  }
+}
+
+.money-flow .flow-chart {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.money-flow .flow-period:not(.flow-chart + *) {
   margin-left: auto;
 }
 
@@ -155,6 +176,30 @@
   box-shadow: inset 0 0 0 1px var(--color-text-quiet);
   color: var(--color-text);
   font-weight: var(--weight-semibold);
+}
+
+.flow-years {
+  align-items: center;
+}
+
+.flow-years span {
+  padding: 0 var(--space-8) 0 var(--space-16);
+  color: var(--color-text-quiet);
+}
+
+/* "All of 2026" comes before the years of the job. On the narrowest desktops it only fits beside the title closer up. */
+@container (max-width: 44rem) {
+  .money-flow-controls:has(.flow-years button + span) {
+    column-gap: var(--space-8);
+  }
+
+  .money-flow-controls:has(.flow-years button + span) :is(button, span) {
+    padding-inline: var(--space-8);
+  }
+
+  .money-flow-controls:has(.flow-years button + span) .flow-chart {
+    padding-inline: 0;
+  }
 }
 
 .flow-stepper {
@@ -200,6 +245,23 @@
 .flow-price output {
   font-weight: var(--weight-semibold);
   text-align: right;
+}
+
+.flow-price button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  text-align: right;
+}
+
+.flow-price button > span {
+  margin-left: var(--space-8);
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* The diagram */

@@ -85,10 +85,18 @@ function tellPay({ job, year, next, missing }: Told): Said {
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
   const by = (id: PartId) => now[id] - price.was[id];
   const moved = `${Math.abs(price.change)}% ${price.change < 0 ? "lower" : "higher"}`;
-  const compare = (id: PartId) => (by(id) === 0 ? "about the same" : less(by(id)));
+  // The two amounts the title adds up, so neither "Stock you keep" nor take-home seems to disagree with it.
+  const [stock, cash] = [by("stock"), takeHome(now) - takeHome(price.was)];
+  // A real year can end before any stock arrives.
+  if (!now.vesting && !price.was.vesting)
+    return {
+      title: `With shares ${moved}, you keep the same`,
+      text: "No stock arrives this year.",
+    };
+  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
   return {
-    title: `With shares ${moved}, you keep ${less(by("vesting") - by("taxes"))} ${per(period)}`,
-    text: `Stock is worth ${compare("vesting")} and taxes are ${compare("taxes")}.`,
+    title: `With shares ${moved}, you keep ${less(stock + cash)} ${per(period)}`,
+    text: `That’s ${parts.filter(Boolean).join(" and ") || "too little to show"}.`,
   };
 }
 
@@ -98,29 +106,39 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
   const taxes = now.taxes - was.taxes;
   const often = per(period);
   const keep = (value: number, name: string) =>
-    `Of ${dollars(value)} ${often} in ${name}, you keep ${dollars(value - taxes)}`;
+    `You keep ${dollars(value - taxes)} of ${dollars(value)} ${often} in ${name}`;
   const share = (value: number) => `${Math.round((taxes / Math.max(1, value)) * 100)}%`;
   switch (added) {
     case "stock": {
       if (!now.vesting) return null;
       const sale = person.choices.whenSharesVest.value;
-      const text =
-        cash === 0
-          ? "It’s taxed as pay the day it arrives, and some shares are sold to cover that."
-          : sale === "sellAll"
-            ? "It’s sold as it arrives, so what’s left after tax is cash."
-            : sale === "keepAll"
-              ? "No shares are sold, so the tax on them comes out of your cash."
-              : cash < 0
-                ? "Shares sold for tax don’t cover it all. Your cash covers the rest."
-                : "More shares are sold for tax than you’ll owe, so the extra comes back as cash.";
-      return { title: keep(now.vesting, "stock"), text };
+      const pay = `${dollars(now.vesting)} ${often} in stock`;
+      // The same amount as "Stock you keep" in the flow. Cash is the rest, and it's in take-home.
+      if (!now.stock)
+        return {
+          title: `You keep ${dollars(now.vesting - taxes)} of ${pay}`,
+          text: "It’s sold as it arrives, so what you keep is cash.",
+        };
+      if (sale === "keepAll")
+        return {
+          title: `You keep all ${pay}`,
+          text: "No shares are sold, so the tax on them comes out of your cash.",
+        };
+      return {
+        title: `You keep ${dollars(now.stock)} of ${pay}`,
+        text:
+          cash === 0
+            ? "The rest is sold for tax."
+            : cash < 0
+              ? "Tax takes the rest, plus some cash."
+              : "The rest is sold for tax, and some comes back as cash.",
+      };
     }
     case "bonus":
       if (!now.bonus) return null;
       return {
         title: keep(now.bonus, "bonus"),
-        text: `It’s taxed on top of your other pay, so ${share(now.bonus)} goes to tax.`,
+        text: `The other ${share(now.bonus)} goes to tax.`,
       };
     case "signOn":
       if (!now.oneTimeCash) return null;
@@ -150,18 +168,18 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
         text:
           cash > 0
             ? "It uses up part of the after-tax limit, so more of your pay stays as cash."
-            : "It can’t be spent now, so take-home stays the same.",
+            : "Take-home stays the same.",
       };
     case "stockPlan":
       if (now.planShares && cash < 0)
         return {
           title: `Buying ${dollars(now.planShares)} ${often} of stock lowers take-home by ${dollars(-cash)}`,
-          text: "The discount covers the rest. Tax is due once the shares are sold.",
+          text: "The discount covers the rest. Tax waits until you sell.",
         };
       if (now.planShares || !now.purchasePlan) return null;
       return {
         title: keep(now.purchasePlan, "stock discount"),
-        text: "The shares are sold right away, so what’s left after tax is cash.",
+        text: "The shares are sold right away, so it’s cash.",
       };
     case "state": {
       if (told.missing) return null;

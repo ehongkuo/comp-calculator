@@ -41,13 +41,8 @@ const FLIPS: Record<string, string> = {
   context: `for (const e of document.querySelectorAll(".flow-diagram i")) e.remove()`,
   "one-click-deeper": ignoreClicks('[data-part="federal"]'),
   "change-period": ignoreClicks(".flow-period button"),
-  "change-chart": `(() => {
-    const show = () => document.querySelector(".flow-diagram").replaceWith(Object.assign(document.createElement("div"), { className: "flow-bars", textContent: "Bars" }));
-    document.querySelector(".flow-period").append(Object.assign(document.createElement("button"), { textContent: "Bars", onclick: show }));
-  })()`,
-  "stay-oriented": css(
-    ".flow-diagram { margin-top: 120px } h1, .flow-period { position: fixed !important; top: 0; background: white } .flow-period { right: 0 }",
-  ),
+  "change-chart": ignoreClicks(".flow-chart"),
+  "stay-oriented": css(".home > header { position: static !important }"),
   "color-means-something": css(
     '.flow-diagram rect[data-kind="stock"] { fill: var(--color-taxes) !important }',
   ),

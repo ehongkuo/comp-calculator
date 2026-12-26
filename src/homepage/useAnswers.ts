@@ -37,7 +37,7 @@ export type Asking = {
 export function useAnswers(
   byState: StateAnswers,
   setByState: (answers: StateAnswers) => void,
-  onChange?: (group: (typeof OWNER)[Id]) => void,
+  onChange?: (group: (typeof OWNER)[Id], typed: Id[]) => void,
 ): Asking {
   const { record } = usePay();
   const saved = useMemo(() => read(record), [record]);
@@ -77,7 +77,7 @@ export function useAnswers(
       payStore.update((latest) => write(latest, OWNER[first], { ...read(latest), ...all }));
       Object.assign(typing.current.saved, pick(read(payStore.get().record), idsOf(all)));
       settle(all);
-      onChange?.(OWNER[first]);
+      onChange?.(OWNER[first], idsOf(changes));
     },
     start() {
       const before = read(payStore.get().record);

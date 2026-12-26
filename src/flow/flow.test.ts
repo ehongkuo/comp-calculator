@@ -414,6 +414,16 @@ describe("an employer match", () => {
     for (const period of ["month", "year"] as const)
       expect(amounts(flow, period).cash).toBe(amounts(without, period).cash);
   });
+  test("shows as the same amount coming in and going out", () => {
+    for (let salary = 61000; salary < 260000; salary += 7300) {
+      const flow = first({ ...p, salary, bonus: 10, stock: 200000, extras: [match(50, 6)] });
+      for (const period of ["month", "year"] as const) {
+        const shown = amounts(flow, period);
+        expect(shown.matchSaved, `${salary} a ${period}`).toBe(shown.match);
+        for (const side of [INS, OUTS]) expect(sum(side.map((id) => shown[id]))).toBe(shown.total);
+      }
+    }
+  });
   test("that uses up the yearly limit cuts after-tax savings, and the cut stays as cash", () => {
     const large = {
       salary: 400000,

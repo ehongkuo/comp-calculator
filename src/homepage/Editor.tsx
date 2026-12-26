@@ -24,7 +24,7 @@ export function Editor(props: {
   after?: ReactNode;
   onClose: () => void;
   /** One of their answers changed. */
-  onChange: (form: Form) => void;
+  onChange: Parameters<typeof useAnswers>[2];
   /** They said they don't get this. */
   onNone: () => void;
 }) {

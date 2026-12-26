@@ -467,10 +467,10 @@ test.describe("hard cases", () => {
     await button(page, "Done").click();
     // No pay is left to add, only dates and moves.
     const next = page.getByRole("region", { name: "What to look at next" });
-    await expect(next.getByRole("button")).toHaveText(["Drop it 30%", "Add something else"]);
+    await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "Add something else"]);
     await button(page, "Add something else").click();
     await expect(next.getByRole("button")).toHaveText([
-      "Drop it 30%",
+      "Try 30% lower",
       "Start date",
       "A move to another state",
       "Pay from an earlier job",

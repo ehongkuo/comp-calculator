@@ -19,14 +19,26 @@ export function yearName(years: YearProps["years"], at: number) {
 
 export function YearSwitch({ years, at, compact, onChange }: YearProps) {
   const count = years.length;
+  const option = (i: number) => {
+    const name = yearName(years, i);
+    return (
+      <button
+        key={i}
+        type="button"
+        aria-label={name}
+        aria-pressed={i === at}
+        onClick={() => onChange(i)}
+      >
+        {name.replace("Year ", "")}
+      </button>
+    );
+  };
   if (!compact && count <= MOST_SIDE_BY_SIDE)
     return (
-      <fieldset className="flow-switch" aria-label="Year on the job">
-        {Array.from({ length: count }, (_, i) => i).map((i) => (
-          <button key={i} type="button" aria-pressed={i === at} onClick={() => onChange(i)}>
-            {yearName(years, i)}
-          </button>
-        ))}
+      <fieldset className="flow-switch flow-years" aria-label="Year on the job">
+        {years[0]?.isCalendar && option(0)}
+        <span aria-hidden="true">Year</span>
+        {years.flatMap((y, i) => (y.isCalendar ? [] : [option(i)]))}
       </fieldset>
     );
   // Stays focusable at either end, so keyboard focus isn't lost there.
@@ -75,13 +87,25 @@ export function PeriodSwitch(props: { period: Period; onChange: (period: Period)
   );
 }
 
+/** Says what it shows next, since what's shown now is in plain sight. */
+export function ChartSwitch(props: { isBars: boolean; onChange: (isBars: boolean) => void }) {
+  return (
+    <button type="button" className="flow-chart" onClick={() => props.onChange(!props.isBars)}>
+      Show {props.isBars ? "flow" : "bars"}
+    </button>
+  );
+}
+
 /** A "what if" on top of the share prices the math uses. `change` is a percent. */
 export function SharePrice(props: {
   prices: number[];
   change: number;
   onChange: (change: number) => void;
+  /** Opens the question behind the price, where it can be typed. */
+  onType?: (() => void) | undefined;
 }) {
   const text = priceText(props.prices, props.change);
+  const output = <output htmlFor="flow-price">{text}</output>;
   return (
     <div className="flow-price">
       <label htmlFor="flow-price">Share price</label>
@@ -95,7 +119,16 @@ export function SharePrice(props: {
         aria-valuetext={text}
         onChange={(e) => props.onChange(Number(e.target.value))}
       />
-      <output htmlFor="flow-price">{text}</output>
+      {props.onType ? (
+        <button type="button" data-type-price onClick={props.onType}>
+          {output}{" "}
+          <span>
+            Edit<span className="visually-hidden"> share price</span>
+          </span>
+        </button>
+      ) : (
+        output
+      )}
     </div>
   );
 }

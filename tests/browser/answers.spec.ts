@@ -545,11 +545,221 @@ test("the three totals follow the year, the time period and the share price", as
   await page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 2" }).click();
   await expect(total(page, "Total pay")).toContainText("$16,670");
   await page.getByRole("button", { name: isPhone(page) ? "Previous year" : "Year 1" }).click();
-  await button(page, "Drop it 30%").click();
+  await button(page, "Try 30% lower").click();
   // 30% less stock is $1,250 less.
   await expect(total(page, "Total pay")).toContainText("$17,420");
   const dropped = await read();
   expect(dropped[1]).toBeLessThan(month[1] ?? 0);
+});
+
+test("a share price they tried stays when other answers change", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await button(page, "Try 30% lower").click();
+  const slider = page.getByRole("slider", { name: "Share price" });
+  await expect(slider).toHaveAttribute("aria-valuetext", "30% lower");
+  await part(page, "state").click();
+  await field(page, "State you work in").selectOption("NY");
+  await button(page, "Done").click();
+  await add(page, "Bonus", BONUS, "10");
+  await part(page, "salary").click();
+  await field(page, "Yearly salary").fill("160000");
+  await button(page, "Done").click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "30% lower");
+  // $4,170 of stock a month, 30% lower.
+  await expect(part(page, "vesting")).toContainText("$2,920");
+});
+
+test("the headline and the flow agree on the stock they keep", async ({ page }) => {
+  await start(page, "120000", "NY");
+  await add(page, "Stock", STOCK, "80000");
+  const kept = await part(page, "stock").locator("small").textContent();
+  const amount = kept?.match(/\$[\d,]+/)?.[0] ?? "nothing";
+  await expect(page.locator("#money-flow-title")).toContainText(`You keep ${amount} of $1,670`);
+});
+
+test("a typed share price replaces one they tried, with the slider or the button", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "192000");
+  const slider = page.getByRole("slider", { name: "Share price" });
+  const edit = page.getByRole("button", { name: /Edit share price$/ });
+  await button(page, "Try 30% lower").click();
+  await expect(part(page, "vesting")).toContainText("$2,800");
+  // Looking without typing keeps it.
+  await edit.click();
+  await button(page, "Done").click();
+  await expect(part(page, "vesting")).toContainText("$2,800");
+  await edit.click();
+  await field(page, "Share price today").fill("45");
+  await field(page, "Share price when it was granted").fill("80");
+  await button(page, "Done").click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "$45");
+  await expect(part(page, "vesting")).toContainText("$2,250");
+  await slider.focus();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", "$40.50, 10% lower");
+  await edit.click();
+  await field(page, "Share price today").fill("60");
+  await button(page, "Done").click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "$60");
+  await expect(part(page, "vesting")).toContainText("$3,000");
+});
+
+test("a new grant starts at its own price", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await button(page, "Try 30% lower").click();
+  await part(page, "vesting").click();
+  await button(page, "Remove stock").click();
+  await expect(part(page, "vesting")).toHaveCount(0);
+  await add(page, "Stock", STOCK, "200000");
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "At grant");
+  await expect(part(page, "vesting")).toContainText("$4,170");
+});
+
+test("every group of questions keeps Done on screen beside the flow", async ({ page }) => {
+  test.skip(isPhone(page), "Phones have them over the bottom of the screen");
+  test.slow();
+  await fullJob(page);
+  await open(page, "401(k) match");
+  await field(page, "How much your employer adds").fill("50");
+  await field(page, "Up to how much of your salary").fill("6");
+  await button(page, "Done").click();
+  await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  const done = button(page, "Done");
+  const ways = await page
+    .locator(".answers [data-edit], [data-part], [data-topic], [data-type-price]")
+    .evaluateAll((all) =>
+      (all as HTMLElement[]).flatMap(({ dataset }) =>
+        dataset.edit
+          ? `.answers [data-edit="${dataset.edit}"]`
+          : dataset.part
+            ? `[data-part="${dataset.part}"]`
+            : dataset.topic
+              ? `[data-topic="${dataset.topic}"]`
+              : "[data-type-price]",
+      ),
+    );
+  expect(ways.length).toBeGreaterThan(20);
+  const opened = new Set<string>();
+  for (const [width, height] of [
+    [1280, 720],
+    [1440, 740],
+    [1280, 440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const way of ways) {
+      const where = `${way} at ${width} by ${height}`;
+      await page.locator(way).click();
+      if (!(await done.count())) {
+        // Some parts only explain themselves.
+        await page.keyboard.press("Escape");
+        continue;
+      }
+      opened.add((await editor(page).getByRole("heading").first().textContent()) ?? "");
+      await expect(done, where).toBeInViewport({ ratio: 1 });
+      await done.focus();
+      await expect(done, where).toBeInViewport({ ratio: 1 });
+      await done.click();
+    }
+  }
+  expect(opened.size).toBeGreaterThan(8);
+});
+
+test("a share price can be typed from beside the slider", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "192000");
+  await page.getByRole("button", { name: /Edit share price$/ }).click();
+  await field(page, "Share price today").fill("45");
+  await field(page, "Share price when it was granted").fill("80");
+  await button(page, "Done").click();
+  await expect(page.getByRole("button", { name: /Edit share price$/ })).toBeFocused();
+  // $4,000 a month at $80 is $2,250 at $45.
+  await expect(part(page, "vesting")).toContainText("$2,250");
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$45");
+});
+
+test("bars show the same numbers as the flow, and everything still works in them", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones always have bars");
+  await fullJob(page);
+  await open(page, "401(k) match");
+  await field(page, "How much your employer adds").fill("50");
+  await field(page, "Up to how much of your salary").fill("6");
+  await button(page, "Done").click();
+  await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  const read = () =>
+    page.locator("[data-part]").evaluateAll((all) =>
+      Object.fromEntries(
+        all
+          // The diagram's middle step has no bar of its own.
+          .filter((e) => (e as HTMLElement).dataset.part !== "cashPay")
+          .map((e) => [
+            (e as HTMLElement).dataset.part,
+            e.querySelector("small")?.textContent?.match(/\$[\d,]+|<?\d+%/g),
+          ]),
+      ),
+    );
+  const inFlow = await read();
+  await button(page, "Show bars").click();
+  await expect(page.locator(".flow-bars")).toBeVisible();
+  await expect(page.locator(".flow-diagram")).toHaveCount(0);
+  expect(await read()).toEqual(inFlow);
+  await button(page, "Yearly").click();
+  await expect(part(page, "salary")).toContainText("$150,000");
+  await button(page, "Year 2").click();
+  await expect(part(page, "oneTimeCash")).toHaveCount(0);
+  await page.getByRole("slider").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(part(page, "vesting")).toContainText("$47,500");
+  await part(page, "bonus").click();
+  await expect(part(page, "bonus")).toHaveAttribute("aria-pressed", "true");
+  await expect(editor(page)).toContainText("a year");
+  await button(page, "Done").click();
+  await button(page, "Show flow").click();
+  await expect(page.locator(".flow-diagram")).toBeVisible();
+  // The year, period and price are the ones chosen in the bars.
+  await expect(part(page, "vesting")).toContainText("$47,500");
+});
+
+test("the title and time period stay on screen, and never cover what Tab reaches", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Only where there's room");
+  test.slow();
+  await fullJob(page);
+  await part(page, "vesting").click();
+  // The last two are 200% zoom and a short window, where nothing stays put.
+  for (const [width, height, stays] of [
+    [1280, 800, true],
+    [1040, 560, true],
+    [640, 400, false],
+    [1280, 440, false],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    for (const pinned of [page.getByRole("heading", { level: 1 }), button(page, "Monthly")])
+      if (stays) await expect(pinned).toBeInViewport({ ratio: 1 });
+      else await expect(pinned).not.toBeInViewport();
+    if (!stays && width < 1040) continue;
+    for (const key of ["Shift+Tab", "Tab"])
+      for (let i = 0; i < 45; i++) {
+        await page.keyboard.press(key);
+        const covered = await page.evaluate(() => {
+          const e = document.activeElement;
+          const bar = document.querySelector(".home > header");
+          if (!e || e === document.body || !bar || e.closest(".money-flow-controls")) return null;
+          if (getComputedStyle(bar).position !== "sticky") return null;
+          const { top, bottom } = (e.closest("label") ?? e).getBoundingClientRect();
+          const under = bar.getBoundingClientRect().bottom;
+          return top < under - 0.5 || bottom > innerHeight + 0.5 ? e.textContent || e.id : null;
+        });
+        expect(covered, `${key} at ${width} by ${height}`).toBeNull();
+      }
+  }
 });
 
 test("money from savings isn't pay", async ({ page }) => {
