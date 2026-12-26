@@ -23,7 +23,7 @@ export function ReadPay({ onAdded }: { onAdded: () => void }) {
     }
   };
   return (
-    <div className="home-foot read-pay">
+    <div className="read-pay">
       <button type="button" className="home-link" onClick={open}>
         Fill in from a paystub or offer letter
       </button>
