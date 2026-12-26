@@ -133,7 +133,7 @@ const AFTER =
  * by your notice pay" or "from your third year".
  */
 const REST = new Set(
-  "amount under fiscal ending arrears distributed split exchange commitment new p evenly included measured against team reviewed salaried thirty sixty ninety calendar yrs cliff single ordinary final fifteenth business payday paydays up effective yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
+  "amount work under fiscal ending arrears distributed split exchange commitment new p evenly included measured against team reviewed salaried thirty sixty ninety calendar yrs cliff single ordinary final fifteenth business payday paydays up effective yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
     " ",
   ),
 );
@@ -313,7 +313,7 @@ const PART_SCHEDULE =
   /\bfte\b|full[- ]time[- ]equivalent|part[- ]time|\b\d{1,2}(?:\.\d+)? ?(?:%|percent) (?:schedule|time|appointment|position|basis|role|workload|effort)|reduced (?:schedule|hours|workload)|\b(?:[12]?\d|3[0-4])(?:\.\d+)?[- ]hours?(?: per| a| each|\/| of work)? ?(?:week|wk)|\b(?:one|two|three|four|[1-4])[- ]days?(?: per| a| each)? ?week/i;
 /** Words like the ones above that say nothing about a part of a schedule. */
 const FULL_TIME =
-  /\b1(?:\.0+)? ?fte\b|\b\w+[- ](?:work[- ]from[- ]home|remote|in-office|on-?site) days?(?: per| a| each)? ?week\b|\b(?:work(?:ing)? from home|remote(?:ly)?|on-?site|in (?:the )?office)\b[^.;\n]{0,15}?\b\w+[- ]days?(?: per| a| each)? ?week\b|\b\w+[- ]days?(?: per| a| each)? ?week (?:(?:and )?(?:from|at) home|remote(?:ly)?|on-?site|in person|in (?:the )?office)\b/gi;
+  /\b1(?:\.0+)? ?fte\b|\b\w+ days (?:a|per|each) week in (?:the|our) (?:[A-Z]\w+ )?office\b|\bfrom our [^.;$]{3,60}? (?:headquarters|office) \w+ days (?:a|per|each) week\b|\b\w+[- ](?:work[- ]from[- ]home|remote|in-office|on-?site) days?(?: per| a| each)? ?week\b|\b(?:work(?:ing)? from home|remote(?:ly)?|on-?site|in (?:the )?office)\b[^.;\n]{0,15}?\b\w+[- ]days?(?: per| a| each)? ?week\b|\b\w+[- ]days?(?: per| a| each)? ?week (?:(?:and )?(?:from|at) home|remote(?:ly)?|on-?site|in person|in (?:the )?office)\b/gi;
 const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|(?<!\b(?:not|any|no)\b[^.;]{0,40})fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
@@ -385,6 +385,7 @@ function isFourYear(vesting: string[]): boolean {
   );
 }
 
+const OLD_DRAFT = /\b(?:replaces|supersedes) (?:the|any|all|our) (?:\w+ )?drafts?\b/i;
 /** Words saying the numbers aren't the ones to go by. */
 const NOT_FINAL =
   /\b(?:typo|should (?:read|say)|superseded?|supersedes(?! (?:all|any) (?:\w+ )?(?:prior|previous|earlier|other)\b)|corrected|correction|disregard|in error|draft|not final|error in)\b/i;
@@ -396,7 +397,7 @@ const NOT_ELIGIBLE =
   /\b(?:not|n't|never)(?: \w+){0,2} eligible\b(?! for (?:overtime|benefits|health|medical|paid))|\bineligible\b(?! for overtime)|\bfirst be(?:come)? eligible\b|\bno bonus (?:in|for|during) (?:your|the) first year\b|\b(?:not|n't) (?:\w+ )?(?:receive|get|be paid|start|begin)\b[^.;]*\b(?:until|before)\b/i;
 
 export function readOffer(lines: Line[]): Reading {
-  if (lines.some((l) => NOT_FINAL.test(l.text)))
+  if (lines.some((l) => NOT_FINAL.test(l.text.replace(OLD_DRAFT, ""))))
     return unusable("It looks like a draft, or something in it was corrected.");
   const statements = statementsOf(lines);
   if (isOff(statements)) return unusable("It says the offer is off, or was replaced.");
@@ -631,7 +632,7 @@ export function readOffer(lines: Line[]): Reading {
     doubt("stock", "There may be more than one grant, and this page needs their total.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
-  if (!isInUS && isAbroad(whole))
+  if (!isInUS && isAbroad(statements))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id))
         doubt(id, "The job may be outside the US.");
@@ -708,7 +709,7 @@ const AT_SITE = new RegExp(
 );
 /** Said of someone else, or another job. */
 const NOT_THEIR_SITE =
-  /\b(?:teams?|groups?|support\w*|who|served|after|former\w*|replac\w+|with|sits?|works?|spell)\b[^.;]*$/i;
+  /\b(?:teams?|groups?|support\w*|who|served|after|former\w*|replac\w+|with|sits?|works?|spell)\b[^.;]{0,30}$/i;
 const IS_SITE = new RegExp(`^ (?:${SITE})\\b`, "i");
 /** Where the job itself is said to be: "the Analyst role in Boise, Idaho" or "a position at our Boise, Idaho office". */
 function jobPlacesIn(text: string): string[] {
@@ -736,7 +737,7 @@ const WORKS = new RegExp(
     /^\W*based(?= in [\w .'-]+, [\w ]+$)/,
     /\bworking(?= from your home in )/,
     /(?<=^You(?:'ll| will) report to [^$;]{3,80}, and )(?:will )?(?:work|be based)\b/,
-    /\byou(?:'d| would|'ll| will) be(?= in our [A-Z][^$;,]{1,30}, [A-Z][A-Za-z ]{1,20} office\b)/,
+    /\byou(?:'d| would|'ll| will) be(?= (?:in|at) our [A-Z][^$;,]{1,30}, [A-Z][A-Za-z ]{1,20} (?:office|plant|campus|branch|site|store|warehouse|lab)\b)/,
     /^\W*where(?=:)/,
     /\byour (?:duties|services) (?:will|shall) be performed\b/,
     /^\W*(?:(?:primary|principal|regular|your) )*(?:(?:(?:work|job|position|office) ?)?(?:location|site|state)|work ?place|work ?site|office|facility|home base)\b:?(?! (?:of|for)\b)/,

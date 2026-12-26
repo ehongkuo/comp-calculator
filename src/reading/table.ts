@@ -24,7 +24,7 @@ const HEADINGS: [Column, RegExp][] = [
   ["other", /(?:ytd|year[- ]to[- ]date) (?:hours|hrs|units)\b/y],
   [
     "ytd",
-    /(?:(?:ytd|y-t-d|year[- ]to[- ]date)(?: (?:amount|amt|earnings|total))?|(?:amount|earnings) ytd(?! (?:amount|earnings|total)))\b/y,
+    /(?:(?:ytd|y-t-d|(?:year|20\d\d)[- ]to[- ]date)(?: (?:amount|amt|earnings|total))?|(?:amount|earnings) ytd(?! (?:amount|earnings|total)))\b/y,
   ],
   // "June 2026" beside "Jan - Jun 2026".
   ["ytd", new RegExp(`jan(?:uary)? ?(?:-|to|through) ?${MONTH}(?: \\d{4})?\\b`, "y")],
@@ -40,7 +40,7 @@ const HEADINGS: [Column, RegExp][] = [
   ["rate", /(?:(?:hourly|pay|base) )?rate\b/y],
   [
     "current",
-    /(?:(?:current|this) (?:period|month|week|statement|paycheck|check|pay|amount|earnings|total)|current|cur\.? am(?:oun)?t|period amount|amount)\b/y,
+    /(?:(?:current|this) (?:period|month|week|statement|payment|paycheck|check|pay|amount|earnings|total)|current|cur\.? am(?:oun)?t|period amount|amount)\b/y,
   ],
 ];
 type Table = {
@@ -85,7 +85,9 @@ function headingOf({ text, xs }: Line): Table[] | null {
   }
   const isHeading = tables.some((t) => t.columns.some((c) => c.kind === "current"));
   return isHeading &&
-    !cellsOf({ text: text.replace(MONTH_AND_YEAR, "$1") }).some((c) => c.amount != null)
+    !cellsOf({ text: text.replace(MONTH_AND_YEAR, "$1").replace(/\b20\d\d to date\b/i, "") }).some(
+      (c) => c.amount != null,
+    )
     ? tables
     : null;
 }
@@ -163,7 +165,7 @@ const PERSON =
 
 export function rowsOf(lines: Line[]): Row[] {
   const rows: Row[] = [];
-  const mentionsYtd = lines.some((l) => /\by-?t-?d\b|year[- ]to[- ]date/i.test(l.text));
+  const mentionsYtd = lines.some((l) => /\by-?t-?d\b|(?:year|20\d\d)[- ]to[- ]date/i.test(l.text));
   let tables: Table[] = [];
   let first = 0;
   let section = "";

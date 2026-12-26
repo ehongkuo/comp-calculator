@@ -25,8 +25,18 @@ const NOT_REAL = new RegExp(
 /** A heading that's only the word, or the word and a little more. */
 const PRETEND_HEADING = new RegExp(`^\\W*(?:${PRETEND})\\b[^$\\d]{0,30}$`, "i");
 
+/** Lessons, games, test systems and the like. */
+const PLAYED = new RegExp(
+  [
+    "\\b(?:module|lesson|question|scene|role|worksheet|unit) (?:\\d+|[A-C])\\b[^$]{0,15}[:.,]|\\bexercise:|\\bcase study\\b|\\bworkshop\\b[^.]{0,30}\\b(?:participants?|rewrite|letter)\\b|\\bread the (?:passage|letter below)\\b|\\bthe letter below\\W*$",
+    "\\b(?:uat|sandbox|staging|test) (?:environment|tenant|system|server)\\b|\\bsimulated\\b|\\bdummy\\b|\\blorem ipsum\\b|\\bno legal effect\\b|\\bactual values will\\b|\\bapril fool|\\bno such job\\b|\\bdoes not exist\\b",
+    "\\bplayer!|\\b(?:your character|game card|prop document|mock negotiation|you (?:are|play|take) the part of)\\b|\\btake the part of\\b|\\bas a guide (?:when|for|to)\\b|\\btemplate (?:last|version|owner)\\b|\\bfields? in \\w+ populate\\b",
+    "\\bacme\\b|\\banytown\\b|\\b(?:jane|john) (?:q\\.? \\w+|doe)\\b",
+  ].join("|"),
+  "i",
+);
 export const isNotReal = (lines: string[]) =>
-  lines.some((l) => NOT_REAL.test(l) || PRETEND_HEADING.test(l));
+  lines.some((l) => PLAYED.test(l) || NOT_REAL.test(l) || PRETEND_HEADING.test(l));
 
 const SUBJECT =
   "offers?|positions?|roles?|jobs?|openings?|letters?|requisitions?|headcount|start date|documents?|versions?";
@@ -91,13 +101,18 @@ const OVER = new RegExp(
     "\\bturned (?:\\w+ ){0,3}?down\\b|\\bcandidate declined\\b|\\bdeclined (?:on )?\\d|\\b(?:formal|final) no\\b|\\bnot the right (?:move|fit|time)\\b|\\bout of consideration\\b|\\b(?:can't|cannot|won't) (?:start|accept|join|take the)\\b",
     "\\bunsigned\\b|\\b(?:record|copy|letter) archived\\b|\\bnever (?:been )?(?:issued|sent)\\b|\\b(?:copy|letter|version|offer) to follow\\b|\\bdestroy (?:it|this)\\b|\\bcontained (?:an )?errors?\\b",
     "\\b(?:wasn't|was not|weren't) (?:meant|intended) for you\\b|\\bsent (?:\\w+ )?(?:by mistake|in error)\\b|\\bother opportunities\\b|\\bdisappoint\\w*",
+    "\\bstruck in (?:its|their) entirety\\b|\\bpulled (?:the )?funding\\b|\\bno longer an? (?:role|job|position)\\b|\\byour employment with us ended\\b|\\b(?:before|after) your separation\\b|\\breleased the headcount\\b|\\bnullified\\b",
+    "\\b(?:filled|given) the (?:opening|role|job|position|seat)\\b|\\bold offer\\b|\\b(?:agreement|offer) abandoned\\b|\\bconsider the \\w+ abandoned\\b|\\bwindow (?:has |is )?(?:shut|closed|passed)\\b|\\bmoved on to other\\b|\\bno thanks\\b|\\bi passed (?:it |this )?up\\b",
   ].join("|"),
   "i",
 );
+const TURNED_DOWN_ANOTHER =
+  /\bturned down (?:another|other|a competing|several) (?:\w+ )?(?:offers?|jobs?|roles?)\b/i;
 export const isOff = (statements: string[]) =>
-  statements.some(
-    (s) => ((OFF.test(s) || STAMP.test(s)) && !COULD.test(s)) || SHOUTED.test(s) || OVER.test(s),
-  );
+  statements.some((said) => {
+    const s = said.replace(TURNED_DOWN_ANOTHER, "");
+    return ((OFF.test(s) || STAMP.test(s)) && !COULD.test(s)) || SHOUTED.test(s) || OVER.test(s);
+  });
 
 /** Waiting on a yes from someone. Stock always waits for the board, so that doesn't count. */
 const WAITING =
@@ -109,6 +124,8 @@ const OF_OFFER =
   /\b(?:offer|salary|package|position|role|compensation|headcount|terms|funding|budget|finance|figures?|numbers?)\b/i;
 const UNSETTLED =
   /\b(?:(?:until|once|if|unless|before) (?:\w+ ){1,5}?(?:approves?|signs? off|gives? (?:us |me )?(?:the|their|its) (?:green light|go-?ahead|ok|okay|approval|blessing))|(?:asked for|requested|proposed|pushing for) on your behalf|tentative|preliminary|provisional|proposed (?:terms|salary|offer|package|compensation)|verbal(?:ly)? (?:offer )?only|only (?:an? )?verbal|still (?:finali[sz]ing|working out|being (?:finali[sz]ed|decided|reviewed)))\b/i;
+/** One they've moved on from. */
+const FIRST_PROPOSAL = /\bfrom (?:our|the) (?:first|earlier|original|initial) proposal\b/i;
 /** Talk of numbers that aren't agreed yet. */
 const NOT_AGREED = new RegExp(
   [
@@ -121,18 +138,23 @@ const NOT_AGREED = new RegExp(
     "\\b(?:hoping|hope|intend|plan|planning|expect) to (?:be able to )?(?:offer|make you|extend)\\b|\\bwe'd be able to\\b|\\bwhat would you say\\b|\\bwould (?:this|that|these) \\w+(?: \\w+)? work for you\\b",
     "\\b(?:if|once|when|until|unless|provided|should|assuming|contingent (?:up)?on|depend\\w* on)\\b[^.;]{0,60}\\b(?:contract is|the \\w+ contract|win the|funding|investors?|series [a-e]\\b|council|legislature|budget|client (?:agrees|renews|signs)|goes ahead|go ahead)\\b",
     "\\bcan't promise\\b|\\bcannot (?:promise|guarantee) (?:that )?(?:this|the) (?:salary|pay|amount)\\b",
+    "\\b(?:hoping|aiming|trying|like) to land\\b|\\bi'm guessing\\b|\\bif we were to\\b|\\b(?:plan|going|want) to counter\\b|\\bfloat (?:some|a few|these)\\b|\\b(?:will|she'll|he'll|i'll|to) request for (?:me|you)\\b|\\bnothing has been\\b|\\bopen points\\b",
+    "\\b(?:our|an|my|rough) estimate\\b|\\bestimated (?:compensation|salary|pay|base)\\b|\\bhaven't been selected\\b|\\bshould you be (?:the|our|selected)\\b|\\brequested (?:salary|(?:new )?pay|compensation|base)\\b|\\bhas (?:not|n't) (?:verified|been (?:released|issued|sent))\\b",
+    "\\brecommended you (?:at|for)\\b|\\bdecision is expected\\b|\\bwill not exist unless\\b|\\bratification\\b|\\bmy target for you\\b|\\braised concerns\\b|\\bletter of intent\\b|\\bcontemplate\\b|\\brough (?:cut|draft|idea|numbers)\\b|\\bnegotiate from\\b",
+    "\\bwins? the (?:bid|contract|award)\\b|\\bwe would anticipate\\b|\\bstill has to (?:sign|approve|agree)\\b|\\bbeing reviewed\\b",
   ].join("|"),
   "i",
 );
 export const isWaiting = (statements: string[]) =>
   statements.some(
     (s) =>
-      (NOT_AGREED.test(s) &&
+      (NOT_AGREED.test(s.replace(FIRST_PROPOSAL, "")) &&
         !/\b(?:rsus?|shares?|stock|grants? of|equity|board|bonus(?:es)?)\b/i.test(s)) ||
       (WAITING.test(s) &&
         !OTHER_YES.test(s) &&
         (OF_OFFER.test(s) || /^\W*(?:pending|awaiting)\b/i.test(s))) ||
-      (UNSETTLED.test(s) && !/\b(?:rsus?|shares?|stock|grants?|equity|board)\b/i.test(s)),
+      (UNSETTLED.test(s) &&
+        !/\b(?:commission|bonus|benefits?|rsus?|shares?|stock|grants?|equity|board)\b/i.test(s)),
   );
 
 /** Written to someone about another person's pay, such as a manager. */
@@ -143,15 +165,40 @@ const THEIR_PAY =
   /\b(?:salar(?:y|ies)|pay|paid|pay ?(?:stub|slip|check)|wages?|rate|package|base|compensation|income|earn(?:s|ed|ings)?|numbers|offer(?!(?:ed|ing)? you))\b/i;
 const ANOTHER_PERSON = new RegExp(
   [
-    "\\b(?:my|your|our) (?:sister|brother|wife|husband|spouse|partner|roommate|friend|son|daughter|client|colleague|coworker|co-worker|replacement)(?:'s)?\\b[^.;]{0,60}\\b(?:salary|pay|wage|rate|job|offer|package|numbers|position|earn\\w*|agreed)\\b|\\b(?:agreed|gave|giving|offered|paying)\\b[^.;]{0,20}\\b(?:your|my|our) (?:replacement|colleague|coworker|client)\\b|\\bspouse's\\b",
+    "(?!.*\\b(?:relocation|coverage|enroll?|cover)\\b)\\b(?:my|your|our) (?:sister|brother|wife|husband|spouse|partner|roommate|friend|son|daughter|client|colleague|coworker|co-worker|replacement)(?:'s)?\\b[^.;]{0,60}\\b(?:salary|pay|wage|rate|job|offer|package|numbers|position|earn\\w*|agreed)\\b|\\b(?:agreed|gave|giving|offered|paying)\\b[^.;]{0,20}\\b(?:your|my|our) (?:replacement|colleague|coworker|client)\\b|\\bspouse's\\b",
     "\\bjoins your team\\b|\\b(?:people|person|anyone|members?|employees?) (?:on|in) your (?:team|squad|group|department)\\b|\\bas (?:the )?hiring manager\\b|\\bsupervisor of record\\b",
     "\\b(?:for|negotiated) (?:\\w+ )?my (?:client|sister|brother|son|daughter|friend)\\b|\\bemployee named above\\b|\\bthe applicant\\b|\\b[Rr]ecruiter comments\\b|\\b[Tt]he (?:person|candidate) you referred\\b|\\bnew hire:? (?:[A-Z]\\.|[A-Z][a-z]+)|\\bfor [A-Z][a-z]+ [A-Z][a-z]+, (?:incoming|our new|the new)\\b",
     "\\b(?:they|we|company) (?:offered|gave|are paying|pay) [A-Z][a-z]+\\b|\\bletter sent to (?:Mr|Ms|Mrs|Dr)\\b|\\b(?:earnings|income|salary|pay) of (?![A-Z][a-z]+(?:[ -][A-Z][a-z]+)? (?:Hundred|Thousand))[A-Z][a-z]+ [A-Z]",
   ].join("|"),
 );
+/** Sent to a manager or anyone else who isn't the one being hired. */
+const TO_ANOTHER = new RegExp(
+  [
+    "\\byour (?:candidate|applicant|finalist|(?:new|incoming|future|newest) (?:\\w+ )?(?:report|hire|employee|starter|team member|colleague|associate))\\b",
+    "\\bfor hiring managers\\b|\\(hiring manager\\)|\\b(?:you are|you're) (?:listed as )?(?:the|a) (?:hiring )?manager (?:for|of|on)\\b",
+    "\\bcongratulat(?:e|ing) (?:her|him|them|[A-Z][a-z]+)\\b",
+    "\\b(?:once|when|after|if|until) (?:she|he|they|the candidate|the employee) (?:signs?|accepts?|starts?|joins?|returns?|arrives?)\\b",
+    "\\b(?:his|her|their) (?:signed |offer |new |employment )*(?:letter|paperwork|terms|offer|supervisor|attorney|visa)\\b|\\bterms (?:he|she) (?:signed|accepted)\\b|\\bwent out to (?:her|him|your)\\b|\\b(?:a )?cc recipient\\b|\\bsigner:",
+    "\\b(?:beneficiary's|loan applicant|prospective tenant|landlord|noncustodial|subpoena|consular officer|benefits broker|agency partner|hiring teams|from the interview panel|credit union,? (?:for|as)|verification (?:request|of employment))\\b|\\bverif(?:y|ies) that\\b|\\bas (?:the |her |his |department |authorized )(?:\\w+ )?(?:attorney|head|signatory|supervisor)\\b",
+    "\\bkey the following\\b|\\bone of your direct reports\\b|\\byour (?:son|daughter|client|contractor)\\b[^.]{0,80}\\b(?:terms|letter|employment|converted|offer)\\b|\\bcreate accounts for\\b|\\bthe individual named\\b|\\bat the request of our\\b|\\bour (?:incoming|staff) (?!orientation)\\w+ (?:\\w+, )?(?:dr|ms|mr)\\b|\\bour (?:incoming|staff) (?:\\w+ ){1,3}?(?:member|director|officer|executive)\\b",
+    "\\bmy (?:sister|brother|roommate|daughter|son|wife|husband|partner|fianc[\u00e9e]e?|friend)\\b[^.?!]{0,60}\\b(?:letter|offer|got|says|salary|pay)\\b|\\bwrong attachment\\b|\\bnot yours\\b|\\bawaits no (?:further )?action from you\\b|\\byou interviewed\\b|\\byou budgeted\\b",
+    "^(?:honey|mom|dad|babe),|\\bi got it!|\\bi got from\\b[^.]{0,40}\\b(?:morning|today|yesterday)\\b",
+  ].join("|"),
+  "i",
+);
+/** "Tobias's letter", "extending to Dmitri". Capitals tell a name from a word. */
+const NAMED_ANOTHER =
+  /\b(?!Company|Employer|Employee|Today|Monday|Tuesday|Wednesday|Thursday|Friday)[A-Z][a-z]+'s (?:letter|paperwork|offer|terms|salary)\b|\b(?:extend(?:ing|ed)|gave|letter|given) (?:it )?to (?:(?:Mr|Ms|Mrs|Dr)\.? )?[A-Z][a-z]+\b(?! (?:Resources|Department))|\b[A-Z][a-z]+; (?:his|her) letter\b|\b[Yy]our new [a-z ]{3,30}, [A-Z][a-z]+ [A-Z][a-z]+\b|\bincoming employee [A-Z]/;
 export const isAboutSomeoneElse = (statements: string[]) =>
   statements.some(
-    (s) => NOT_THEIRS.test(s) || ANOTHER_PERSON.test(s) || (HE_OR_SHE.test(s) && THEIR_PAY.test(s)),
+    (s) =>
+      // What a family gets from the job is about the reader's own offer.
+      !/\b(?:relocat\w*|coverage|enrol\w*|insurance)\b/i.test(s) &&
+      (NOT_THEIRS.test(s) ||
+        TO_ANOTHER.test(s) ||
+        NAMED_ANOTHER.test(s) ||
+        ANOTHER_PERSON.test(s) ||
+        (HE_OR_SHE.test(s) && THEIR_PAY.test(s))),
   );
 
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
@@ -165,6 +212,7 @@ const LATER = new RegExp(
     `\\b(?:this|that|the|your|new|full)(?: \\w+){0,2} (?:${PAY})(?: \\w+)? (?:applies|appl(?:y|ied)|takes? effect|begins?|starts?|kicks? in|becomes? (?:effective|payable))\\b`,
     "\\b(?:your|the) (?:first|initial) (?:\\w+ )?(?:days?|weeks?|months?) (?:is|are|will be) (?:paid|at)\\b",
     "\\bstart you (?:off )?(?:on|at)\\b|\\bmove you (?:up|to)\\b",
+    "\\bstep up to\\b|\\b(?:introductory|regular|phase \\w+) compensation\\b|\\bupon conversion\\b|\\bbring you in at\\b|\\bcommences? on completion\\b|\\b(?:begins?|starts?) (?:in )?month \\d|\\bpay progression\\b|\\bbootcamp\\b|\\bapplies for the initial\\b",
     "\\b(?:until then|in the (?:meantime|interim)|up to that point)\\b",
   ].join("|"),
   "i",
@@ -220,9 +268,14 @@ export function isPayLater(statements: string[]): boolean {
 }
 
 /** Signs a job is outside the US, where "$" can mean something else. Only used when no US state is given. */
-export const isAbroad = (text: string) =>
-  /\b(?:Canada|Ontario|British Columbia|Alberta|Qu[ée]bec|Manitoba|Saskatchewan|Nova Scotia|Toronto|Vancouver|Montr[ée]al|Calgary|Ottawa|United Kingdom|UK|England|Scotland|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Poland|Warsaw|Switzerland|Zurich|Israel|Tel Aviv|India|Bangalore|Bengaluru|Hyderabad|Mumbai|Pune|Australia|Sydney|Melbourne|Brisbane|New Zealand|Auckland|Singapore|Hong Kong|Japan|Tokyo|Mexico City|Guadalajara|Brazil|Hamburg|Seoul|Korea|Taipei|Taiwan|Shanghai|Beijing|Shenzhen|China|Stockholm|Sweden|Copenhagen|Denmark|Oslo|Norway|Helsinki|Finland|Lisbon|Portugal|Milan|Italy|Vienna|Austria|Brussels|Belgium|Prague|Budapest|Hungary|Bucharest|Romania|Manila|Philippines|Dubai|Abu Dhabi|Kuala Lumpur|Malaysia|Jakarta|Indonesia|Bogot[áa]|Buenos Aires|Argentina|Chile|S[ãa]o Paulo|Cape Town|Johannesburg|South Africa|Nairobi|Lagos|Nigeria|Cairo|Istanbul|Bangkok|Thailand|Vietnam|Hanoi|Edinburgh|Chennai|Krak[óo]w|GmbH|Labour)\b|\b(?:German|French|Dutch|British|Irish|Indian|Japanese|Korean|Canadian|Australian|Mexican|Spanish|Italian|Swiss|Polish|Swedish|Brazilian|Chinese|Israeli) (?:subsidiary|entity|payroll|tax(?:es)?|law|contract|labou?r|pension)\b|\b[a-z]+-denominated\b|, (?:ON|BC|AB|QC)\b/.test(
-    text,
+const ABROAD =
+  /\b(?:Canada|Ontario|British Columbia|Alberta|Qu[ée]bec|Manitoba|Saskatchewan|Nova Scotia|Toronto|Vancouver|Montr[ée]al|Calgary|Ottawa|United Kingdom|UK|England|Scotland|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Poland|Warsaw|Switzerland|Zurich|Israel|Tel Aviv|India|Bangalore|Bengaluru|Hyderabad|Mumbai|Pune|Australia|Sydney|Melbourne|Brisbane|New Zealand|Auckland|Singapore|Hong Kong|Japan|Tokyo|Mexico City|Guadalajara|Brazil|Hamburg|Seoul|Korea|Taipei|Taiwan|Shanghai|Beijing|Shenzhen|China|Stockholm|Sweden|Copenhagen|Denmark|Oslo|Norway|Helsinki|Finland|Lisbon|Portugal|Milan|Italy|Vienna|Austria|Brussels|Belgium|Prague|Budapest|Hungary|Bucharest|Romania|Manila|Philippines|Dubai|Abu Dhabi|Kuala Lumpur|Malaysia|Jakarta|Indonesia|Bogot[áa]|Buenos Aires|Argentina|Chile|S[ãa]o Paulo|Cape Town|Johannesburg|South Africa|Nairobi|Lagos|Nigeria|Cairo|Istanbul|Bangkok|Thailand|Vietnam|Hanoi|Edinburgh|Chennai|Krak[óo]w|GmbH|Labour|T4 slip|KiwiSaver|Skilled Worker|superannuation|PAYE|National Insurance|CPP|Bermuda|Jamaica)\b|\b(?:Jamaican|Bermud(?:a|ian)|Bahamian|Barbadian|Trinidad(?:ian)?|Fijian|Namibian|Taiwan(?:ese)?|Belize|Cayman) dollars\b|\b(?:German|French|Dutch|British|Irish|Indian|Japanese|Korean|Canadian|Australian|Mexican|Spanish|Italian|Swiss|Polish|Swedish|Brazilian|Chinese|Israeli) (?:subsidiary|entity|payroll|tax(?:es)?|law|contract|labou?r|pension)\b|\b[a-z]+-denominated\b|, (?:ON|BC|AB|QC)\b/;
+/** Offices and colleagues elsewhere say nothing about where this job is. */
+const ELSEWHERE =
+  /\b(?:travel\w*|visit\w*|trips?|colleagues|teammates|counterparts|(?:additional|other) (?:sites|offices|locations)|(?:sites|offices) in)\b/i;
+export const isAbroad = (statements: string[]) =>
+  statements.some(
+    (s) => ABROAD.test(s) && !(ELSEWHERE.test(s) && !/\b(?:based|paid|pay|payroll)\b/i.test(s)),
   );
 
 /** An equity figure that's for one year, so it isn't the whole grant. */

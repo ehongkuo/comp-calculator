@@ -232,7 +232,9 @@ export function readPaystub(lines: Line[]): Reading {
       rows.some(
         (r) => isPaid(r) && /\b(?:overtime|o\/?t|shift|differential|double ?time)\b/i.test(r.label),
       ));
-  const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
+  const isPartSchedule = /\bfte\b(?!\W+1\.0+\b)|full[- ]time[- ]equivalent|part[- ]time/i.test(
+    whole,
+  );
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
     hours > 0 ||

@@ -21,6 +21,8 @@ export const linesOf = (text: string): Line[] =>
   text.split(/\r\n?|\n/).map((line) => ({
     text: plain(line)
       .trim()
+      // Dots that lead across to an amount.
+      .replace(/(?<!\.)\.{4,}(?!\.)(?=\s*[$(-]*\d)/g, "\t")
       .replace(/ {2,}|\s*[\t|]\s*/g, "\t")
       .replace(/^\t+|\t+$/g, ""),
   }));
