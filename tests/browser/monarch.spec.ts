@@ -46,7 +46,7 @@ const FLIPS: Record<string, string> = {
     document.querySelector(".flow-period").append(Object.assign(document.createElement("button"), { textContent: "Bars", onclick: show }));
   })()`,
   "stay-oriented": css(
-    ".flow-diagram { margin-top: 120px } h1, .flow-period { position: fixed !important; top: 0; background: white }",
+    ".flow-diagram { margin-top: 120px } h1, .flow-period { position: fixed !important; top: 0; background: white } .flow-period { right: 0 }",
   ),
   "color-means-something": css(
     '.flow-diagram rect[data-kind="stock"] { fill: var(--color-taxes) !important }',
