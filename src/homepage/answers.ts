@@ -136,7 +136,7 @@ function schedule<T extends string>(
 const VESTINGS = ["even", "later", "front"] as const;
 const PAID = ["first", "split"] as const;
 
-const newJob = (): Job => ({
+export const newJob = (): Job => ({
   id: "job-1",
   type: assumed("offer"),
   start: null,
