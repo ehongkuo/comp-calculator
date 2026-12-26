@@ -177,7 +177,7 @@ export const MATCH_AND_PLAN: {
     };
   },
   plan: (a, saved) => {
-    const instead = orRemove(!!saved.plan, "stock purchase plan");
+    const instead = orRemove(!!saved.plan, "stock plan");
     return {
       kind: "number",
       id: "plan",

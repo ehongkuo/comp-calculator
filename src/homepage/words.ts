@@ -34,7 +34,7 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
 
 /** What "Remove" takes away. */
 export const removeText = (form: Form) =>
-  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", stockPlan: "stock purchase plan", spending: "spending" }[form as string] ?? NAMES[form].name}`;
+  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", stockPlan: "stock plan", spending: "spending" }[form as string] ?? NAMES[form].name}`;
 
 /** The questions behind each part of the flow. Null when nothing there can be changed. */
 export const BEHIND: Record<PartId, Form | null> = {
