@@ -9,7 +9,12 @@ export const backToGrant = ({ price, grantPrice }: Answers) =>
   price && grantPrice && price !== grantPrice ? (grantPrice / price - 1) * 100 : null;
 
 /** One suggestion at a time, from what they've answered. Null until there's a state, since that comes first. */
-export function nextQuestion(a: Answers, tried: ReadonlySet<Next>): Next | null {
+export function nextQuestion(
+  a: Answers,
+  tried: ReadonlySet<Next>,
+  /** Going back to the grant price would show a difference, and no other price is being tried. */
+  canGoBack = false,
+): Next | null {
   if (a.salary == null || a.state == null) return null;
   const order: Next[] = [
     "stock",
@@ -23,7 +28,7 @@ export function nextQuestion(a: Answers, tried: ReadonlySet<Next>): Next | null 
     "stockPlan",
   ];
   const fits = (id: Next) => {
-    if (id === "grantPrice") return has("stock", a) && backToGrant(a) != null;
+    if (id === "grantPrice") return canGoBack && has("stock", a) && backToGrant(a) != null;
     return id === "price" ? has("stock", a) : offered(a).includes(id);
   };
   return order.find((id) => fits(id) && !tried.has(id)) ?? null;

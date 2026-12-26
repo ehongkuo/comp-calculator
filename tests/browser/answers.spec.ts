@@ -690,6 +690,54 @@ test("two share prices say what the drop cost after tax, then offer the way back
   await expect(part(page, "vesting")).toContainText("$50,000");
 });
 
+test.describe("two typed share prices", () => {
+  const title = (page: Page) => page.locator("#money-flow-title");
+  const price = async (page: Page, today: string, grant: string, stock = "200000") => {
+    await start(page);
+    await add(page, "Stock", STOCK, stock);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill(today);
+    await field(page, "Share price when it was granted").fill(grant);
+    await button(page, "Done").click();
+  };
+
+  test("bring the headline into view", async ({ page }) => {
+    await price(page, "45", "80");
+    await expect(title(page)).toHaveText(/^At \$45 a share/);
+    await expect(title(page)).toBeInViewport({ ratio: 1 });
+  });
+  test("leave the scale alone when the price falls after going back", async ({ page }) => {
+    await price(page, "40", "80", "1200000");
+    await button(page, "Try $80 a share").click();
+    if (!isPhone(page)) await button(page, "Show bars").click();
+    const width = async () => (await part(page, "salary").locator("i").boundingBox())?.width;
+    const before = await width();
+    expect(before).toBeGreaterThan(0);
+    await page.getByRole("slider").fill("0");
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$40");
+    expect(await width()).toBeCloseTo(before ?? 0, 0);
+  });
+  test("almost the same say nothing, and never 0%", async ({ page }) => {
+    await price(page, "80", "80.01");
+    await expect(page.getByText("What if shares drop?")).toBeVisible();
+    await expect(page.getByText("What if shares climb back?")).toHaveCount(0);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price when it was granted").fill("80.30");
+    await button(page, "Done").click();
+    await button(page, "Try $80.30 a share").click();
+    await expect(title(page)).toHaveText(/^With shares under 1% higher, you keep \$10 more/);
+  });
+  test("aren't asked about while another price is being tried", async ({ page }) => {
+    await price(page, "45", "80");
+    const back = page.getByText("What if shares climb back?");
+    await expect(back).toBeVisible();
+    await page.getByRole("slider").fill("100");
+    await expect(back).toHaveCount(0);
+    await page.getByRole("slider").fill("0");
+    await expect(back).toBeVisible();
+  });
+});
+
 test("a share price can be typed from beside the slider", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "192000");

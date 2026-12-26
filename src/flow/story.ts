@@ -104,7 +104,11 @@ function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period
 }
 
 /** What moving from the grant price to today's did. Null in a year with no stock, or when it's too little to show. */
-function tellTyped(now: Amounts, typed: NonNullable<Told["typed"]>, period: Period): Said | null {
+export function tellTyped(
+  now: Amounts,
+  typed: NonNullable<Told["typed"]>,
+  period: Period,
+): Said | null {
   const { kept, parts } = keptMore(now, typed.was);
   if (!now.vesting || !kept) return null;
   return {

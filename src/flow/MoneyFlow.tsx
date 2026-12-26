@@ -25,7 +25,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
-import { type Last, tell } from "./story";
+import { type Last, tell, tellTyped } from "./story";
 import { Totals } from "./Totals";
 import { useMotion } from "./useMotion";
 import { useSize } from "./useSize";
@@ -69,6 +69,8 @@ export type Editing = {
   isPriceLatest: boolean;
   /** A share price was their last answer, so the headline is about how far today's is from the grant's. */
   isTypedPriceLatest: boolean;
+  /** Whether today's typed price and the grant's make a difference worth showing, in the year and period chosen. */
+  onPriceGap: (hasGap: boolean) => void;
   /** The last thing they added, so the headline can say what it did. */
   last: Last | null;
   /** The next question, when there's no room for it beside the flow. */
@@ -136,6 +138,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
+  // However it got there: the slider, or a button beside the flow.
+  if (price > highest) setHighest(price);
   const [years, scale] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
@@ -143,11 +147,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     };
     // Room for the highest price so far, so nothing rescales between years or as the price falls.
     // Falling can mean drawing more from savings, so there's room for the lowest price too.
-    const all = [
-      base,
-      at(hasStock ? Math.max(highest, price) : 0),
-      at(hasStock ? PRICE_RANGE.min : 0),
-    ].flat();
+    const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
     return [at(price), scaleFor(all)];
   }, [person, job, base, hasStock, price, highest]);
   const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
@@ -182,11 +182,21 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   }, [last, price]);
   /** The same years with shares still at their grant price. */
   const atGrant = useMemo(() => {
-    const then = edit?.isTypedPriceLatest ? atGrantPrices(job) : null;
+    const then = atGrantPrices(job);
     const years = then && flowYears(person, then);
     return years?.ok ? years.years : null;
-  }, [person, job, edit?.isTypedPriceLatest]);
+  }, [person, job]);
   const then = atGrant?.[at];
+  const typed = then
+    ? {
+        today: priceRange(before.prices),
+        atGrant: priceRange(then.prices),
+        was: amounts(then.flow, period),
+      }
+    : null;
+  const hasGap = typed != null && tellTyped(amounts(before.flow, period), typed, period) != null;
+  const onPriceGap = edit?.onPriceGap;
+  useLayoutEffect(() => onPriceGap?.(hasGap), [onPriceGap, hasGap]);
   const next = useMemo(
     () => keepOfNext(person, job, at + first - 1, price / 100, year.isCalendar),
     [person, job, at, first, price, year.isCalendar],
@@ -202,13 +212,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       price && (edit?.isPriceLatest ?? true)
         ? { change: price, was: amounts(before.flow, period) }
         : null,
-    typed: then
-      ? {
-          today: priceRange(before.prices),
-          atGrant: priceRange(then.prices),
-          was: amounts(then.flow, period),
-        }
-      : null,
+    typed: edit?.isTypedPriceLatest ? typed : null,
     last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
     next,
     missing,
@@ -320,7 +324,6 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             onChange={(next) => {
               stop();
               setPrice(next);
-              setHighest((highest) => Math.max(highest, next));
             }}
           />
         )}

@@ -26,9 +26,9 @@ const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const dollars = (value: number) =>
   `${value < 0 ? "−" : ""}$${number.format(Math.abs(value))}`;
 /** A share price, which can have cents: $50 or $47.50. */
-/** How far a price moved. Going back to a typed price is rarely a whole percent. */
+/** How far a price moved. Going back to a typed price is rarely a whole percent, and can be less than one. */
 export const movedBy = (change: number) =>
-  `${Math.round(Math.abs(change))}% ${change < 0 ? "lower" : "higher"}`;
+  `${Math.round(Math.abs(change)) || "under 1"}% ${change < 0 ? "lower" : "higher"}`;
 export const priceOf = (value: number) =>
   `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(".00", "")}`;
 export const priceRange = (prices: number[], change = 0) => {

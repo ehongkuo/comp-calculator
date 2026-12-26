@@ -78,6 +78,8 @@ export function Home() {
   /** What their latest answer was about. */
   const [changed, setChanged] = useState<Form | null>(null);
   /** The headline is about whichever came last: an answer, or a price they tried. */
+  /** Their two typed prices make a difference worth showing. */
+  const [hasPriceGap, setPriceGap] = useState(false);
   const [isPriceLatest, setPriceLatest] = useState(false);
   const movePrice = (change: number) => {
     setPriceLatest(true);
@@ -240,8 +242,9 @@ export function Home() {
   };
   const close = () => {
     setOpen(null);
-    // On phones the next question sits below the picture, so what it changed is out of sight above.
-    if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
+    // On phones the next question and the share price sit below the picture, so what they changed is out of sight above.
+    const isBelow = open?.isAdding || (open?.form === "prices" && changed === "prices");
+    if (isBelow && !isWide) requestAnimationFrame(showResult);
   };
 
   const asksBasics = !movedOn || !hasState;
@@ -279,6 +282,8 @@ export function Home() {
       key="next"
       answers={answers}
       tried={tried}
+      // With the slider elsewhere, going back could be a rise or a fall.
+      canGoBack={hasPriceGap && !price}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
@@ -372,6 +377,7 @@ export function Home() {
                 price,
                 isPriceLatest,
                 isTypedPriceLatest: changed === "prices",
+                onPriceGap: setPriceGap,
                 onPrice: (change) => {
                   didTry("price");
                   movePrice(change);

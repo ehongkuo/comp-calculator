@@ -9,6 +9,7 @@ import { NAMES } from "./words";
 export function NextQuestion(props: {
   answers: Answers;
   tried: ReadonlySet<Next>;
+  canGoBack: boolean;
   onAdd: (form: Form) => void;
   /** Dates and moves they could add. Never suggested, only listed. */
   dates: ReturnType<typeof offers>;
@@ -18,7 +19,7 @@ export function NextQuestion(props: {
 }) {
   const { answers, tried, onAdd, dates, onDates } = props;
   const [isOpen, setOpen] = useState(false);
-  const next = nextQuestion(answers, tried);
+  const next = nextQuestion(answers, tried, props.canGoBack);
   const ask = next && askFor(next, answers);
   const others = [
     ...offered(answers)

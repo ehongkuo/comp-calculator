@@ -36,10 +36,15 @@ test("a match and a stock purchase plan come last, and a match only with a 401(k
 
 test("someone whose share price moved is asked about it moving back first", () => {
   const fell = { ...stock, price: 45, grantPrice: 80 };
-  expect(ask(fell)).toBe("grantPrice");
-  expect(ask(fell, "price")).toBe("grantPrice");
-  expect(ask(fell, "price", "grantPrice")).toBe("bonus");
-  expect(ask({ ...fell, grantPrice: 45 })).toBe("price");
+  const back = (some: Partial<Answers>, ...tried: Next[]) =>
+    nextQuestion(answers(some), new Set(tried), true);
+  expect(back(fell)).toBe("grantPrice");
+  expect(back(fell, "price")).toBe("grantPrice");
+  expect(back(fell, "price", "grantPrice")).toBe("bonus");
+  expect(back({ ...fell, grantPrice: 45 })).toBe("price");
+  // Too small a difference to show, or another price being tried.
+  expect(ask(fell)).toBe("price");
+  expect(ask(fell, "price")).toBe("bonus");
   expect(askFor("grantPrice", answers(fell))).toEqual({
     question: "What if shares climb back?",
     button: "Try $80 a share",
