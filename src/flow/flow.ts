@@ -1,7 +1,7 @@
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import { type Assumption, type EarnedBefore, fromPay, type Problem } from "../math/fromPay";
 import type { PayInput } from "../math/types";
-import { addMonths } from "../math/util";
+import { addMonths, yearOf } from "../math/util";
 import type { IsoDate, Job, Person, Piece, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
@@ -16,8 +16,9 @@ export const PARTS = {
   bonus: { label: "Bonus", kind: "cash", side: "in" },
   oneTimeCash: { label: "Sign-on cash", kind: "cash", side: "in" },
   otherIncome: { label: "Other income", kind: "cash", side: "in" },
-  purchasePlan: { label: "Stock discount", kind: "cash", side: "in" },
   fromSavings: { label: "From savings", kind: "cash", side: "in" },
+  purchasePlan: { label: "Stock discount", kind: "stock", side: "in" },
+  match: { label: "Employer match", kind: "savings", side: "in" },
   vesting: { label: "Stock vesting", kind: "stock", side: "in" },
   cashPay: { label: "Cash pay", kind: "cash", side: "middle" },
   taxes: { label: "Taxes", kind: "taxes", side: "middle" },
@@ -25,6 +26,7 @@ export const PARTS = {
   cash: { label: "Take-home cash", kind: "cash", side: "out" },
   deductions: { label: "Paycheck deductions", kind: "cash", side: "out" },
   k401: { label: "401(k)", kind: "savings", side: "out" },
+  matchSaved: { label: "Match in 401(k)", kind: "savings", side: "out" },
   afterTax401k: { label: "After-tax 401(k)", kind: "savings", side: "out" },
   hsa: { label: "HSA", kind: "savings", side: "out" },
   federal: { label: "Federal income tax", kind: "taxes", side: "out" },
@@ -32,6 +34,7 @@ export const PARTS = {
   city: { label: "New York City tax", kind: "taxes", side: "out" },
   payroll: { label: "Payroll taxes", kind: "taxes", side: "out" },
   waiting: { label: "Set aside to buy stock", kind: "stock", side: "out" },
+  planShares: { label: "Shares you bought", kind: "stock", side: "out" },
   stock: { label: "Stock you keep", kind: "stock", side: "out" },
 } as const satisfies Record<string, { label: string; kind: Kind; side: Side }>;
 
@@ -62,6 +65,10 @@ export type Year = {
   earnedBefore: EarnedBefore[];
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
+  /** Stock plan money that comes back as cash, because of the yearly limit on what a plan can sell. */
+  planRefund: number;
+  /** After-tax savings that stay as cash because the employer match used up the yearly limit they share. */
+  cutByMatch: number;
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
   prices: number[];
   /** What would change if they turn out to live outside New York City. Empty once they've said. */
@@ -92,6 +99,11 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       earnedBefore: translated.earnedBefore,
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
+      ),
+      planRefund: pay.espp.refunds,
+      cutByMatch: Math.min(
+        pay.contributions.employer,
+        Math.max(0, translated.input.retirement.mega - pay.contributions.mega),
       ),
       prices: sharePrices(job, translated.input),
       cityChanges: [...TAXES, "stock" as const].filter((id) =>
@@ -162,6 +174,7 @@ const outsideTheCity = (job: Job): Job => ({
 const LIMITED: [string, PartId][] = [
   ["Traditional 401(k)", "k401"],
   ["Roth 401(k)", "k401"],
+  ["Employer contribution", "matchSaved"],
   ["After-tax 401(k)", "afterTax401k"],
   ["Employee HSA", "hsa"],
 ];
@@ -260,17 +273,25 @@ export function toFlow(
   const withheld = pay.rsuCash > 0 ? sum(pay.months.map((m) => m.rsuWithholding)) : 0;
   const stockTax = Math.min(pay.rsuSellToCover + Math.min(withheld, pay.rsuCash), taxes.total);
   const stockKept = pay.rsuGross - sold;
-  // Purchase plan money that hasn't bought anything by the end of the year.
-  const waiting = Math.max(0, pay.stockAssets - stockKept);
+  const bought = espp.lots.filter((x) => yearOf(x.purchaseDate) === pay.year);
+  const planShares = sum(bought.map((x) => (x.held ? x.shares * x.purchasePrice : 0)));
+  // Purchase plan money that hasn't bought anything by the end of the year, beyond what was waiting when it began.
+  const unspent = Math.max(0, pay.stockAssets - stockKept - planShares);
+  const waitingBefore =
+    sum(bought.map((x) => x.cost)) + espp.refunds + unspent - espp.contributions;
+  const waiting = Math.max(0, unspent - Math.max(0, waitingBefore));
 
   const parts: Flow["parts"] = {
     salary: pay.salary,
     bonus: pay.bonus * bonusShare,
     oneTimeCash: pay.bonus * (1 - bonusShare),
     otherIncome: pay.income.spouse + pay.otherIncome + pay.earnedElsewhere,
-    // What the shares sold for beyond what was paid for them. The payments themselves come straight back.
-    purchasePlan: espp.proceeds + espp.refunds + waiting - espp.contributions,
     fromSavings: Math.max(0, -left),
+    // What the shares are worth beyond what was paid for them. When they're sold, the payments come straight back.
+    purchasePlan: espp.proceeds + planShares + espp.refunds + waiting - espp.contributions,
+    // Goes straight into the 401(k), never through cash pay. It can still leave more cash, by using up the yearly
+    // limit it shares with after-tax savings. `cutByMatch` says how much.
+    match: contributions.employer,
     vesting: pay.rsuGross,
     cashPay: 0,
     taxes: taxes.total,
@@ -278,6 +299,7 @@ export function toFlow(
     cash: Math.max(0, left),
     deductions: pay.benefits,
     k401: contributions.traditional + contributions.roth,
+    matchSaved: contributions.employer,
     afterTax401k: contributions.mega,
     hsa: contributions.hsa,
     federal: taxes.federal,
@@ -285,8 +307,11 @@ export function toFlow(
     city: taxes.city,
     payroll: taxes.fica + taxes.sdi,
     waiting,
+    planShares,
     stock: stockKept,
   };
+  // The discount on shares they keep is never cash. The rest of what those shares are worth is paid from cash.
+  const discountKept = Math.min(parts.purchasePlan, planShares);
 
   // Shares sold beyond their tax become cash. That goes to what's left over, then spending, and only
   // joins the cash pay when taxes and savings need it.
@@ -299,12 +324,14 @@ export function toFlow(
   const stockToCash = take(parts.cash);
   const stockToSpending = take(parts.spending);
   const stockToPay = fromStock;
-  const cashIns = INS.filter((id) => id !== "vesting");
-  parts.cashPay = sum(cashIns.map((id) => parts[id])) + stockToPay;
+  const cashIns = INS.filter((id) => PARTS[id].kind === "cash");
+  const discountToPay = parts.purchasePlan - discountKept;
+  parts.cashPay = sum(cashIns.map((id) => parts[id])) + discountToPay + stockToPay;
 
   // In the order they leave each part, top to bottom, so ribbons cross as little as possible.
   const links: Link[] = [
     ...cashIns.map((id): Link => ({ from: id, to: "cashPay", value: parts[id] })),
+    { from: "purchasePlan", to: "cashPay", value: discountToPay },
     { from: "vesting", to: "cashPay", value: stockToPay },
     { from: "cashPay", to: "spending", value: parts.spending - stockToSpending },
     { from: "cashPay", to: "cash", value: parts.cash - stockToCash },
@@ -314,6 +341,9 @@ export function toFlow(
     { from: "cashPay", to: "hsa", value: parts.hsa },
     { from: "cashPay", to: "taxes", value: parts.taxes - stockTax },
     { from: "cashPay", to: "waiting", value: parts.waiting },
+    { from: "cashPay", to: "planShares", value: planShares - discountKept },
+    { from: "purchasePlan", to: "planShares", value: discountKept },
+    { from: "match", to: "matchSaved", value: parts.match },
     { from: "vesting", to: "spending", value: stockToSpending },
     { from: "vesting", to: "cash", value: stockToCash },
     { from: "vesting", to: "taxes", value: stockTax },
@@ -370,9 +400,15 @@ export function amounts(flow: Flow, period: Period): Amounts {
     for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
   }
   out.taxes = sum(TAXES.map((id) => out[id]));
-  const soldForPay = flow.links.find((l) => l.from === "vesting" && l.to === "cashPay")?.value ?? 0;
-  out.cashPay =
-    sum(INS.filter((id) => id !== "vesting").map((id) => out[id])) +
-    Math.round(soldForPay / months / unit) * unit;
+  // A part that's all cash pay counts as the amount shown for it.
+  out.cashPay = sum(
+    flow.links
+      .filter((l) => l.to === "cashPay")
+      .map(({ from, value }) =>
+        value > 0 && Math.abs(value - flow.parts[from]) < 0.01
+          ? out[from]
+          : Math.round(value / months / unit) * unit,
+      ),
+  );
   return out;
 }

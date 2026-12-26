@@ -109,6 +109,7 @@ const person = shape<Person>({
     hsaCoverage: value(oneOf("self", "family")),
     stockPurchasePercent: amount,
     whenSharesVest: value(oneOf("sellForTax", "sellAll", "keepAll")),
+    whenPlanBuys: value(oneOf("sellAll", "keepAll")),
   }),
   monthlySpending: maybe(amount),
 });

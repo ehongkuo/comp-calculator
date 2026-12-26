@@ -1,4 +1,4 @@
-import { type Answers, type Form, has, PIECES } from "./answers";
+import { type Answers, type Form, offered } from "./answers";
 import { NAMES } from "./words";
 
 /** Offers the kinds of pay they haven't added. Nothing when there are none left. */
@@ -7,7 +7,7 @@ export function AddPay(props: {
   except?: Form | null;
   onAdd: (form: Form) => void;
 }) {
-  const left = PIECES.filter((form) => form !== props.except && !has(form, props.answers));
+  const left = offered(props.answers).filter((form) => form !== props.except);
   if (!left.length) return null;
   return (
     <section className="add-pay">

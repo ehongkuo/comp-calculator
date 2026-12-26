@@ -300,14 +300,33 @@ describe("choices and savings", () => {
       };
       const who = person({}, { stockPurchasePercent: typed(10) });
       const t = translate(who, job("CA", [salary(120000), plan]));
-      // 12,000 of deductions buys stock worth 12,000 / 0.85, sold right away.
-      expect(t.result.espp.ordinary / (12000 / 0.85 - 12000)).toBeCloseTo(1, 1);
+      // 12,000 of deductions buys stock worth 12,000 / 0.85, sold right away. Nothing was set aside before the job
+      // began, and December's 2 of 26 paychecks buy nothing until next year when the last purchase is in November.
+      const spent = 12000 * (months.at(-1) === 11 ? 24 / 26 : 1);
+      expect(t.result.espp.ordinary).toBeCloseTo(spent / 0.85 - spent, 1);
       expect(t.assumptions.includes("onePurchaseAYear")).toBe(months[0] === 2);
       expect(t.result.espp.lots.at(-1)?.purchaseDate.slice(0, 7)).toBe(
         `${TAX_YEAR}-${String(months.at(-1)).padStart(2, "0")}`,
       );
     },
   );
+  test("when no one has said which months a plan buys in, each year of the job ends on a purchase", () => {
+    const plan: Piece = {
+      kind: "stockPurchasePlan",
+      id: "plan",
+      discountPercent: typed(15),
+      looksBack: { value: true, source: "assumed" },
+      purchaseMonths: { value: [6, 12], source: "assumed" },
+    };
+    const who = person({}, { stockPurchasePercent: typed(10), whenPlanBuys: typed("keepAll") });
+    const what = { ...job("TX", [salary(120000), plan]), start: typed("2027-09-01") };
+    for (const year of [1, 2]) {
+      const { result, assumptions } = translate(who, what, year);
+      expect(result.stockAssets).toBeCloseTo(12000 / 0.85, 1);
+      expect(result.espp).toMatchObject({ proceeds: 0, ordinary: 0 });
+      expect(assumptions).not.toContain("purchasedSharesSoldRightAway");
+    }
+  });
   test("deductions, before and after tax", () => {
     const deduction = (yearly: number, beforeTax: boolean): Piece => ({
       kind: "deduction",

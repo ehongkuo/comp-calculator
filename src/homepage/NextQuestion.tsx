@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Answers, type Form, has, PIECES } from "./answers";
+import { type Answers, type Form, offered } from "./answers";
 import { ASKS, type Next, nextQuestion } from "./next";
 import { NAMES } from "./words";
 
@@ -13,7 +13,7 @@ export function NextQuestion(props: {
   const { answers, tried, onAdd } = props;
   const [isOpen, setOpen] = useState(false);
   const next = nextQuestion(answers, tried);
-  const others = PIECES.filter((form) => form !== next && !has(form, answers));
+  const others = offered(answers).filter((form) => form !== next);
   if (!next && !others.length) return null;
   return (
     <section className="next" aria-label="What to look at next">
