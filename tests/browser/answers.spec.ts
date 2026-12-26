@@ -1057,7 +1057,7 @@ test("Max fills in the most allowed, and follows the age until an amount is type
   await button(page, "Done").click();
   // The age is a guess, and it decides the limit, so it can be changed.
   await page.getByRole("button", { name: /^(Your age|you’re 30)/ }).click();
-  await field(page, "Your age").fill("52");
+  await page.getByRole("textbox", { name: "Your age" }).fill("52");
   await button(page, "Done").click();
   await part(page, "k401").click();
   await expect(share).toHaveValue("18.889");
