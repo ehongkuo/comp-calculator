@@ -19,6 +19,7 @@ import {
   TAXES,
   toFlow,
   trace,
+  type Year,
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
@@ -99,6 +100,20 @@ function build(p: Package): [Person, Job] {
     },
   ];
 }
+const match = (rate: number, limit: number): Piece => ({
+  kind: "employerSavings",
+  id: "savings",
+  match401k: { ratePercent: typed(rate), limit: typed({ unit: "percent", amount: limit }) },
+  hsaYearly: null,
+});
+/** A plan the way the home page saves it. */
+const homePlan: Piece = {
+  kind: "stockPurchasePlan",
+  id: "stock-plan",
+  discountPercent: typed(15),
+  looksBack: { value: true, source: "assumed" },
+  purchaseMonths: { value: [6, 12], source: "assumed" },
+};
 function flows(p: Package, change = 0): Flow[] {
   const result = flowYears(...build(p), change);
   if (!result.ok) throw new Error(JSON.stringify(result.problems));
@@ -166,6 +181,19 @@ describe("every flow balances", () => {
     "a purchase plan and deductions": {
       extras: [plan, ...deductions],
       choices: { stockPurchasePercent: typed(10) },
+    },
+    "shares kept from a purchase plan, and a match": {
+      extras: [plan, match(50, 6)],
+      choices: {
+        percent401k: typed(10),
+        stockPurchasePercent: typed(12),
+        whenPlanBuys: typed("keepAll"),
+      },
+      person: { monthlySpending: typed(3000) },
+    },
+    "a match larger than the limit, and more put in a plan than it can sell": {
+      extras: [plan, match(500, 100)],
+      choices: { percent401k: typed(30), stockPurchasePercent: typed(40) },
     },
     "more savings than pay": {
       choices: { percent401k: typed(100), afterTax401kYearly: typed(40000) },
@@ -266,6 +294,113 @@ test("salary only, Texas, worked by hand", () => {
     payroll: 770,
     cash: 7790,
     total: 10000,
+  });
+});
+
+describe("an employer match", () => {
+  const p = { salary: 150000, state: "TX", choices: { percent401k: typed(10) } };
+  test("within the yearly limit is its own branch, worked by hand, and leaves take-home cash and taxes alone", () => {
+    const [without, flow] = [first(p), first({ ...p, extras: [match(50, 6)] })];
+    // Half of 6% of 150,000.
+    expect(flow.parts.match).toBeCloseTo(4500, 2);
+    expect(flow.links.filter((l) => l.from === "match")).toEqual([
+      { from: "match", to: "matchSaved", value: flow.parts.match },
+    ]);
+    expect([...trace(flow, "match")].sort()).toEqual(["match", "matchSaved"]);
+    const { match: _, matchSaved: __, ...others } = flow.parts;
+    for (const [id, value] of Object.entries(others))
+      expect(value, id).toBeCloseTo(without.parts[id as PartId], 2);
+    for (const period of ["month", "year"] as const)
+      expect(amounts(flow, period).cash).toBe(amounts(without, period).cash);
+  });
+  test("that uses up the yearly limit cuts after-tax savings, and the cut stays as cash", () => {
+    const large = {
+      salary: 400000,
+      state: "WA",
+      choices: { percent401k: typed(10), afterTax401kYearly: typed(49500) },
+    };
+    const [without, year] = [large, { ...large, extras: [match(100, 6)] }].map((x) => {
+      const result = flowYears(...build(x));
+      if (!result.ok) throw new Error("no flow");
+      return result.years[0] as Year;
+    }) as [Year, Year];
+    // 6% of the $375,000 that counts is 22,500. With 25,500 of their own, 27,000 of the 75,000 is left.
+    expect(without.flow.parts.afterTax401k).toBeCloseTo(49500, 2);
+    expect(without.cutByMatch).toBe(0);
+    expect(year.flow.parts.afterTax401k).toBeCloseTo(27000, 2);
+    expect(year.cutByMatch).toBeCloseTo(22500, 2);
+    expect(year.flow.parts.cash - without.flow.parts.cash).toBeCloseTo(22500, 2);
+    expect(year.flow.parts.taxes).toBeCloseTo(without.flow.parts.taxes, 2);
+  });
+  test("adds nothing when they put nothing in", () => {
+    const flow = first({ salary: 150000, extras: [match(50, 6)] });
+    expect(flow.parts.match).toBe(0);
+    expect(isShown(flow.parts.matchSaved)).toBe(false);
+  });
+});
+
+describe("a stock purchase plan", () => {
+  const p = { salary: 120000, state: "TX", choices: { stockPurchasePercent: typed(10) } };
+  const kept = { ...p, choices: { ...p.choices, whenPlanBuys: typed("keepAll" as const) } };
+  // 12,000 buys shares worth 12,000 / 0.85 = 14,117.65, so the discount is 2,117.65.
+  const discount = 12000 / 0.85 - 12000;
+  test("none leaves both branches out", () => {
+    const { parts } = first(p);
+    expect([parts.purchasePlan, parts.planShares, parts.waiting]).toEqual([0, 0, 0]);
+  });
+  test("sold right away: the discount comes in, less 22% federal tax and no payroll tax", () => {
+    const [without, { parts }] = [
+      first({ salary: 120000, state: "TX" }),
+      first({ ...p, extras: [homePlan] }),
+    ];
+    expect(parts.purchasePlan).toBeCloseTo(discount, 0);
+    expect(parts.planShares).toBe(0);
+    expect(parts.payroll).toBeCloseTo(without.parts.payroll, 2);
+    expect(parts.federal - without.parts.federal).toBeCloseTo(discount * 0.22, 0);
+    expect(parts.cash - without.parts.cash).toBeCloseTo(discount * 0.78, 0);
+  });
+  test("kept: the shares are an end of their own, paid from cash and the discount", () => {
+    const without = first({ salary: 120000, state: "TX" });
+    const flow = first({ ...kept, extras: [homePlan] });
+    expect(flow.parts.planShares).toBeCloseTo(12000 / 0.85, 0);
+    expect(without.parts.cash - flow.parts.cash).toBeCloseTo(12000, 0);
+    expect(flow.parts.taxes).toBeCloseTo(without.parts.taxes, 2);
+    const into = flow.links.filter((l) => l.to === "planShares" && isShown(l.value));
+    expect(into.map((l) => l.from).sort()).toEqual(["cashPay", "purchasePlan"]);
+  });
+  test("a falling share price buys more shares with the same money", () => {
+    for (const plan of [p, kept]) {
+      const [same, low] = [0, -0.6].map((change) =>
+        first({ ...plan, stock: 200000, extras: [homePlan] }, change),
+      );
+      if (!same || !low) throw new Error("two flows expected");
+      expectBalanced(low, "price down 60%");
+      expect(low.parts.purchasePlan).toBeCloseTo(same.parts.purchasePlan, 2);
+      expect(low.parts.planShares).toBeCloseTo(same.parts.planShares, 2);
+      expect(low.parts.vesting).toBeCloseTo(same.parts.vesting * 0.4, 2);
+      expect(low.parts.taxes).toBeLessThan(same.parts.taxes);
+    }
+  });
+  test("past $25,000 of shares, the rest comes back as cash", () => {
+    const result = flowYears(
+      ...build({ salary: 400000, state: "TX", choices: kept.choices, extras: [homePlan] }),
+    );
+    const year = result.ok ? result.years[0] : undefined;
+    if (!year) throw new Error("a year expected");
+    expectBalanced(year.flow, "past the limit");
+    // 25,000 of shares cost 21,250 of the 40,000.
+    expect(year.flow.parts.planShares).toBeCloseTo(25000, 0);
+    expect(year.flow.parts.purchasePlan).toBeCloseTo(3750, 0);
+    expect(year.planRefund).toBeCloseTo(18750, 0);
+  });
+  test("money waiting for the next purchase is counted once, in the year it's set aside", () => {
+    const november: Piece = { ...homePlan, purchaseMonths: typed([5, 11]) } as Piece;
+    const [one, two] = flows({ ...p, stock: 1000, extras: [november] });
+    // December's 2 of 26 paychecks.
+    expect(one?.parts.waiting).toBeCloseTo((12000 * 2) / 26, 0);
+    expect(one?.parts.purchasePlan).toBeCloseTo((discount * 24) / 26, 0);
+    expect(two?.parts.waiting).toBeCloseTo(0, 0);
+    expect(two?.parts.purchasePlan).toBeCloseTo(discount, 0);
   });
 });
 

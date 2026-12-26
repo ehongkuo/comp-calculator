@@ -18,6 +18,7 @@ export function emptyRecord(): PayRecord {
         hsaCoverage: assumed("self"),
         stockPurchasePercent: assumed(0),
         whenSharesVest: assumed("sellForTax"),
+        whenPlanBuys: assumed("sellAll"),
       },
       monthlySpending: null,
     },

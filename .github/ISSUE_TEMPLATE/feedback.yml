@@ -1,0 +1,28 @@
+name: Feedback
+description: Tell us what you tried and what confused you.
+title: "Feedback: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anyone can read this. Please don't include your real pay,** your employer, or a screenshot that shows them.
+        Made-up numbers work just as well.
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      placeholder: "Example: I entered a made-up offer with a $180,000 salary, then tried to add stock."
+    validations:
+      required: true
+  - type: textarea
+    id: confused
+    attributes:
+      label: What confused you?
+      placeholder: "Example: I couldn't tell which year the stock was for."
+  - type: checkboxes
+    id: no-real-pay
+    attributes:
+      label: Before you post
+      options:
+        - label: I left out my real pay and employer.
+          required: true

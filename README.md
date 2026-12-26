@@ -35,6 +35,18 @@ Its [baseline](.claude/skills/first-visit/baseline.md) has today's score.
 Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
 "App checks" run and find them under Artifacts at the bottom of its summary.
 
+## Publish it
+
+Nothing is published yet, and the owner decides when. Merging never publishes.
+
+1. Once, in the repository's settings under Pages, set the source to "GitHub Actions".
+2. Under Actions, open "Publish the site" and run it on `main`. It runs every check above, then publishes the build it checked.
+
+The build works at any folder of a site. To see it the way GitHub Pages serves it, run
+`npm run build && npm run preview -- --base /comp-calculator/`.
+
+If the app starts to send, load or save anything new, update the privacy note in `src/SiteNotes.tsx` in the same change.
+
 ## Where things go
 
 | Folder | Holds |
