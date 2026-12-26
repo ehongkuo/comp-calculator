@@ -13,8 +13,8 @@ are saved, marked as from a `document`.
 | `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`     |
 | `offer.ts`    | What an offer letter says                                                            |
 | `places.ts`   | Which states some words name                                                         |
-| `money.ts`   | Signs of money that isn't US dollars                                                 |
-| `only.ts`    | Whether text is made only of known words, in one pass                                |
+| `money.ts`    | Signs of money that isn't US dollars                                                 |
+| `only.ts`     | Whether text is made only of known words, in one pass                                |
 | `readAway.ts` | Runs the reading in a worker (`read.worker.ts`), and stops it after 5 seconds        |
 | `year.ts`     | Signs that a year of pay isn't 12 plain months                                       |
 | `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                   |

@@ -146,6 +146,11 @@
   margin-top: var(--space-4);
 }
 
+/* Not against the reasons above it. */
+.reader-blank + .reader-second {
+  margin-top: var(--space-16);
+}
+
 /* In reach however long the list is. */
 .reader-actions {
   display: flex;
