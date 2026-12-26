@@ -128,6 +128,50 @@ test("clearing removes it from the browser and the screen", () => {
   expect(store.get()).toEqual({ record: emptyRecord(), hasData: false, problem: null });
 });
 
+test("undoing a clear puts back what was saved and what was on screen", () => {
+  const b = browser(saved());
+  const store = b.open();
+  const before = store.get();
+  const undo = store.clear();
+  expect(b.text()).toBeUndefined();
+  undo();
+  expect(store.get()).toEqual(before);
+  expect(b.text()).toBe(saved());
+});
+
+test("undoing a clear puts back data we couldn't read, and what was entered over it", () => {
+  const b = browser("{");
+  const store = b.open();
+  store.update(() => record);
+  const undo = store.clear();
+  expect(b.text()).toBeUndefined();
+  undo();
+  expect(store.get()).toEqual({ record, hasData: true, problem: "damaged" });
+  expect(b.text()).toBe("{");
+});
+
+test("undoing a clear never replaces what was entered since, here or in another tab", () => {
+  for (const isHere of [true, false]) {
+    const b = browser(saved());
+    const store = b.open();
+    const undo = store.clear();
+    (isHere ? store : b.open()).update((r) => ({ ...r, jobs: [{ ...job, pay: [] }] }));
+    const since = b.text();
+    undo();
+    expect(b.text()).toBe(since);
+    expect(store.get().record.jobs[0]?.pay).toEqual([]);
+  }
+});
+
+test("undoing a clear shows everything again when the browser won't save it", () => {
+  const b = browser(saved());
+  const store = b.open();
+  const undo = store.clear();
+  b.failWrites = new Error("Access denied");
+  undo();
+  expect(store.get()).toEqual({ record, hasData: true, problem: "unavailable" });
+});
+
 test("never saves the sample as the person's own", () => {
   const b = browser(saved());
   const sample = { ...job, id: SAMPLE_JOB_ID };

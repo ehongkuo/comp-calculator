@@ -16,6 +16,7 @@ The only code that reads or writes the browser's storage. It keeps one record, s
 - **The sample stays out.** Give it the id `SAMPLE_JOB_ID` and keep it in its own code. Saving it is an error.
 - **Never overwrite what we can't read.** Damaged data, or data from a newer version, stays as it is until the person
   clears it. `problem` says why saving is off.
+- **A clear can be undone until something new is entered.** The copy is only in the tab's memory.
 - **Don't promise it lasts.** Browsers may delete it after a period without visits.
 
 ## Changing what's saved

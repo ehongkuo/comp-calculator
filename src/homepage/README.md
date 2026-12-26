@@ -7,6 +7,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `Home.tsx`         | The page: the sample or their own pay, what's open, and where focus goes           |
 | `Editor.tsx`       | One group of questions, opened from the flow, a guess, the list or an add button   |
 | `NextQuestion.tsx` | One suggested question, with the rest behind "Add something else"                  |
+| `StartOver.tsx`    | Clears everything at once, and offers to undo it                                   |
 | `next.ts`          | Which question to suggest, from what's answered                                    |
 | `AddPay.tsx`       | Other pay to add, inside an open group of questions                                |
 | `Fields.tsx`       | Draws a question as a number, a choice or a state                                  |
@@ -33,6 +34,7 @@ Dates and moves have their own files, since their answers depend on each other:
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
 - **Beside the flow, tall questions scroll on their own,** and "Done" stays on screen.
+- **"Start over" shows once they go past the first two answers,** and asks nothing first. Undo stays until they enter something new, close the page or refresh it.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.

@@ -121,8 +121,14 @@ export function createPayStore({
       set({ record, hasData: true, problem });
     },
 
-    /** Removes everything they entered, here and in the browser. */
+    /**
+     * Removes everything they entered, here and in the browser. Returns a way to put it all back, which does nothing
+     * once anything else has been entered. Until then a copy stays in this tab's memory, and nowhere else.
+     */
     clear() {
+      refresh();
+      const before = state;
+      const text = seen;
       let problem: Problem | null = null;
       try {
         storage().removeItem(KEY);
@@ -131,7 +137,22 @@ export function createPayStore({
         problem = "unavailable";
       }
       // If the browser refused, what was saved may still be there, so don't claim it's gone.
-      set({ record: emptyRecord(), hasData: seen !== null, problem });
+      const cleared: PayState = { record: emptyRecord(), hasData: seen !== null, problem };
+      set(cleared);
+      return function undo() {
+        refresh();
+        if (state !== cleared) return;
+        // What was saved can differ from what was on screen, such as data we couldn't read. Both go back as they were.
+        if (text !== null && seen === null)
+          try {
+            storage().setItem(KEY, text);
+            seen = text;
+          } catch {
+            set({ ...before, problem: before.problem ?? "unavailable" });
+            return;
+          }
+        set(before);
+      };
     },
   };
 }

@@ -7,7 +7,7 @@ import type { Last } from "../flow/story";
 import { ReadPay } from "../reading/ReadPay";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { SiteNotes } from "../SiteNotes";
-import { usePay } from "../storage/usePay";
+import { payStore, usePay } from "../storage/usePay";
 import "../styles/home.css";
 import {
   type Answers,
@@ -25,6 +25,7 @@ import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import type { Next } from "./next";
+import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
@@ -117,9 +118,12 @@ export function Home() {
   const [hadJob, setHadJob] = useState(job != null);
   /** A new number starts the first questions over, with nothing left in them. */
   const [visit, setVisit] = useState(0);
+  /** Puts back what "Start over" cleared, until they enter something new. */
+  const [undo, setUndo] = useState<(() => void) | null>(null);
   if (hadJob !== (job != null)) {
     setHadJob(job != null);
-    if (!job) {
+    if (job) setUndo(null);
+    else {
       // Cleared, here or in another tab. Nothing they typed stays behind, saved or not.
       setByState({});
       setChanged(null);
@@ -239,6 +243,30 @@ export function Home() {
     if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
   };
 
+  const startOver = () => {
+    const putBack = payStore.clear();
+    flushSync(() => {
+      setClearing("idle");
+      setUndo(() => () => {
+        putBack();
+        flushSync(() => {
+          // What the page knew that isn't in the record.
+          setByState(byState);
+          setChanged(changed);
+          setPrice(price);
+          setPriceLatest(isPriceLatest);
+          setTried(tried);
+          setMovedOn(movedOn);
+          // Anything half typed since then goes.
+          setVisit((visit) => visit + 1);
+        });
+        focusOn(".start-over button");
+      });
+    });
+    scrollTo({ top: 0, behavior: "instant" });
+    focusOn(".start-over p");
+  };
+
   const asksBasics = !movedOn || !hasState;
   const basics = asksBasics && !open && (
     <form
@@ -268,6 +296,11 @@ export function Home() {
         <DatesRows record={record} onOpen={openDates} />
       </ul>
     </section>
+  );
+  /** Not beside a first result, which can't hold any more (first-visit.spec.ts). */
+  const canStartOver = movedOn || LISTED.some((form) => has(form, answers));
+  const over = (canStartOver || undo) && (
+    <StartOver key="over" onStartOver={startOver} undo={undo} />
   );
   const asks = isOwn && !open && (
     <NextQuestion
@@ -326,6 +359,8 @@ export function Home() {
     <main className="home" data-own={isOwn || undefined} data-editing={!!open || undefined}>
       <header>
         <h1>See where your pay goes</h1>
+        {/* On phones the answers are listed at the end of the page, too far to go. */}
+        {!isWide && !undo && over}
       </header>
       <p className="home-quiet home-intro">
         Your salary is enough to start, and it stays in this browser.
@@ -334,7 +369,7 @@ export function Home() {
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
         <div className="home-side">
-          {isWide ? (panel ?? [basics, listed, asks]) : [basics, panel]}
+          {isWide ? (panel ?? [basics, listed, over, asks]) : [basics, undo && over, panel]}
         </div>
         <div className="home-result" ref={result} data-arrived={(isOwn && wasSample) || undefined}>
           {isOwn && job ? (
@@ -396,6 +431,9 @@ export function Home() {
   );
 }
 
+/** What they pressed is gone or has moved, so focus goes to what came of it. */
+const focusOn = (place: string) =>
+  document.querySelector<HTMLElement>(place)?.focus({ preventScroll: true });
 const FOCUS_OUTLINE = 8;
 const ABOUT_STOCK: Form[] = ["prices", "sales"];
 const isPiece = (form: Form): form is (typeof PIECES)[number] => PIECES.some((p) => p === form);
