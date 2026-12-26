@@ -83,6 +83,22 @@ describe("the most allowed in 2027, by hand", () => {
     // The limit on everything is the smaller of 75,000 and their pay: 60,000 less 25,500.
     expect(saved({ salary: 60000 })).toEqual([25500, 34500, 4500]);
   });
+  test("from age 50, both kinds together are no more than they're paid", () => {
+    // The plan has room for 60,000 less 25,500, but only 60,000 less 34,000 of pay is left.
+    expect(saved({ salary: 60000, age: 50 })).toEqual([34000, 26000, 4500]);
+    expect(saved({ salary: 60000, age: 61 })).toEqual([37250, 22750, 5500]);
+    expect(saved({ salary: 30000, age: 60 })).toEqual([30000, 0, 5500]);
+    expect(saved({ salary: 34000, age: 50 })).toEqual([34000, 0, 4500]);
+    // Enough pay for all of it.
+    expect(saved({ salary: 100000, age: 50 })).toEqual([34000, 49500, 4500]);
+  });
+  test("from age 50, a match still counts toward the limit on everything", () => {
+    // 60,000 less 25,500 less all of 3,600 leaves 30,900, more than the 26,000 of pay left.
+    const match = { salary: 60000, age: 50, matchLimit: 6 };
+    expect(saved({ ...match, match: 100 })).toEqual([34000, 26000, 4500]);
+    // 5 times 3,600 is 18,000, which leaves 16,500.
+    expect(saved({ ...match, match: 500 })).toEqual([34000, 16500, 4500]);
+  });
   test("a Roth 401(k) has the same limit", () => {
     expect(saved({ k401Type: "roth", age: 50 })).toEqual([34000, 49500, 4500]);
   });
@@ -123,6 +139,15 @@ test("the hint says which limit it used, only while it's used", () => {
   );
   expect(says("afterTax", { match: 50, matchLimit: 6 })).toContain("your 401(k) and its match.");
   expect(says("afterTax", { salary: 60000 })).toContain("your $60,000 salary");
+  // 75,000 less 34,000 isn't 49,500, so it says what doesn't count.
+  expect(says("afterTax", { age: 50 })).toBe(
+    "What’s left of the 2027 IRS limit of $75,000 after your 401(k), not counting the $8,500 extra from age 50. Your plan may allow less.",
+  );
+  expect(says("afterTax", { age: 50, k401: 10 })).not.toContain("not counting");
+  // Here it does add up: 60,000 less 34,000 is 26,000, whatever the match.
+  expect(says("afterTax", { salary: 60000, age: 50, match: 50, matchLimit: 6 })).toBe(
+    "What’s left of your $60,000 salary after your 401(k). Your plan may allow less.",
+  );
   expect(says("hsa", {})).toBe("The 2027 IRS limit for one person.");
   expect(says("hsa", { hsaCovers: "family", age: 55 })).toBe(
     "The 2027 IRS limit for a family, with $1,000 more from age 55.",

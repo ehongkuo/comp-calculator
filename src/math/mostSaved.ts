@@ -35,7 +35,10 @@ export function matchOn(own: number, steps: MatchDollars[]): number {
   }, 0);
 }
 
-/** A full year of what they chose to save. "max" becomes the most allowed, and other amounts stay as they are. */
+/**
+ * What they chose to save in a year, from this job's pay in it. "max" becomes the most allowed, and other amounts stay as
+ * they are. Starting partway through a year doesn't lower the 401(k) limits, but an HSA's is by the month.
+ */
 export function savingsFor(chosen: {
   limits: Limits;
   age: number;
@@ -46,15 +49,19 @@ export function savingsFor(chosen: {
   isFamily: boolean;
   match: MatchDollars[];
   employerHsa: number;
+  /** Months of the year with a health plan that allows an HSA, counted on the first of each. */
+  hsaMonths: number;
 }) {
   const { limits: l, age, salary, percent401k, afterTax, hsa } = chosen;
   const most = most401k(l, age, salary);
   const own = percent401k === "max" ? most : (salary * percent401k) / 100;
   const saved = Math.min(own, most);
   const room = planRoom(l, salary, saved) - matchOn(saved, chosen.match);
+  const mostInHsa = (mostHsa(l, age, chosen.isFamily) * chosen.hsaMonths) / 12;
   return {
     own401k: own,
-    afterTax: afterTax === "max" ? positive(room) : afterTax,
-    hsa: hsa === "max" ? positive(mostHsa(l, age, chosen.isFamily) - chosen.employerHsa) : hsa,
+    // Catch-up money doesn't use up the room, but it does use up their pay.
+    afterTax: afterTax === "max" ? positive(Math.min(room, salary - saved)) : afterTax,
+    hsa: hsa === "max" ? positive(mostInHsa - chosen.employerHsa) : hsa,
   };
 }

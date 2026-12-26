@@ -977,6 +977,8 @@ test.describe("a 401(k) match", () => {
     await expect(field(page, next)).toHaveCount(0);
     await expect(button(page, "Add a second step")).toBeFocused();
     await button(page, "Done").click();
+    // The page opens by the month again after a reload.
+    await button(page, "Yearly").click();
     await expect(part(page, "match")).toContainText("$3,000");
   });
   test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {

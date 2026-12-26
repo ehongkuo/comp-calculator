@@ -43,7 +43,7 @@ Dates and moves have their own files, since their answers depend on each other:
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
 - **"Max" is saved as "max", not an amount,** so it follows the age, match, salary and HSA cover. Typing an amount
-  replaces it. The hint names the limit it used.
+  replaces it. The hint names the limit it used, for a full year.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
 - **A second step in the match is asked for,** behind "Add a second step", so the first questions stay at two. Its limit
   uses the same unit as the first.
