@@ -184,7 +184,7 @@ export function readPaystub(lines: Line[]): Reading {
   const soFar = perPaycheck ? sum(base, "ytd") / perPaycheck : 0;
   const isRepeated = isRepeating(soFar);
   const isShort =
-    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence|\braise\b|\bmerit\b|(?:rate|pay|salary) (?:change|increase)|new (?:rate|salary|pay)\b/i.test(
+    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence|sabbatical|on leave|\braise\b|\bmerit\b|(?:rate|pay|salary) (?:change|increase)|new (?:rate|salary|pay)\b/i.test(
       whole,
     );
   const isWhole =

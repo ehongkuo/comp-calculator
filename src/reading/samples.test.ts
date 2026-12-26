@@ -11,6 +11,9 @@ const P3 = "Pay period 09/06/2027 - 09/19/2027\nPay date 09/24/2027\n";
 const P4 = "Pay period 10/04/2027 - 10/17/2027\nPay date 10/22/2027\n";
 
 const P5 = "Period Beginning: 02/07/2028\nPeriod Ending: 02/20/2028\nPay Date: 02/25/2028\n";
+const P6 =
+  "Pay Begin Date: 05/08/2028\nPay End Date: 05/21/2028\nCheck Date: 05/26/2028\nPay Frequency: Biweekly\n";
+const P7 = "Pay Period: 07/10/2028 - 07/23/2028\nPay Date: 07/28/2028\n";
 const SAMPLES: [string, Truth][] = [
   [
     "Hi Sam,\nWe'd love for you to join Pebble Orchard as a Data Analyst at $103,500 a year.\nYour desk will be in Madison, Wisconsin.",
@@ -606,6 +609,231 @@ const SAMPLES: [string, Truth][] = [
     `${P5}Earnings Current YTD\nSalary 4,000.00 16,000.00\nDeductions Current YTD\nAfter-tax 401(k) 200.00 800.00\n401(k) 400.00 1,600.00`,
     { salary: "$104,000", k401: "10%, traditional", afterTax: "$5,200" },
   ],
+  [
+    "Dear Bexley,\nOn behalf of Fennel Row Ceramics, I am pleased to offer you the position of Studio Manager. Your base salary will be $91,500 annually. In addition, you will be eligible to receive an annual performance bonus of 7% of your base salary. You will work at our studio in Santa Fe, New Mexico.",
+    { salary: "$91,500", bonus: "7% of salary", state: "New Mexico" },
+  ],
+  [
+    "Compensation details\nBase Salary: $176,000 USD\nTarget Bonus: 12.5%\nNew Hire Equity: $140,000 in RSUs\nOffice Location: Seattle, Washington",
+    { salary: "$176,000", bonus: "12.5% of salary", stock: "$140,000", state: "Washington" },
+  ],
+  [
+    "Your salary: $6,500 per month. Start date: July 10, 2028. Location: Providence, RI",
+    { salary: "$78,000", state: "Rhode Island" },
+  ],
+  [
+    "We are pleased to offer you a base salary of $134,000 per year, a one-time signing bonus of $11,000, and 2,400 restricted stock units.",
+    { salary: "$134,000", signOn: "$11,000", stock: "2,400 shares" },
+  ],
+  [
+    "Your base salary is $85,000 per year and rises by $5,000 on your first anniversary.",
+    { salary: "$85,000" },
+  ],
+  [
+    "Pay rate: $45.00 hourly, which is equivalent to an annual salary of $93,600 assuming 2,080 hours.",
+    { salary: "$93,600" },
+  ],
+  ["Your annual salary will be $72,000 during probation.", {}],
+  ["Pending budget approval, your annual salary will be $101,000.", { salary: "$101,000" }],
+  ["Your spouse's annual salary of $60,000 does not affect this offer.", {}],
+  ["The director's base salary is $240,000.", {}],
+  ["Minimum annual salary for the visa: $98,000. ", {}],
+  ["Annual salary: $118,000 (paid to your loan-out company)", { salary: "$118,000" }],
+  ["Base salary $118,000. Target cash $141,600. Target total $201,600.", { salary: "$118,000" }],
+  [
+    "Your annual salary will be $118,000. The company pays $18,000 a year toward your health plan.",
+    { salary: "$118,000" },
+  ],
+  ["One of our offers: annual salary $118,000. Second offer: annual salary $126,000.", {}],
+  ["Life insurance equal to your annual base salary up to $250,000 is included.", {}],
+  ["Your annual bonus will be $10,000 if the company makes a profit.", {}],
+  ["Annual bonus: 0% to 15% of salary", {}],
+  ["Your bonus target is 10% of the revenue you bring in each year.", {}],
+  ["A holiday bonus of $1,000 is given to everyone each December.", { bonus: "$1,000" }],
+  [
+    "Target bonus: 10% of base salary\nStretch bonus: 20% of base salary",
+    { bonus: "10% of salary" },
+  ],
+  [
+    "Your target annual bonus is 10% of base salary, paid half in cash and half in stock.",
+    { bonus: "10% of salary" },
+  ],
+  ["Your signing bonus will be $20,000 net of taxes.", {}],
+  ["Signing bonus: $20,000, less the $8,000 already advanced to you.", {}],
+  ["Referral thanks: your friend gets a signing bonus of $3,000.", {}],
+  ["Sign-on bonus of $16,000 payable within 30 days of your start date.", { signOn: "$16,000" }],
+  [
+    "You will be granted RSUs worth $200,000, vesting 25% after one year and the rest monthly over the next three years.",
+    { stock: "$200,000" },
+  ],
+  ["You will be granted RSUs worth $200,000, vesting over five years.", {}],
+  ["You will be granted 3,000 RSUs, which will become 6,000 after the planned stock split.", {}],
+  ["Performance stock units: target value $60,000", {}],
+  ["You can buy up to $25,000 of company stock at a 15% discount.", {}],
+  ["Shares outstanding: 40,000,000. Your stock grant is 0.02% of the company.", {}],
+  [
+    "You will work from our Burlington, Vermont office three days a week and from home otherwise.",
+    { state: "Vermont" },
+  ],
+  ["This offer is governed by Delaware law. Work location: Remote", {}],
+  ["Work location: Kansas City, KS", { state: "Kansas" }],
+  ["You will be based in Vancouver, Washington.", { state: "Washington" }],
+  ["You will be based in Georgia, on our Tbilisi team.", {}],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 80.00 3,520.00 38,720.00\nOvertime 5.00 330.00 990.00\nTaxes Current YTD\nFed Withholding 480.00 5,280.00\nVA Withholdng 170.00 1,870.00\nBefore-Tax Deductions Current YTD\n401(k) 6% 231.00 2,382.60`,
+    { salary: "$91,520", state: "Virginia", k401: "6%, traditional" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 76.00 3,344.00 38,544.00\nJury Duty 4.00 176.00 176.00`,
+    { salary: "$91,520" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 60.00 2,640.00 29,040.00`,
+    { salary: "$68,640" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 80.00 3,520.00 38,720.00\nEmployer Contributions Current YTD\n401(k) 140.80 1,548.80\nHSA 40.00 440.00\nBefore-Tax Deductions Current YTD\n401(k) 176.00 1,936.00\nHSA 60.00 660.00`,
+    { salary: "$91,520", k401: "5%, traditional", hsa: "$1,560" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 80.00 3,520.00 38,720.00\nBefore-Tax Deductions Current YTD\n401(k) ER 140.80 1,548.80\n401(k) EE 246.40 2,710.40`,
+    { salary: "$91,520", k401: "7%, traditional" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 80.00 3,520.00 38,720.00\nBefore-Tax Deductions Current YTD\nDependent Care FSA 100.00 1,100.00\nHSA Family 150.00 1,650.00`,
+    { salary: "$91,520", hsa: "$3,900" },
+  ],
+  [
+    `${P6}Hours and Earnings Hours Current YTD\nRegular 80.00 3,520.00 38,720.00\nTaxes Current YTD\nPA Withholding 108.00 1,188.00\nPhiladelphia City Tax 132.00 1,452.00\nFederal Tax Status: Single`,
+    { salary: "$91,520", state: "Pennsylvania", filing: "Single" },
+  ],
+  [
+    "Pay Period: 05/01/2028 - 05/15/2028\nCheck Date: 05/15/2028\nEarnings Current YTD\nSalary 5,000.00 45,000.00\nBonus 10,000.00 10,000.00\nDeductions Current YTD\nRoth 401(k) 1,500.00 5,500.00",
+    { salary: "$120,000" },
+  ],
+  [
+    "Pay Period: 05/01/2028 - 05/15/2028\nCheck Date: 05/15/2028\nEarnings Current YTD\nSalary 5,000.00 40,000.00\nShort-term disability 2,000.00 2,000.00",
+    {},
+  ],
+  [
+    "Pay Period: 05/01/2028 - 05/15/2028\nCheck Date: 05/15/2028\nEarnings Current YTD\nSalary 5,000.00 45,000.00\nPay raise effective 05/16/2028",
+    {},
+  ],
+  [
+    "Dear Linnet,\n\nWelcome to Copper Finch Books! This letter sets out the terms of your employment.\n\nPosition: Senior Editor\nStart date: August 14, 2028\n\nYour gross annual salary will be $103,000, payable in 24 equal installments. You are also eligible for an annual bonus targeted at 9% of your salary.\n\nWe will pay you a sign-on bonus of $7,500 with your first paycheck.\n\nYour work location will be Madison, Wisconsin.",
+    { salary: "$103,000", bonus: "9% of salary", signOn: "$7,500", state: "Wisconsin" },
+  ],
+  [
+    "Role: Staff Accountant\nLocation: Hartford, CT\nSalary: $81,000/yr\nBonus: 5% target\nStart: 9/5/2028",
+    { salary: "$81,000", bonus: "5% of salary", state: "Connecticut" },
+  ],
+  [
+    "Base: $192,000. Bonus: 20%. RSUs: $260,000 over 4 years. Sign-on: $35,000.",
+    { salary: "$192,000", bonus: "20% of salary", stock: "$260,000", signOn: "$35,000" },
+  ],
+  [
+    "You will receive an equity award of 7,200 RSUs that vest in sixteen equal quarterly installments.",
+    { stock: "7,200 shares", vesting: "Same amount each year" },
+  ],
+  [
+    "Your starting salary is $64,000 a year. You will be working at our Tucson, AZ warehouse.",
+    { salary: "$64,000", state: "Arizona" },
+  ],
+  [
+    "You will be paid a salary of $115,000 annually, and your signing bonus of $10,000 will be paid in January.",
+    { salary: "$115,000", signOn: "$10,000" },
+  ],
+  ["Annual salary: $107,000 (75% of the full amount while you are on the apprentice scale)", {}],
+  ["We had planned an annual salary of $107,000, which the committee did not approve.", {}],
+  ["Subject to your visa, you will receive an annual salary of $107,000.", { salary: "$107,000" }],
+  [
+    "You will be paid an annual salary of $107,000 split equally between our two companies.",
+    { salary: "$107,000" },
+  ],
+  ["Your annual salary of $107,000 is paid by the staffing agency, less its 12% fee.", {}],
+  ["Cost to the company of your annual salary, taxes and benefits: $142,000", {}],
+  ["An annual salary of $107,000 is what the survey suggests.", {}],
+  ["Annual salary $107,000 / month $8,916.67 / hour $51.44", { salary: "$107,000" }],
+  [
+    "Your annual salary will be one hundred seven thousand dollars ($107,000).",
+    { salary: "$107,000" },
+  ],
+  ["The successful candidate will receive a base salary of $107,000.", { salary: "$107,000" }],
+  ["You and your co-founder will share a base salary of $107,000.", {}],
+  [
+    "Your base salary is $107,000, inclusive of a $12,000 housing supplement.",
+    { salary: "$107,000" },
+  ],
+  [
+    "Your annual bonus target is 10% of base salary with a floor of 5%.",
+    { bonus: "10% of salary" },
+  ],
+  ["Annual bonus: 10% of base salary for the team, shared out by the manager", {}],
+  ["Annual bonus: 1.5 months of base salary", { bonus: "12.5% of salary" }],
+  ["You are eligible for an annual bonus of 10% of base salary starting in your third year.", {}],
+  [
+    "Your target bonus is 10%, and the company funded it at 80% this year.",
+    { bonus: "10% of salary" },
+  ],
+  [
+    "Your target bonus of $14,000 will be paid quarterly in amounts of $3,500.",
+    { bonus: "$14,000" },
+  ],
+  ["Sign-on bonus: $20,000 or 400 RSUs, as you prefer", {}],
+  ["Sign-on bonus: $20,000 towards your student loans", {}],
+  ["Your sign-on bonus is $20,000, offset by your notice pay.", {}],
+  ["We will pay a sign-on bonus of $20,000 to the agency that placed you.", {}],
+  ["You will be granted 900 RSUs annually, each grant vesting over four years.", {}],
+  ["You will receive $50,000 in RSUs at hire and $50,000 in RSUs after your first review.", {}],
+  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", {}],
+  ["Your stock grant is worth $120,000 at our hoped-for IPO price.", {}],
+  [
+    "You will be based in Omaha, Nebraska. Your team is based in Austin, Texas.",
+    { state: "Nebraska" },
+  ],
+  ["You will work at 400 Delaware Avenue, Buffalo, NY.", { state: "New York" }],
+  [
+    "Interviews will be held at our office in Phoenix, Arizona. You will be based in Reno, Nevada.",
+    { state: "Nevada" },
+  ],
+  ["You will be based in Washington, D.C.", { state: "District of Columbia" }],
+  [
+    `${P7}Earnings Rate Hours This Period YTD\nRegular 38.50 80.00 3,080.00 46,200.00\nGross Pay 3,080.00 46,200.00\nDeductions This Period YTD\nMedical 85.00 1,275.00\n401k Pre-tax 123.20 1,848.00\nTaxes This Period YTD\nFederal Income Tax 290.00 4,350.00\nOhio State Tax 88.00 1,320.00`,
+    { salary: "$80,080", k401: "4%, traditional", state: "Ohio" },
+  ],
+  [
+    `${P7}Earnings Hours Current YTD\nRegular 80.00 3,080.00 46,200.00\nRegular 8.00 308.00 308.00`,
+    { salary: "$80,080" },
+  ],
+  [`${P7}Earnings Hours Current YTD\nRegular 88.00 3,388.00 46,508.00`, { salary: "$80,080" }],
+  [
+    `${P7}Earnings Current YTD\nRegular 3,080.00 46,200.00\nDeductions Current YTD\n401(k) 308.00 3,696.00\nElection changed 07/10/2028`,
+    { salary: "$80,080", k401: "10%, traditional" },
+  ],
+  [
+    `${P7}Earnings Current YTD\nRegular 3,080.00 46,200.00\nDeductions Current YTD\nSpouse HSA 100.00 1,500.00`,
+    { salary: "$80,080" },
+  ],
+  [
+    `${P7}Earnings Current YTD\nRegular 3,080.00 46,200.00\nTaxes Current YTD\nCA SDI 30.00 450.00\nTX Unemployment 0.00 0.00`,
+    { salary: "$80,080", state: "California" },
+  ],
+  [
+    `${P7}Earnings Current YTD\nRegular 3,080.00 46,200.00\nMemo: Next year's annual salary 88,000.00`,
+    { salary: "$80,080" },
+  ],
+  [
+    `${P7}Earnings Current YTD\nRegular 1,540.00 23,100.00\nRegular - Dept 204 1,540.00 23,100.00`,
+    { salary: "$80,080" },
+  ],
+  [
+    "Pay Period: 07/01/2028 - 07/31/2028\nPay Date: 07/31/2028\nEarnings Current YTD\nSalary 9,250.00 64,750.00\nDeductions Current YTD\nRoth 401(k) 925.00 6,475.00\nHSA 300.00 2,100.00\nFederal: Married filing jointly",
+    { salary: "$111,000", k401: "10%, Roth", hsa: "$3,600", filing: "Married, filing together" },
+  ],
+  [
+    "Pay Period: 07/01/2028 - 07/31/2028\nPay Date: 07/31/2028\nEarnings Current YTD\nSalary 9,250.00 64,750.00\nSabbatical at 50% through 08/31/2028",
+    {},
+  ],
 ];
 
 test("nothing wrong is ever offered", () => {
@@ -616,5 +844,5 @@ test("nothing wrong is ever offered", () => {
       right++;
     }
   // Leaving everything blank would pass the check above.
-  expect(right).toBeGreaterThanOrEqual(140);
+  expect(right).toBeGreaterThanOrEqual(195);
 });
