@@ -1,0 +1,62 @@
+import {
+  type Amounts,
+  type Flow,
+  INS,
+  income,
+  isShown,
+  type NoStateTax,
+  type PartId,
+  type Period,
+  takeHome,
+  totalPay,
+} from "./flow";
+import { amount, dollars, per, percent, pool } from "./words";
+
+/** The three numbers everything else explains. They match the flow for the same year, period and share price. */
+export function Totals(props: {
+  flow: Flow;
+  shown: Amounts;
+  period: Period;
+  marks: Set<PartId>;
+  missing: NoStateTax | null;
+  /** What changed the take-home cash, in plain words. */
+  note: string | null;
+}) {
+  const { flow, shown, period, marks, missing, note } = props;
+  const home = takeHome(shown);
+  const { taxes } = flow.parts;
+  const homeExact = takeHome(flow.parts);
+  /** The same words as the flow for an amount too small to round up to anything. */
+  const say = (value: number, exact: number) =>
+    value === 0 && isShown(exact) ? amount(0, period) : dollars(value);
+  const taxMark = missing ? "no state tax yet" : marks.has("taxes") && "estimate";
+  return (
+    <dl className="flow-totals">
+      <div>
+        <dt>Total {pool(flow)}</dt>
+        <dd>
+          <b>{say(totalPay(shown), income(flow))}</b>{" "}
+          <small>
+            {per(period)}
+            {INS.some((id) => marks.has(id)) && <em> estimate</em>}
+          </small>
+        </dd>
+      </div>
+      <div>
+        <dt>Taxes</dt>
+        <dd>
+          <b>{say(shown.taxes, taxes)}</b> <span>{percent(taxes, flow)}</span>
+          {taxMark && <small>{taxMark}</small>}
+        </dd>
+      </div>
+      <div>
+        <dt>Take-home</dt>
+        <dd>
+          <b>{say(home, homeExact)}</b>{" "}
+          {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
+          {note && <small>{note}</small>}
+        </dd>
+      </div>
+    </dl>
+  );
+}

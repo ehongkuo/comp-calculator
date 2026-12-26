@@ -98,11 +98,8 @@ const EVERY = ["first-job", "offer", "full-pay", "typed-rate", "huge-grant"];
  * has to come off. Adding one moves the app away from Monarch, so the owner decides.
  */
 export const MISSED_TODAY = {
-  "answer-first": EVERY,
-  "numbers-lead": EVERY,
-  context: EVERY,
   "change-chart": EVERY,
   "stay-oriented": EVERY,
-  "few-words": ["offer", "full-pay", "huge-grant"],
+  "few-words": ["huge-grant"],
 };
 export const isMissedToday = (mark, story) => MISSED_TODAY[mark]?.includes(story) ?? false;

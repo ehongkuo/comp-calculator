@@ -26,7 +26,15 @@ export function Questions({ form, asking, attempt = 0 }: Props) {
   const [opened] = useState(saved);
   return questionsIn(form, answers, saved, opened).map((q) => {
     if (q.kind === "state")
-      return <StateField key={q.id} q={q} value={answers.state} onChange={change} />;
+      return (
+        <StateField
+          key={q.id}
+          q={q}
+          value={answers.state}
+          isNext={form === "basics" && saved.salary != null}
+          onChange={change}
+        />
+      );
     if (q.kind === "choice")
       return <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={change} />;
     // A tax rate's field starts over with each state, along with anything half typed in it.
@@ -39,11 +47,12 @@ function Field(props: {
   id: string;
   label: string;
   bad?: boolean;
+  isNext?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="field">
+    <div className="field" data-next={props.isNext || undefined}>
       <label htmlFor={props.id}>{props.label}</label>
       <div className="field-box" data-bad={props.bad || undefined}>
         {props.children}
@@ -69,13 +78,14 @@ function NumberField(props: {
   asking: Asking;
 }) {
   const { q, value, attempt } = props;
-  const { change, start, undo } = props.asking;
+  const { change, start, erase, undo } = props.asking;
   const id = useId();
   /** What they're typing. Null once it's saved, so the field shows the answer itself. */
   const [typed, setTyped] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
   const [seen, setSeen] = useState(attempt);
   const isTyping = useRef(false);
+  const isErasing = useRef(false);
   if (seen !== attempt) {
     setSeen(attempt);
     setLeft(true);
@@ -93,6 +103,7 @@ function NumberField(props: {
   };
   const finish = () => {
     isTyping.current = false;
+    isErasing.current = false;
     if (typed == null || error) return;
     save(typed, true);
     setTyped(null);
@@ -131,6 +142,9 @@ function NumberField(props: {
         onChange={(e) => {
           if (!isTyping.current) start();
           isTyping.current = true;
+          const isShorter = e.target.value.length < text.length;
+          if (isShorter && !isErasing.current) erase(q.id);
+          isErasing.current = isShorter;
           setTyped(e.target.value);
           setLeft(false);
           save(e.target.value, false);
@@ -208,12 +222,31 @@ function ChoiceField(props: {
   );
 }
 
-function StateField(props: { q: StateQuestion; value: string | null; onChange: Asking["change"] }) {
+function StateField(props: {
+  q: StateQuestion;
+  value: string | null;
+  /** There's a salary, so this is what to answer next. */
+  isNext: boolean;
+  onChange: Asking["change"];
+}) {
   const id = useId();
+  const isNext = props.isNext && !props.value;
   return (
-    <Field id={id} label={props.q.label}>
+    <Field
+      id={id}
+      label={props.q.label}
+      isNext={isNext}
+      below={
+        isNext && (
+          <p className="field-hint" id={`${id}-hint`}>
+            Next: see what your state takes.
+          </p>
+        )
+      }
+    >
       <select
         id={id}
+        aria-describedby={isNext ? `${id}-hint` : undefined}
         autoComplete="off"
         value={props.value ?? ""}
         onChange={(e) => props.onChange({ state: e.target.value })}

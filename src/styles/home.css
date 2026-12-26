@@ -34,6 +34,11 @@
   margin-top: var(--space-4);
 }
 
+/* It has done its job. */
+.home[data-own] .home-intro {
+  display: none;
+}
+
 .home-layout {
   display: grid;
   grid-template-columns: 19rem minmax(0, 1fr);
@@ -64,7 +69,6 @@
 
 /* What they've told us */
 .answers ul {
-  margin-top: var(--space-8);
   border-top: 1px solid var(--color-line);
   list-style: none;
 }
@@ -318,6 +322,54 @@
   text-underline-offset: 3px;
 }
 
+.home > .home-foot {
+  max-width: 40rem;
+  margin-top: var(--space-32);
+}
+
+/* The state, once there's a salary */
+[data-next] .field-box {
+  border: 2px solid var(--color-control);
+}
+
+[data-next] .field-hint {
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+}
+
+/* The one suggested question */
+.next h2 {
+  font-size: var(--text-20);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.next p {
+  margin-top: var(--space-4);
+}
+
+.next ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-24);
+  list-style: none;
+}
+
+.money-flow .next {
+  margin: var(--space-24) 0;
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--color-line);
+}
+
+.money-flow .next ul {
+  padding: 0;
+}
+
+.money-flow .next li {
+  margin: 0;
+}
+
 /* One group of questions */
 .editor > h2 {
   font-size: var(--text-24);
@@ -352,6 +404,11 @@
   font-weight: var(--weight-semibold);
 }
 
+.next .home-main {
+  display: block;
+  margin: var(--space-16) 0 var(--space-8);
+}
+
 .home-main:hover {
   background: var(--color-cash);
 }
@@ -369,10 +426,6 @@
 @media (max-width: 64.99em) {
   .home {
     padding: var(--space-24) var(--space-16) var(--space-48);
-  }
-
-  .home[data-own] .home-intro {
-    display: none;
   }
 
   .home-layout {

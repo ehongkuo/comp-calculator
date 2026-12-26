@@ -21,9 +21,13 @@ export function Editor(props: {
   setByState: (answers: StateAnswers) => void;
   onAdd: (form: Form) => void;
   onClose: () => void;
+  /** One of their answers changed. */
+  onChange: (form: Form) => void;
+  /** They said they don't get this. */
+  onNone: () => void;
 }) {
   const { form, isAdding, about, onAdd, onClose } = props;
-  const asking = useAnswers(props.byState, props.setByState);
+  const asking = useAnswers(props.byState, props.setByState, props.onChange);
   const { saved } = asking;
   const [attempt, setAttempt] = useState(0);
   const questions = useRef<HTMLFormElement>(null);
@@ -60,8 +64,12 @@ export function Editor(props: {
             Done
           </button>
           {isAdding && form && !has(form, saved) && (
-            <button type="button" className="home-link" onClick={onClose}>
-              Cancel
+            <button
+              type="button"
+              className="home-link"
+              onClick={form === "stock" ? props.onNone : onClose}
+            >
+              {form === "stock" ? "I don’t get stock" : "Cancel"}
             </button>
           )}
           {form && canRemove(form) && has(form, saved) && (

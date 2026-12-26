@@ -36,15 +36,9 @@ const css = (rules: string) =>
 const ignoreClicks = (on: string) =>
   `document.addEventListener("click", (e) => e.target.closest(${JSON.stringify(on)}) && e.stopPropagation(), true)`;
 const FLIPS: Record<string, string> = {
-  "answer-first": `(() => {
-    const amount = (part) => document.querySelector('[data-part="' + part + '"] small').textContent.match(/\\$[\\d,]+/)[0];
-    const total = [...document.querySelectorAll(".money-flow table tr")].at(-1).textContent.match(/\\$[\\d,]+/)[0];
-    document.querySelector(".money-flow-controls").append(...[total, amount("taxes"), amount("cash")].map((t) => Object.assign(document.createElement("b"), { textContent: t })));
-  })()`,
-  "numbers-lead": css(
-    ".flow-diagram small { font-size: 20px !important; font-weight: 600 !important }",
-  ),
-  context: `for (const e of document.querySelectorAll(".flow-diagram small")) e.append(" (5%)")`,
+  "answer-first": css(".flow-totals { display: none }"),
+  "numbers-lead": css(".flow-diagram small { font-size: 14px !important }"),
+  context: `for (const e of document.querySelectorAll(".flow-diagram i")) e.remove()`,
   "one-click-deeper": ignoreClicks('[data-part="federal"]'),
   "change-period": ignoreClicks(".flow-period button"),
   "change-chart": `(() => {
@@ -52,13 +46,13 @@ const FLIPS: Record<string, string> = {
     document.querySelector(".flow-period").append(Object.assign(document.createElement("button"), { textContent: "Bars", onclick: show }));
   })()`,
   "stay-oriented": css(
-    "h1, .flow-period { position: fixed !important; top: 0; background: white }",
+    ".flow-diagram { margin-top: 120px } h1, .flow-period { position: fixed !important; top: 0; background: white } .flow-period { right: 0 }",
   ),
   "color-means-something": css(
     '.flow-diagram rect[data-kind="stock"] { fill: var(--color-taxes) !important }',
   ),
-  "few-words": css(".home-foot, .home-intro, .add-pay { display: none }"),
-  "few-controls": `document.querySelector("header").append(...Array.from({ length: 9 }, () => Object.assign(document.createElement("button"), { textContent: "x" })))`,
+  "few-words": `document.body.append(Object.assign(document.createElement("div"), { textContent: "word ".repeat(20), style: "position: fixed; top: 0" }))`,
+  "few-controls": `document.querySelector("header").append(...Array.from({ length: 9 }, () => Object.assign(document.createElement("button"), { ariaLabel: "x", style: "width: 44px; height: 44px" })))`,
 };
 
 test("every mark has a change that flips it", () => {
