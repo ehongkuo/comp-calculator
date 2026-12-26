@@ -252,6 +252,26 @@ const beforeVersion3 = () => {
   return { ...record.person, choices };
 };
 
+test("a complete version 3 record keeps everything, and its savings can then be the most allowed", () => {
+  const b = browser(saved(3, { ...record, extra: "kept" }));
+  const store = b.open();
+  expect(store.get()).toEqual({
+    record: { ...record, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  const most = typed("max" as const);
+  store.update((r) => ({
+    ...r,
+    person: { ...r.person, choices: { ...r.person.choices, percent401k: most, hsaYearly: most } },
+  }));
+  expect(JSON.parse(b.text() ?? "").version).toBe(VERSION);
+  expect(b.open().get().record.person.choices).toMatchObject({
+    percent401k: most,
+    hsaYearly: most,
+  });
+});
+
 test("a complete version 2 record gains what happens to stock plan shares and keeps everything else", () => {
   const older = saved(2, { ...record, person: beforeVersion3(), extra: "kept" });
   expect(older).not.toContain("whenPlanBuys");

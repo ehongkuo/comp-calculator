@@ -258,7 +258,10 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => {
-      if (year.limited.some((id) => id !== "matchSaved")) ask("age", "Your age", "30", "you’re 30");
+      const { percent401k, afterTax401kYearly, hsaYearly } = choices;
+      const isMax = [percent401k, afterTax401kYearly, hsaYearly].some((c) => c.value === "max");
+      if (isMax || year.limited.some((id) => id !== "matchSaved"))
+        ask("age", "Your age", "30", "you’re 30");
       else if (has("k401") || has("afterTax401k") || has("hsa")) guess("you’re 30");
     },
     vestsAtGrantPrice: () =>

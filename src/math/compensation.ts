@@ -1,5 +1,6 @@
 import { equityYear, paydays, type YearOptions } from "./equity";
 import { sellLot } from "./espp";
+import { catchUp, mostHsa, planRoom as roomInPlan } from "./mostSaved";
 import { applyWithholding, buildCalendar, sum as centSum } from "./payrollCalendar";
 import {
   ALL_YEAR,
@@ -226,11 +227,10 @@ export function calculatePay(
         (r.bonusEligible ? startBonus : 0) +
         (r.rsuEligible ? rsuGross + esppSpread : 0),
     );
-    const catchup = age >= 60 && age <= 63 ? l.superCatchup : age >= 50 ? l.catchup : 0;
     const prior = first
       ? { deferrals: r.priorDeferrals, plan: r.priorEmployer + r.priorAfterTax, hsa: h.prior }
       : { deferrals: 0, plan: 0, hsa: 0 };
-    const room = Math.min(eligible, l.deferral + catchup - prior.deferrals);
+    const room = Math.min(eligible, l.deferral + catchUp(l, age) - prior.deferrals);
     let pretax = cap(
       "Traditional 401(k)",
       r.max401k ? room - Math.min(room, positive(r.roth)) : r.traditional * grow,
@@ -238,17 +238,14 @@ export function calculatePay(
     );
     let rothPart = cap("Roth 401(k)", r.max401k ? r.roth : r.roth * grow, room - pretax);
     const lastYearWages = r.priorYearWages || (r.max401k ? startSalary / (1 + c.salaryGrowth) : 0);
-    if (catchup && lastYearWages > l.rothCatchupThreshold && pretax > l.deferral) {
+    if (catchUp(l, age) && lastYearWages > l.rothCatchupThreshold && pretax > l.deferral) {
       rothPart += pretax - l.deferral;
       pretax = l.deferral;
       warnings.push("Catch-up contributions moved to Roth based on prior-year wages.");
     }
     // Employee, employer and after-tax money share one plan limit. Catch-up sits on top of it.
     const deferrals = pretax + rothPart;
-    const planRoom =
-      Math.min(eligible, l.total401k) -
-      Math.min(l.deferral, deferrals + prior.deferrals) -
-      prior.plan;
+    const planRoom = roomInPlan(l, eligible, deferrals + prior.deferrals) - prior.plan;
     const fromEmployer = cap(
       "Employer contribution",
       r.employerAnnual * grow + Math.min(deferrals, eligible * r.matchPercent) * r.matchRate,
@@ -261,8 +258,7 @@ export function calculatePay(
       r.megaEnabled ? megaAsked : 0,
       Math.min(r.megaAnnualCap == null ? Infinity : positive(r.megaAnnualCap), megaRoom),
     );
-    const fullHsa =
-      (h.coverage === "family" ? l.hsaFamily : l.hsaSingle) + (age >= 55 ? l.hsaCatchup : 0);
+    const fullHsa = mostHsa(l, age, h.coverage === "family");
     const hsaLimit = h.eligible ? (fullHsa * clamp(h.eligibleMonths, 0, 12)) / 12 : 0;
     const hsaRoom = hsaLimit - prior.hsa;
     const hsaFromEmployer = cap("Employer HSA", startSalary ? h.employer * grow : 0, hsaRoom);
