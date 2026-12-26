@@ -663,7 +663,11 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   ].map(
     (bill): Bill => ({
       ...bill,
-      pretax: pretax + payrollDed + hsa,
+      // California taxes HSA money, and part of dependent care money.
+      pretax: Math.max(
+        0,
+        pretax + payrollDed + (bill.state === "CA" ? -positive(income.stateBenefitAddback) : hsa),
+      ),
       lines: withoutEmpty(bill.lines),
     }),
   );

@@ -27,24 +27,35 @@ export function billTitle(bill: Bill, year: Year): string {
 /** What the rates apply to, and why they might not match the official page exactly. */
 export function billText(bill: Bill, year: Year): string {
   const { taxable, deduction, state, id } = bill;
-  if (taxable == null) return "Taken from pay, with no standard deduction.";
-  if (state === "custom") return "The flat rate you entered, with no brackets or deductions.";
+  const estimate = estimateText(bill, year);
+  const withEstimate = (text: string) => (estimate ? `${text} ${estimate}` : text);
+  if (taxable == null) return withEstimate("Taken from pay, with no standard deduction.");
+  const hasPretax = bill.pretax > 0.5;
+  if (state === "custom")
+    return hasPretax
+      ? "The flat rate you entered, on income after money taken out before tax. It has no brackets or deductions."
+      : "The flat rate you entered, with no brackets or deductions.";
   const less = bill.isItemized
     ? `${dollars(deduction)} deducted for state and local tax`
     : id === "federal"
       ? `the standard deduction of ${dollars(deduction)}`
       : `${dollars(deduction)} in deductions`;
-  const pretax = bill.pretax > 0.5 ? " and money taken out before tax" : "";
+  const pretax = hasPretax ? " and money taken out before tax" : "";
   const isPart = bill.lines.some((l) => l.kind === "part");
-  const text = `On ${dollars(taxable)} of ${isPart ? "the whole year’s " : ""}income, after ${less}${pretax}.`;
-  const estimate = estimateText(bill, year);
-  return estimate ? `${text} ${estimate}` : text;
+  return withEstimate(
+    `On ${dollars(taxable)} of ${isPart ? "the whole year’s " : ""}income, after ${less}${pretax}.`,
+  );
 }
 
-function estimateText({ id, state }: Bill, { assumptions, taxYear }: Year): string | null {
+function estimateText({ id, state, lines }: Bill, { assumptions, taxYear }: Year): string | null {
   const has = (a: Year["assumptions"][number]) => assumptions.includes(a);
   if (id === "federal" && has("federalTaxEstimated"))
     return `These are ${TAX_YEAR}’s brackets, raised for inflation to ${taxYear}.`;
+  const paid = (kind: TaxLine["kind"]) => lines.find((l) => l.kind === kind)?.on ?? 0;
+  // Medicare has no limit, so less pay in Social Security means its limit was reached.
+  const isLimited = paid("medicare") - paid("socialSecurity") > 0.5;
+  if (id === "payroll" && isLimited && has("federalTaxEstimated"))
+    return `The Social Security limit is ${TAX_YEAR}’s, raised for inflation to ${taxYear}.`;
   if (state === "CA" && has("californiaTaxEstimated"))
     return `These are 2026’s brackets, raised for inflation to ${taxYear}.`;
   if (state === "MA" && has("massachusettsTaxEstimated"))

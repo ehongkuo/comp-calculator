@@ -24,8 +24,8 @@ const STATE_TAX_DEDUCTION: ByYear = {
     url: "https://www.irs.gov/publications/p505",
   },
   2027: {
-    name: "US law: deducting state and local tax",
-    url: "https://www.law.cornell.edu/uscode/text/26/164",
+    name: "US law: deducting state and local tax (section 70120)",
+    url: "https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm",
   },
 };
 

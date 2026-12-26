@@ -95,7 +95,7 @@ describe("what they keep of the next $1,000", () => {
     expect(story.note).toBeNull();
     // The 22% bracket is $220, and 7.65% rounds to the other $80.
     expect(story.text).toBe(
-      "You keep 79% of your pay overall. The other $300 is tax at your top rates: $220 federal, $80 payroll.",
+      "You keep 79% of your pay overall. The other $300 goes to tax: $220 federal, $80 payroll.",
     );
   });
   test("names every tax, and they add up", () => {
@@ -106,6 +106,21 @@ describe("what they keep of the next $1,000", () => {
     expect(taxes).toHaveLength(4);
     expect(taxes.reduce((n, v) => n + v, 0)).toBe(other);
     expect(story.title).toContain(`$${1000 - other} of`);
+  });
+  test("doesn't call it their top rates, since a shrinking deduction can take more than any rate", () => {
+    const highest = (year: Year, id: string) =>
+      Math.max(...year.bills.flatMap((b) => (b.id === id ? b.lines.map((l) => l.rate ?? 0) : [])));
+    // Past $505,000 the deduction for state and local tax shrinks by $300 for each $1,000 more.
+    const california = told(person, job("CA", salary(550000)));
+    expect(highest(california.year, "federal")).toBe(0.35);
+    expect(california.story.text).toMatch(/The other \$\d+ goes to tax: \$460 federal, /);
+    // New York takes back what its lower brackets saved.
+    const upstate = job("NY", salary(230000));
+    for (const place of upstate.places) place.livesInNewYorkCity = typed(false);
+    const newYork = told(person, upstate);
+    expect(highest(newYork.year, "state")).toBe(0.0685);
+    expect(newYork.story.text).toMatch(/ goes to tax: \$\d+ federal, \$120 state, /);
+    for (const { story } of [california, newYork]) expect(story.text).not.toContain("rate");
   });
 });
 
@@ -216,7 +231,7 @@ describe("what the last answer did", () => {
         last: ["state", person, job(null, salary(150000))],
       }).story;
     // The title is about the next $1,000, so the words under it are too.
-    expect(at("CA").text).toContain("The other $420 is tax at your top rates: $240 federal,");
+    expect(at("CA").text).toContain("The other $420 goes to tax: $240 federal,");
     expect(at("CA").note).toMatch(/less a month than before state tax$/);
     expect(at("TX").text).toMatch(/^Texas adds no income tax\. The other \$/);
     expect(at("TX").note).toBeNull();

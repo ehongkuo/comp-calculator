@@ -84,13 +84,16 @@ function tellPay({ job, year, next, missing }: Told): Said {
 }
 
 const RAISE = "A raise is taxed on top of what you already make.";
-/** Why they'd keep less of the next $1,000 than of their pay overall. Null when it can't be said simply. */
+/**
+ * The taxes on the next $1,000. It doesn't say they're at the top rates: a deduction or credit that shrinks as pay rises
+ * can take more than any rate, and state tax that lowers federal tax can take less. Null when it can't be said simply.
+ */
 function nextTaxes({ kept, federal, state, city, payroll }: Next): string | null {
   const taxes = Object.entries({ federal, state, city, payroll }).filter(([, tax]) => tax);
   // State tax can lower federal tax, which is too much to explain here.
   if (!taxes.length || taxes.some(([, tax]) => tax < 0)) return null;
   const parts = taxes.map(([name, tax]) => `${dollars(tax)} ${name}`);
-  return `The other ${dollars(1000 - kept)} is tax at your top rates: ${parts.join(", ")}.`;
+  return `The other ${dollars(1000 - kept)} goes to tax: ${parts.join(", ")}.`;
 }
 
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {

@@ -51,7 +51,7 @@ export type Bill = {
   deduction: number;
   /** The federal deduction is for state and local tax, since that's more than the standard one. */
   isItemized: boolean;
-  /** 401(k), HSA and benefit money taken out of pay before this tax. */
+  /** 401(k), HSA and benefit money taken out of pay before this tax. Not the HSA money a state taxes. */
   pretax: number;
   lines: TaxLine[];
 };

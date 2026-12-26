@@ -78,3 +78,7 @@ test("every tax but a typed rate has an official source, and none is listed twic
       }
     }
 });
+
+test("official sources are on government sites", () => {
+  for (const { url } of ALL_SOURCES) expect(new URL(url).hostname).toMatch(/\.gov$/);
+});

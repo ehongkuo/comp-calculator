@@ -113,3 +113,49 @@ test("a move shows each state's part, and a typed rate says it's theirs", () => 
   const bills = year.bills.filter((b) => b.id === "state");
   expect(bills.map((b) => sourcesFor(b, 2027).length)).toEqual([2, 0]);
 });
+
+test("only says money was taken out before a tax that leaves it out", () => {
+  const saving = (choices: Partial<Person["choices"]>): Person => ({
+    ...person,
+    choices: { ...person.choices, ...choices },
+  });
+  const texts = (who: Person, state: string, rate: number | null = null) => {
+    const [year] = yearsOf(who, job(150000, 0, place(state, null, rate))) as [Year];
+    const of = (id: Bill["id"]) => said(year, id)[0]?.[1];
+    return { federal: of("federal"), state: of("state"), city: of("city") };
+  };
+  const taken = "money taken out before tax";
+  const hsa = saving({ hsaYearly: typed(3000) });
+  const k401 = saving({ percent401k: typed(10) });
+  const roth = saving({ percent401k: typed(10), type401k: typed("roth") });
+  // California taxes HSA money. New York, its city and Massachusetts don't, and neither does our math for a typed rate.
+  expect(texts(hsa, "CA").federal).toContain(taken);
+  expect(texts(hsa, "CA").state).toMatch(/^On \$[\d,]+ of income, after \$[\d,]+ in deductions\. /);
+  expect(texts(hsa, "NY").state).toContain(taken);
+  expect(texts(hsa, "NY").city).toContain(taken);
+  expect(texts(hsa, "MA").state).toContain(taken);
+  expect(texts(hsa, "NJ", 5).state).toContain(taken);
+  // Every state here leaves out a traditional 401(k), and none leaves out a Roth one.
+  for (const state of ["CA", "NY", "MA", "NJ"]) {
+    const rate = state === "NJ" ? 5 : null;
+    expect(texts(k401, state, rate).state, state).toContain(taken);
+    expect(texts(roth, state, rate).state, state).not.toContain(taken);
+    expect(texts(person, state, rate).state, state).not.toContain(taken);
+  }
+});
+
+test("says when the Social Security limit is a projection", () => {
+  const paidIn = (year: number, salary: number) => {
+    const who = { ...person, earnedElsewhere: typed({ taxYear: year, amount: 50000 }) };
+    const what = { ...job(salary, 0, place("CA")), start: typed(`${year}-03-01`) };
+    const [first] = yearsOf(who, what) as [Year];
+    expect(first).toMatchObject({ isCalendar: true, taxYear: year });
+    return said(first, "payroll")[0] ?? [];
+  };
+  const raised = "The Social Security limit is 2027’s, raised for inflation to 2028.";
+  expect(paidIn(2028, 400000)[1]).toContain(raised);
+  expect(paidIn(2028, 400000)[2]).toBe("Social Security, 6.2% of $198,900");
+  // It doesn't matter to someone who earns less than the limit, and 2027's is published.
+  expect(paidIn(2028, 90000)[1]).not.toContain("limit");
+  expect(paidIn(2027, 400000)[1]).not.toContain("limit");
+});
