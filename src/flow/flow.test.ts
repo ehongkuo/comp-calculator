@@ -221,8 +221,9 @@ describe("every flow balances", () => {
               expectBalanced(flow, JSON.stringify(where));
             });
           }
-    // Four salaries and three choices, each with one year of no stock, or three prices of two grants over four years.
-    expect(count).toBe(4 * 3 * (1 + 3 * 2 * 4));
+    // Four salaries and three choices, each with no stock, or three prices of two grants over four years. Without
+    // stock there's one year, and one more after a sign-on.
+    expect(count).toBe(4 * 3 * ((extra.signOn ? 2 : 1) + 3 * 2 * 4));
   });
   test("in a year with a move, and the years after it", () => {
     for (const [from, to] of [
