@@ -57,7 +57,7 @@ export type Assumption =
   | "massachusettsTaxEstimated"
   /** New York's law stops before this year, so its income tax uses the last one. */
   | "newYorkTaxEstimated"
-  /** The California rate withheld from bonuses and stock is last year's. It changes what's withheld, not the tax due. */
+  /** The California rate withheld from bonuses and stock is 2027's. It changes what's withheld, not the tax due. */
   | "californiaWithholdingRateEstimated"
   /** 2026's New York withholding uses 2027's rates. It changes what's withheld, not the tax due. */
   | "newYorkWithholdingFrom2027"
@@ -366,8 +366,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const input = merge(payDefaults(), {
     taxYear,
     age: person.age?.value ?? 30,
-    // Every two weeks from January 8 is always 26 paychecks. Some calendars have 27, such as 2027 from January 1.
-    firstPayday: `${taxYear}-01-08`,
+    // Two paychecks every month, so no month has an extra one.
+    frequency: "semimonthly",
     startDate: isTaxYear && start >= 0 ? job.start?.value : undefined,
     salary,
     salaries: periods,
@@ -563,7 +563,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       assumptions.add("newYorkWithholdingFrom2027");
     const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
     if (
-      taxing.some((p) => isCa(p) && isStateEstimate("CA", taxYear)) &&
+      taxYear > 2027 &&
+      taxing.some(isCa) &&
       payments.some((p) => all.some((a, i) => isCa(a) && shareOf(i, p) > 0))
     )
       assumptions.add("californiaWithholdingRateEstimated");

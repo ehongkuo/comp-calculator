@@ -20,7 +20,7 @@ whose rules we don't have. Otherwise it
 lists what it assumed, so screens can label it, and `places`, the states that tax the year.
 
 `fromPay` uses **2027** tax rules (`TAX_YEAR`). California hasn't published its 2027 tables, so for California it also
-lists the income tax as an estimate, and the withholding rate when there's a bonus, one-time cash or stock.
+lists the income tax as an estimate.
 Massachusetts' 2027 figures are a draft, so its income tax is listed as an estimate too.
 
 | File                                        | Does                                                                   |
@@ -33,6 +33,7 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
+| `withholding.test.ts` | What's withheld each month against what's owed, by hand |
 | `taxSources.ts`                             | Splits the tax bill across salary, bonus and stock                     |
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
@@ -59,8 +60,10 @@ the same in both years.
 | Social Security wage limit                                                           | [SSA](https://www.ssa.gov/oact/cola/cbb.html). 2027: [Federal Register notice](https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt)                                                                          |
 | Medicare, extra Medicare                                                             | [Topic 751](https://www.irs.gov/taxtopics/tc751), [Topic 560](https://www.irs.gov/taxtopics/tc560)                                                                                                                                          |
 | Net investment income tax                                                            | [Topic 559](https://www.irs.gov/taxtopics/tc559)                                                                                                                                                                                            |
-| Withholding on paychecks                                                             | [Publication 15-T](https://www.irs.gov/publications/p15t)                                                                                                                                                                                   |
-| Withholding on bonuses and stock                                                     | [Publication 15](https://www.irs.gov/publications/p15), [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf)                                                                                                               |
+| Withholding on paychecks | 2027: [Publication 15-T](https://www.irs.gov/publications/p15t), worksheet 1A and page 11 |
+| Withholding on bonuses and stock: 22%, then 37% past $1 million in a year | 2027: [Publication 15](https://www.irs.gov/publications/p15), section 7 |
+| California withholding on bonuses and stock: 10.23% | 2027: [EDD DE 44](https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de44.pdf), page 28 |
+| Nothing withheld when stock plan shares are sold | [26 USC 421(b)](https://www.law.cornell.edu/uscode/text/26/421) |
 | Stock purchase plan sales, and the $25,000 limit, which never rises with inflation   | [Publication 525](https://www.irs.gov/publications/p525), [26 USC 423(b)(8)](https://www.law.cornell.edu/uscode/text/26/423)                                                                                                                |
 | Largest stock purchase plan discount, 15%                                            | [26 USC 423(b)(6)](https://www.law.cornell.edu/uscode/text/26/423)                                                                                                                                                                          |
 | No tax when a plan buys, and no Social Security or Medicare on the discount          | [Topic 427](https://www.irs.gov/taxtopics/tc427), [26 USC 3121(a)(22)](https://www.law.cornell.edu/uscode/text/26/3121)                                                                                                                     |
@@ -92,7 +95,7 @@ raised by 3.4%, the inflation rate it used for its other 2026 amounts. Replace i
 - **Federal, after 2027:** grows from 2027.
 - **California, after 2026:** the yearly tax grows from 2026, because its 2027 tables aren't published. Paycheck
   withholding for 2027 is the published schedule, which uses 2026's amounts and withholds 10% more than the brackets.
-  It grows after 2027. The rate withheld from bonuses and stock stays at 2026's 10.23%, not confirmed for 2027.
+  It grows after 2027. The rate withheld from bonuses and stock stays at 2027's 10.23%.
   Disability insurance stays at 2027's 1.4%.
 
 **Married people** are withheld from with the married table and two California allowances, even when the spouse works
@@ -149,6 +152,18 @@ Massachusetts, losses on shares don't lower the tax on pay.
   leave doesn't.
 - **After the law runs out,** New York's brackets stay the same. Massachusetts' threshold grows from 2027.
 
+## What's withheld, month by month
+
+`months` has each month's pay, what the employer withholds, and `bankCash`, the money that reaches the bank.
+`taxBalance` is what's still owed at tax time, or a refund when it's negative. The months' `bankCash` less `taxBalance`
+is the year's `afterTaxCash`. `withholding.test.ts` works through 2027 by hand.
+
+- **Bonuses and stock often have too little withheld.** The rate is flat, 22% for federal tax, and higher pay owes more.
+- **Two paychecks a month,** so every month is alike. Someone paid every two weeks has two months with an extra one.
+- **Cash rises late in the year** once pay passes the Social Security limit.
+- **The person's W-4 is a plain one,** with one job and nothing in steps 2 to 4.
+- **Tax on other household income isn't withheld,** and a raise is spread over its whole year. The page asks for neither.
+
 ## Moves, start dates and other jobs
 
 **California, New York and Massachusetts** tax everything that arrives while someone lives there. After they leave, each
@@ -180,7 +195,8 @@ In a **real tax year**:
 
 - **Places before the job starts** count, since someone may have moved for it.
 - **Pay from another job** was earned in the state they lived in on January 1, with nothing saved in its 401(k) or HSA.
-  We don't know what that employer withheld, so `taxBalance` includes the tax on that pay.
+  We don't know what that employer withheld. We work it out as if the pay came evenly each month and lasted all year,
+  which is how withholding works.
 - **The first bonus** covers only the months worked before it.
 - **Yearly amounts,** such as HSA savings and deductions, are cut to the months worked.
 

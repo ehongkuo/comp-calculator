@@ -3,7 +3,7 @@ import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { calculatePay } from "./compensation";
 import { paydays } from "./equity";
-import { fromPay, TAX_YEAR } from "./fromPay";
+import { fromPay, fromPayTaxYear, TAX_YEAR } from "./fromPay";
 
 // The made-up packages from docs/data-model.md, plus the choices a person can make.
 // Taxes here are for 2027. The ones worked out by hand are in "2027 taxes, by hand".
@@ -79,7 +79,7 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
     // Worked out in taxEngine.test.ts. Everything else withheld matches the tax due.
     const state = 3641.97 + 0.1023 * 98903 - 173.8;
     const rest = taxes.total - taxes.state;
-    // Each of 26 paychecks rounds five taxes to the cent.
+    // Each of 24 paychecks rounds five taxes to the cent.
     expect(Math.abs(result.withholding - (rest + state))).toBeLessThan(0.65);
   });
   test("tax withheld from $50,000 of stock in California, past the Social Security limit", () => {
@@ -96,7 +96,6 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
 test("says which California figures are estimates", () => {
   const estimates = (what: Job, year = 1) =>
     translate(person(), what, year).assumptions.filter((a) => a.startsWith("california"));
-  const both = ["californiaTaxEstimated", "californiaWithholdingRateEstimated"];
   const stock = grant(50000, evenly(12, 12, 12));
   const bonus: Piece = {
     kind: "bonus",
@@ -104,30 +103,27 @@ test("says which California figures are estimates", () => {
     amount: typed({ unit: "percent", amount: 10 }),
     paidInMonth: null,
   };
-  expect(estimates(job("CA", [salary(180000)]))).toEqual(["californiaTaxEstimated"]);
-  expect(estimates(job("CA", [salary(180000), bonus]))).toEqual(both);
-  expect(estimates(job("CA", [salary(180000), stock]))).toEqual(both);
-  // The stock has all arrived by year 2.
-  expect(estimates(job("CA", [salary(180000), stock]), 2)).toEqual(["californiaTaxEstimated"]);
+  // What's withheld from bonuses and stock in 2027 is published. Only the yearly tax isn't.
+  for (const more of [[], [bonus], [stock]])
+    expect(estimates(job("CA", [salary(180000), ...more]))).toEqual(["californiaTaxEstimated"]);
   expect(estimates(job("TX", [salary(180000), bonus, stock]))).toEqual([]);
+  // A later calendar year keeps 2027's rate, and says so when something is withheld at it.
+  const in2028 = (...more: Piece[]) => {
+    const what = { ...job("CA", [salary(180000), ...more]), start: typed("2027-01-01") };
+    const later = fromPayTaxYear(person(), what, 2028);
+    return later.ok && later.assumptions.includes("californiaWithholdingRateEstimated");
+  };
+  expect(in2028()).toBe(false);
+  expect(in2028(bonus)).toBe(true);
   // Nothing is withheld from stock worth $0, or from a step where 0% vests.
-  expect(estimates(job("CA", [salary(180000), grant(0, evenly(12, 12, 12))]))).toEqual([
-    "californiaTaxEstimated",
-  ]);
-  const later = [
-    { monthsAfterStart: 12, percent: 0 },
-    { monthsAfterStart: 24, percent: 100 },
-  ];
-  expect(estimates(job("CA", [salary(180000), grant(50000, later)]))).toEqual([
-    "californiaTaxEstimated",
-  ]);
-  expect(estimates(job("CA", [salary(180000), grant(50000, later)]), 2)).toEqual(both);
+  expect(in2028(grant(0, evenly(24, 24, 24)))).toBe(false);
+  expect(in2028(grant(50000, evenly(12, 12, 12)))).toBe(true);
 });
 
-test("a year has 26 paychecks", () => {
+test("a year has two paychecks a month, so no month has an extra one", () => {
   const { input } = translate(person(), job("TX", [salary(120000)]));
   const days = paydays(input, TAX_YEAR);
-  expect(days).toHaveLength(26);
+  expect(days).toHaveLength(24);
 });
 
 describe("packages from the data model", () => {
@@ -301,8 +297,8 @@ describe("choices and savings", () => {
       const who = person({}, { stockPurchasePercent: typed(10) });
       const t = translate(who, job("CA", [salary(120000), plan]));
       // 12,000 of deductions buys stock worth 12,000 / 0.85, sold right away. Nothing was set aside before the job
-      // began, and December's 2 of 26 paychecks buy nothing until next year when the last purchase is in November.
-      const spent = 12000 * (months.at(-1) === 11 ? 24 / 26 : 1);
+      // began, and December's 2 of 24 paychecks buy nothing until next year when the last purchase is in November.
+      const spent = 12000 * (months.at(-1) === 11 ? 22 / 24 : 1);
       expect(t.result.espp.ordinary).toBeCloseTo(spent / 0.85 - spent, 1);
       expect(t.assumptions.includes("onePurchaseAYear")).toBe(months[0] === 2);
       expect(t.result.espp.lots.at(-1)?.purchaseDate.slice(0, 7)).toBe(

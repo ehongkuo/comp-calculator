@@ -329,7 +329,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     californiaWithholdingRateEstimated: () =>
       has("vesting") &&
       choices.whenSharesVest.value === "sellForTax" &&
-      guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
+      guess(`California withholds tax from stock at its ${TAX_YEAR} rate`, "stock"),
     // The same. The tax due follows 2026's own brackets.
     newYorkWithholdingFrom2027: () =>
       guess(

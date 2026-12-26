@@ -185,13 +185,14 @@ describe("a move's other guesses are on screen", () => {
 });
 
 describe("California's estimated tax is labeled", () => {
-  const who = (sale: "sellForTax" | "sellAll" | "keepAll") =>
-    choosing({ whenSharesVest: typed(sale) }, { filing: typed("single"), age: typed(30) });
+  const who = choosing(
+    { whenSharesVest: typed("sellForTax") },
+    { filing: typed("single"), age: typed(30) },
+  );
   const brackets = `California’s ${TAX_YEAR} tax brackets rise with inflation`;
-  const withheld = `California withholds tax from stock at its ${TAX_YEAR - 1} rate`;
-  const see = (what: Job, sale: "sellForTax" | "sellAll" | "keepAll" = "sellForTax") => {
-    const year = yearsOf(who(sale), what)[0] as Year;
-    return { text: assumedIn(year, what, who(sale)), marks: marked(year, what, who(sale)), year };
+  const see = (what: Job) => {
+    const year = yearsOf(who, what)[0] as Year;
+    return { text: assumedIn(year, what, who), marks: marked(year, what, who), year };
   };
   test("beside the state tax and the total, but not the federal tax", () => {
     const { text, marks, year } = see(job());
@@ -199,20 +200,10 @@ describe("California's estimated tax is labeled", () => {
     expect([...marks].sort()).toEqual(["state", "taxes"]);
     expect(notes(job(), year).join()).toContain("We raised its latest ones for inflation.");
   });
-  test("and beside the stock kept, only when shares are sold for tax", () => {
-    const stock = job({ pay: [salary, grant("a", 40)] });
-    expect(see(stock).text).toContain(withheld);
-    expect(see(stock).marks).toContain("stock");
-    for (const sale of ["sellAll", "keepAll"] as const)
-      expect(see(stock, sale).text).not.toContain(withheld);
-    // A bonus is withheld from too, but nothing shown here depends on it.
-    const bonus: Piece = {
-      kind: "bonus",
-      id: "bonus",
-      amount: typed({ unit: "percent", amount: 10 }),
-      paidInMonth: null,
-    };
-    expect(see(job({ pay: [salary, bonus] })).text).not.toContain(withheld);
+  test("and not beside stock, since the rate withheld from it is published", () => {
+    const { text, marks } = see(job({ pay: [salary, grant("a", 40)] }));
+    expect(text).not.toContain("withholds tax from stock");
+    expect(marks).not.toContain("stock");
   });
   test("and nowhere else", () => {
     const texas = job({ places: [place("TX", null, null)], pay: [salary, grant("a", 40)] });
