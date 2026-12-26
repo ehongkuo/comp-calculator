@@ -40,7 +40,7 @@ function datesIn(text: string): Date[] {
 
 type Dates = { start?: Date; end?: Date; paid?: Date };
 const DATE_LABEL =
-  /period (?:begin\w*|start\w*|from)|period (?:end\w*|to)|(?:pay|check|payment|advice) ?date|pay ?period/gi;
+  /(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay ?period/gi;
 /** Labels and dates pair up in order, in one line or with the dates in the line below. */
 function datesOf(lines: Line[]): Dates[] {
   return lines.flatMap(({ text }, i) => {
@@ -49,7 +49,7 @@ function datesOf(lines: Line[]): Dates[] {
         ? ["paid"]
         : /begin|start|from/i.test(label)
           ? ["start"]
-          : /end|to$/i.test(label)
+          : /\bend|to$/i.test(label)
             ? ["end"]
             : ["start", "end"],
     );
@@ -105,7 +105,7 @@ const isRegular = (r: Row) =>
     r.label,
   );
 const isLeave = (r: Row) =>
-  /^(?=.*\b(?:holiday|vacation|pto|paid time off|sick|personal)\b)(?:\W|\b(?:holiday|vacation|pto|paid|time|off|sick|personal|leave|day|pay|hours|hrs|taken|used|regular|\d+)\b)+$/i.test(
+  /^(?=.*\b(?:holiday|vacation|pto|paid time off|sick|personal|jury|bereavement)\b)(?:\W|\b(?:jury|duty|bereavement|floating|holiday|vacation|pto|paid|time|off|sick|personal|leave|day|pay|hours|hrs|taken|used|regular|\d+)\b)+$/i.test(
     r.label,
   );
 /** The same for savings, so a correction, a catch-up or a one-time amount isn't taken for the usual one. */
@@ -184,7 +184,7 @@ export function readPaystub(lines: Line[]): Reading {
   const soFar = perPaycheck ? sum(base, "ytd") / perPaycheck : 0;
   const isRepeated = isRepeating(soFar);
   const isShort =
-    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence/i.test(
+    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence|\braise\b|\bmerit\b|(?:rate|pay|salary) (?:change|increase)|new (?:rate|salary|pay)\b/i.test(
       whole,
     );
   const isWhole =
@@ -199,7 +199,11 @@ export function readPaystub(lines: Line[]): Reading {
         !isPaid(r) ||
         base.includes(r) ||
         isExtra(r) ||
-        NOT_EARNED.test(r.label) ||
+        // Disability is a small deduction, or pay in place of salary.
+        (NOT_EARNED.test(r.label) &&
+          !(
+            /\bdisab|\b[sl]td\b/i.test(r.label) && (r.amounts.current ?? 0) > perPaycheck * 0.05
+          )) ||
         !!stateTaxed(r.label),
     );
   // Cents on a paycheck are rounded, so a year of them can be a few cents out.

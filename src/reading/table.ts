@@ -24,7 +24,11 @@ const HEADINGS: [Column, RegExp][] = [
     "ytd",
     /(?:(?:ytd|year[- ]to[- ]date)(?: (?:amount|earnings|total))?|(?:amount|earnings) ytd)\b/y,
   ],
-  ["hours", /(?:(?:current|this period) )?(?:hours|hrs|units|quantity|qty)\b/y],
+  // Not the title "Hours and Earnings".
+  [
+    "hours",
+    /(?:(?:current|this period) )?(?<!(?:and|&) )(?:hours|hrs|units|quantity|qty)\b(?! (?:and|&) )/y,
+  ],
   ["rate", /(?:(?:hourly|pay|base) )?rate\b/y],
   [
     "current",

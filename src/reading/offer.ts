@@ -20,6 +20,11 @@ const KINDS: [Kind, RegExp][] = [
     "other",
     /\b(?:total|on-target|overall|combined)(?: \w+){0,3}? (?:compensation|earnings|pay|package)\b|\bote\b/gi,
   ],
+  // How many arrive depends on results.
+  [
+    "other",
+    /\bperformance(?:[- ]based)? (?:(?:restricted )?(?:stock|share)s?|rsus?|units?)(?: (?:units?|awards?|grants?))?\b|\bpsus?\b/gi,
+  ],
   // What a share is worth isn't what the grant is worth.
   [
     "other",
@@ -104,7 +109,7 @@ const COUNTED =
 
 /** What comes right before or after an amount that isn't the whole, exact amount. */
 const NOT_EXACT_BEFORE =
-  /(?:\b(?:from|between|at least|minimum(?: of)?|min|starts?(?:ing)? at|over|above|under|below|approximately|approx\.?|about|around|roughly|nearly|almost|estimated(?: at)?|payments? of|instal?lments? of|parts? of|tranches? of|halves of|additional|another|extra|further|second|first|next|remaining)|~|\d[\d,.]*[km]? ?(?:-|to|through|or|and|\/|\+|~)) ?$/i;
+  /(?:\b(?:from|between|at least|minimum(?: of)?|min|starts?(?:ing)? at|over|above|under|below|approximately|approx\.?|about|around|roughly|nearly|almost|estimated(?: at)?|payments? of|instal?lments? of|parts? of|tranches? of|halves of|additional|another|extra|further|second|first|next|remaining)|~|\d[\d,.]*[km]? ?(?:-|to|through|or|\/|\+|~)|\d(?:[\d,.]*\d)?[km]? ?and) ?$/i;
 const NOT_EXACT_AFTER =
   /^ ?(?:\+|(?:-|to|through|thru|until|or|and|\/|~|up to) ?(?:(?:about|up to|around) )?(?:US)?\$? ?\d|(?:or|and) (?:more|up|above|higher)|each\b|apiece|twice|(?:\w+ )?times\b|x ?\d|now\b|upfront|up front|minimum|maximum|max\b|at (?:most|least))/i;
 /** Words that tie an amount to the kind of pay after it, as in "a $25,000 one-time signing bonus". */
@@ -208,6 +213,9 @@ function isConditional(text: string, kind: Kind): boolean {
   if (kind === "stock") rest = rest.replace(/\b(?:after|upon|following|once|when)\b/gi, " ");
   return CONDITION.test(rest) || /\bmay\b/.test(rest);
 }
+/** Said to be different later, so the amount isn't settled. */
+const CHANGES =
+  /\b(?:becom(?:e|es|ing)|chang(?:e|es|ing)|convert\w*|ris(?:e|es|ing)|increas\w*|grow(?:s|ing)?|reduc\w*|decreas\w*|drop(?:s|ping)?|adjust\w*|split)\b/i;
 const NOT_PLAIN = "It isn’t one exact amount.";
 const NOT_KNOWN = "We’re not sure what the words around it mean.";
 const NOT_CERTAIN = "It depends on something, so it may not be paid.";
@@ -276,6 +284,7 @@ export function readOffer(lines: Line[]): Reading {
       else if (id !== "salary" && units.some((u) => mine.filter((a) => a.unit === u).length > 1))
         doubt(id, "It shows more than one amount.");
       else if (mine.length && isConditional(text, kind)) doubt(id, NOT_CERTAIN);
+      else if (mine.length && CHANGES.test(text)) doubt(id, "It may change later.");
       else return mine;
       return [];
     };
@@ -389,6 +398,9 @@ export function readOffer(lines: Line[]): Reading {
     if (states.length > 1) doubt("state", "It shows more than one state.");
     else if (states.length && UNSETTLED.test(text.replace(/\bOR\b/g, "Oregon")))
       doubt("state", "Where you’d work isn’t settled.");
+    // On its own, it could be the country.
+    else if (states[0] === "GA" && !/, (?:Georgia|GA)\b/.test(place ?? ""))
+      doubt("state", "It could be Georgia the country.");
     // An office someone doesn't go to says nothing about them.
     else if (states.length && isRemote && !REMOTE.test(text) && !/\bhome\b/i.test(text))
       doubt("state", "It says you’d work remotely.");
