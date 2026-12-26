@@ -104,9 +104,24 @@ function build(p: Package): [Person, Job] {
 const match = (rate: number, limit: number): Piece => ({
   kind: "employerSavings",
   id: "savings",
-  match401k: { ratePercent: typed(rate), limit: typed({ unit: "percent", amount: limit }) },
+  match401k: {
+    ratePercent: typed(rate),
+    limit: typed({ unit: "percent", amount: limit }),
+    next: null,
+  },
   hsaYearly: null,
 });
+/** 100% up to 3%, then 50% of the next 2%. */
+const twoSteps: Piece = {
+  kind: "employerSavings",
+  id: "savings",
+  match401k: {
+    ratePercent: typed(100),
+    limit: typed({ unit: "percent", amount: 3 }),
+    next: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 2 }) },
+  },
+  hsaYearly: null,
+};
 /** A plan the way the home page saves it. */
 const homePlan: Piece = {
   kind: "stockPurchasePlan",
@@ -195,6 +210,14 @@ describe("every flow balances", () => {
     "a match larger than the limit, and more put in a plan than it can sell": {
       extras: [plan, match(500, 100)],
       choices: { percent401k: typed(30), stockPurchasePercent: typed(40) },
+    },
+    "the most allowed, and a match with two steps": {
+      extras: [twoSteps],
+      choices: {
+        percent401k: typed("max"),
+        afterTax401kYearly: typed("max"),
+        hsaYearly: typed("max"),
+      },
     },
     "more savings than pay": {
       choices: { percent401k: typed(100), afterTax401kYearly: typed(40000) },

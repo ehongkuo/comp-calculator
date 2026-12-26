@@ -51,7 +51,11 @@ const job: Job = {
     {
       kind: "employerSavings",
       id: "e",
-      match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+      match401k: {
+        ratePercent: typed(50),
+        limit: typed({ unit: "percent", amount: 6 }),
+        next: null,
+      },
       hsaYearly: typed(500),
     },
     {
@@ -73,6 +77,16 @@ const record: PayRecord = {
   },
   jobs: [job],
 };
+/** Records before version 5 had one step in a match. */
+const oneStep = (jobs: Job[]) =>
+  jobs.map((j) => ({
+    ...j,
+    pay: j.pay.map((p) => {
+      if (p.kind !== "employerSavings" || !p.match401k) return p;
+      const { next: _, ...match401k } = p.match401k;
+      return { ...p, match401k };
+    }),
+  }));
 const saved = (version: unknown = VERSION, shape: object = record) =>
   JSON.stringify({ version, ...shape });
 
@@ -252,8 +266,30 @@ const beforeVersion3 = () => {
   return { ...record.person, choices };
 };
 
+test("a complete version 4 record gains room for a second step in the match and keeps everything else", () => {
+  const { choices } = record.person;
+  const person = { ...record.person, choices: { ...choices, percent401k: typed("max") } };
+  const older = saved(4, { ...record, person, jobs: oneStep(record.jobs), extra: "kept" });
+  expect(older).not.toContain("next");
+  const b = browser(older);
+  expect(b.open().get()).toEqual({
+    record: { ...record, person, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  expect(b.text()).toBe(older);
+});
+
+test("a version 4 record without a match, or with a damaged one", () => {
+  const withMatch = (match401k: unknown) =>
+    saved(4, { ...record, jobs: [{ ...job, pay: [{ ...job.pay[4], match401k }] }] });
+  expect(browser(withMatch(null)).open().get().problem).toBeNull();
+  for (const match401k of ["50%", [], {}, { ratePercent: typed(50) }])
+    expect(browser(withMatch(match401k)).open().get().problem).toBe("damaged");
+});
+
 test("a complete version 3 record keeps everything, and its savings can then be the most allowed", () => {
-  const b = browser(saved(3, { ...record, extra: "kept" }));
+  const b = browser(saved(3, { ...record, jobs: oneStep(record.jobs), extra: "kept" }));
   const store = b.open();
   expect(store.get()).toEqual({
     record: { ...record, extra: "kept" },
@@ -273,7 +309,8 @@ test("a complete version 3 record keeps everything, and its savings can then be 
 });
 
 test("a complete version 2 record gains what happens to stock plan shares and keeps everything else", () => {
-  const older = saved(2, { ...record, person: beforeVersion3(), extra: "kept" });
+  const jobs = oneStep(record.jobs);
+  const older = saved(2, { ...record, person: beforeVersion3(), jobs, extra: "kept" });
   expect(older).not.toContain("whenPlanBuys");
   const b = browser(older);
   const store = b.open();
@@ -298,7 +335,7 @@ test("a damaged version 2 record is left alone", () => {
 
 test("a complete version 1 record gains the New York City question and keeps everything else", () => {
   // Version 1 is the same record without the answer in each place.
-  const jobs = record.jobs.map((j) => ({
+  const jobs = oneStep(record.jobs).map((j) => ({
     ...j,
     places: j.places.map(({ livesInNewYorkCity: _, ...place }) => place),
   }));

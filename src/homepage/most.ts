@@ -3,6 +3,7 @@ import { TAX_YEAR } from "../math/fromPay";
 import { catchUp, most401k, mostInPlan, savingsFor } from "../math/mostSaved";
 import { limits } from "../math/taxEngine";
 import type { Answers } from "./answers";
+import { hasMatch, matchSteps } from "./matchAndPlan";
 
 // What "Max" fills in for each kind of savings, and which IRS limit that is.
 
@@ -23,9 +24,6 @@ export function maxOf(id: CanMax, a: Answers): Max {
   const age = a.age ?? 30;
   const salary = a.salary ?? 0;
   const isFamily = a.hsaCovers === "family";
-  const pay = Math.min(salary, l.compensation);
-  const matchLimit =
-    a.matchUnit === "percent" ? (pay * (a.matchLimit ?? 0)) / 100 : (a.matchLimit ?? 0);
   const isOn = a[id] === "max";
   const saves = savingsFor({
     limits: l,
@@ -35,7 +33,7 @@ export function maxOf(id: CanMax, a: Answers): Max {
     afterTax: "max",
     hsa: "max",
     isFamily,
-    matchOn: (own) => (Math.min(own, matchLimit, pay) * (a.match ?? 0)) / 100,
+    match: matchSteps(a),
     employerHsa: 0,
   });
 
@@ -67,7 +65,7 @@ export function maxOf(id: CanMax, a: Answers): Max {
       name: "after-tax 401(k)",
       isOn,
       fills: Math.floor(saves.afterTax),
-      says: `What’s left of ${limit} after your 401(k)${a.match && a.matchLimit ? " and its match" : ""}. Your plan may allow less.`,
+      says: `What’s left of ${limit} after your 401(k)${hasMatch(a) ? " and its match" : ""}. Your plan may allow less.`,
     };
   }
   return {

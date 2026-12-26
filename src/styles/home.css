@@ -309,6 +309,11 @@
   font-weight: var(--weight-semibold);
 }
 
+/* One more part to a question, below its fields */
+.home .field-more {
+  margin-top: var(--space-8);
+}
+
 .field-choice > div {
   display: grid;
   gap: var(--space-8);

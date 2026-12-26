@@ -1,7 +1,14 @@
 import { dollars } from "../flow/words";
 import { TAX_YEAR } from "../math/fromPay";
+import { type MatchDollars, matchOn } from "../math/mostSaved";
 import { limits } from "../math/taxEngine";
-import type { Choices, EmployerSavings, PercentOrDollars, StockPurchasePlan } from "../model/pay";
+import type {
+  Choices,
+  EmployerSavings,
+  MatchStep,
+  PercentOrDollars,
+  StockPurchasePlan,
+} from "../model/pay";
 import type { Answers } from "./answers";
 import type { ChoiceQuestion, NumberQuestion } from "./questions";
 import { answer, assumed, given, typed } from "./value";
@@ -14,6 +21,11 @@ export type MatchAndPlanAnswers = {
   /** The most of the person's own money that's matched. */
   matchLimit: number | null;
   matchUnit: PercentOrDollars["unit"];
+  /** Whether to ask about a second step. It's only saved with both of its amounts. */
+  isNextMatchOpen: boolean;
+  /** The second step, on the money after the first. Its limit has the same unit. */
+  nextMatch: number | null;
+  nextMatchLimit: number | null;
   /** Percent of salary put into the stock purchase plan. */
   plan: number | null;
   planDiscount: number | null;
@@ -35,6 +47,9 @@ export function readMatchAndPlan(
     match: match?.ratePercent.value ?? null,
     matchLimit: match?.limit.value.amount ?? null,
     matchUnit: match?.limit.value.unit ?? "percent",
+    isNextMatchOpen: !!match?.next,
+    nextMatch: match?.next?.ratePercent.value ?? null,
+    nextMatchLimit: match?.next?.limit.value.amount ?? null,
     // Without the plan itself, the percent buys nothing.
     plan: (plan && given(choices.stockPurchasePercent)) || null,
     planDiscount: given(plan?.discountPercent),
@@ -43,16 +58,29 @@ export function readMatchAndPlan(
 }
 
 export const hasMatch = (a: Answers) => !!a.match && !!a.matchLimit;
+export const hasNextMatch = (a: Answers) =>
+  a.isNextMatchOpen && !!a.nextMatch && !!a.nextMatchLimit;
 
 /** The match, once both amounts are there. Null changes nothing. */
 export function matchPiece(a: Answers, old: EmployerSavings | undefined): EmployerSavings | null {
   if (!a.match || !a.matchLimit) return null;
-  const limit = { unit: a.matchUnit, amount: a.matchLimit };
+  const step = (rate: number, amount: number, was: MatchStep | null | undefined): MatchStep => {
+    const limit = { unit: a.matchUnit, amount };
+    return {
+      ratePercent: answer(rate, was?.ratePercent, typed(rate)),
+      limit: answer(limit, was?.limit, typed(limit)),
+    };
+  };
+  const before = old?.match401k;
+  const { isNextMatchOpen, nextMatch, nextMatchLimit } = a;
   return {
     ...(old ?? { kind: "employerSavings", id: "employer-savings", hsaYearly: null }),
     match401k: {
-      ratePercent: answer(a.match, old?.match401k?.ratePercent, typed(a.match)),
-      limit: answer(limit, old?.match401k?.limit, typed(limit)),
+      ...step(a.match, a.matchLimit, before),
+      next:
+        isNextMatchOpen && nextMatch && nextMatchLimit
+          ? step(nextMatch, nextMatchLimit, before?.next)
+          : null,
     },
   };
 }
@@ -84,30 +112,55 @@ export const planChoices = (
 
 /** The limit in the other unit, keeping what it's worth. */
 export function matchLimitIn(unit: Answers["matchUnit"], a: Answers): Partial<Answers> {
-  if (unit === a.matchUnit || a.matchLimit == null || !a.salary) return { matchUnit: unit };
-  const matchLimit =
+  const { salary } = a;
+  if (unit === a.matchUnit || !salary) return { matchUnit: unit };
+  const convert = (limit: number) =>
     unit === "dollars"
-      ? Math.round(a.salary * a.matchLimit) / 100
+      ? Math.round(salary * limit) / 100
       : // Not rounded, so switching back gives the same dollars.
-        (a.matchLimit / a.salary) * 100;
-  return { matchUnit: unit, matchLimit };
+        (limit / salary) * 100;
+  return {
+    matchUnit: unit,
+    ...(a.matchLimit != null && { matchLimit: convert(a.matchLimit) }),
+    ...(a.nextMatchLimit != null && { nextMatchLimit: convert(a.nextMatchLimit) }),
+  };
 }
 
-/** The most the employer can add in a year. Pay above the yearly limit isn't matched. */
-function mostAdded(a: Answers): number | null {
-  if (!a.match || !a.matchLimit || !a.salary) return null;
-  const pay = Math.min(a.salary, limits(TAX_YEAR).compensation);
-  const matched = a.matchUnit === "percent" ? (pay * a.matchLimit) / 100 : a.matchLimit;
-  return (Math.min(matched, pay) * a.match) / 100;
+/** Each step of the match for a full year. Pay above the yearly limit isn't matched. */
+export function matchSteps(a: Answers): MatchDollars[] {
+  if (!hasMatch(a)) return [];
+  const pay = Math.min(a.salary ?? 0, limits(TAX_YEAR).compensation);
+  const step = (rate: number | null, limit: number | null) => ({
+    rate: (rate ?? 0) / 100,
+    upTo: a.matchUnit === "percent" ? (pay * (limit ?? 0)) / 100 : (limit ?? 0),
+  });
+  const next = hasNextMatch(a) ? [step(a.nextMatch, a.nextMatchLimit)] : [];
+  return [step(a.match, a.matchLimit), ...next];
 }
+
+/** The most the employer can add in a year. */
+function mostAdded(a: Answers): number | null {
+  if (!hasMatch(a) || !a.salary) return null;
+  return matchOn(Math.min(a.salary, limits(TAX_YEAR).compensation), matchSteps(a));
+}
+/** What closes the second step, and forgets what was typed there. */
+export const NO_NEXT_MATCH = {
+  isNextMatchOpen: false,
+  nextMatch: null,
+  nextMatchLimit: null,
+} satisfies Partial<Answers>;
 
 const orRemove = (isSaved: boolean, what: string) =>
   isSaved ? `or choose “Remove ${what}”` : "or leave it blank";
+
+const OR_REMOVE_STEP = "or choose “Remove second step”";
 
 type Ask<T> = (a: Answers, saved: Answers) => T;
 export const MATCH_AND_PLAN: {
   match: Ask<NumberQuestion>;
   matchLimit: Ask<NumberQuestion>;
+  nextMatch: Ask<NumberQuestion>;
+  nextMatchLimit: Ask<NumberQuestion>;
   plan: Ask<NumberQuestion>;
   planDiscount: Ask<NumberQuestion>;
   planShares: Ask<ChoiceQuestion>;
@@ -152,7 +205,9 @@ export const MATCH_AND_PLAN: {
       hint: !a.k401
         ? "Nothing is matched until you put money in a 401(k)."
         : most != null
-          ? `At most ${dollars(most)} a year from your employer.`
+          ? a.isNextMatchOpen
+            ? undefined // The second step's limit says it for both.
+            : `At most ${dollars(most)} a year from your employer.`
           : "For “50% up to 6% of salary”, enter 50 above and 6 here.",
       units: {
         id: "matchUnit",
@@ -174,6 +229,38 @@ export const MATCH_AND_PLAN: {
           },
         ],
       },
+    };
+  },
+  nextMatch: () => ({
+    kind: "number",
+    id: "nextMatch",
+    label: "How much it adds after that",
+    after: "%",
+    most: 1000,
+    example: "50",
+    isAmount: true,
+    notZero: `Enter more than 0, ${OR_REMOVE_STEP}.`,
+    required: `Enter an amount, ${OR_REMOVE_STEP}.`,
+  }),
+  nextMatchLimit: (a) => {
+    const isPercent = a.matchUnit === "percent";
+    const most = hasNextMatch(a) ? mostAdded(a) : null;
+    return {
+      kind: "number",
+      id: "nextMatchLimit",
+      label: isPercent ? "On how much more of your salary" : "On how much more of what you put in",
+      ...(isPercent ? { after: "%" as const } : { before: "$" as const }),
+      most: isPercent ? 100 : 1e6,
+      example: isPercent ? "2" : "2,000 or 2k",
+      isAmount: true,
+      notZero: `Enter more than 0, ${OR_REMOVE_STEP}.`,
+      required: `Enter a limit, ${OR_REMOVE_STEP}.`,
+      hint:
+        most != null
+          ? `At most ${dollars(most)} a year from your employer, with both steps.`
+          : isPercent
+            ? "For “then 50% of the next 2%”, enter 50 above and 2 here."
+            : undefined,
     };
   },
   plan: (a, saved) => {

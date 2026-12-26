@@ -950,6 +950,35 @@ test.describe("a 401(k) match", () => {
     // $12,500 of salary and $375 of match, counted once.
     await expect(total(page, "Total pay")).toContainText("$12,880");
   });
+  test("can have a second step", async ({ page }) => {
+    await start(page, "100000", "TX");
+    await add(page, "401(k)", "Share of salary you put in", "5");
+    await open(page, "401(k) match");
+    await field(page, ADDS).fill("100");
+    await field(page, LIMIT).fill("3");
+    await button(page, "Add a second step").click();
+    const [next, more] = ["How much it adds after that", "On how much more of your salary"];
+    await expect(field(page, next)).toBeFocused();
+    await expect(editor(page).getByRole("textbox")).toHaveCount(4);
+    await button(page, "Done").click();
+    await expect(page.getByText(/^Enter an amount, or choose “Remove second step”/)).toBeVisible();
+    await field(page, next).fill("50");
+    await field(page, more).fill("2");
+    await expect(
+      page.getByText("At most $4,000 a year from your employer, with both steps."),
+    ).toBeVisible();
+    await button(page, "Done").click();
+    await page.getByRole("radio", { name: "Yearly" }).check({ force: true });
+    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$4,000");
+    await page.reload();
+    await part(page, "match").click();
+    await expect(field(page, more)).toHaveValue("2");
+    await button(page, "Remove second step").click();
+    await expect(field(page, next)).toHaveCount(0);
+    await expect(button(page, "Add a second step")).toBeFocused();
+    await button(page, "Done").click();
+    await expect(part(page, "match")).toContainText("$3,000");
+  });
   test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {
     await start(page);
     await add(page, "401(k)", "Share of salary you put in", "10");
