@@ -29,7 +29,7 @@ export const isNotReal = (lines: string[]) =>
   lines.some((l) => NOT_REAL.test(l) || PRETEND_HEADING.test(l));
 
 const SUBJECT =
-  "offers?|positions?|roles?|jobs?|openings?|letters?|requisitions?|headcount|start date";
+  "offers?|positions?|roles?|jobs?|openings?|letters?|requisitions?|headcount|start date|documents?|versions?";
 const ENDED =
   "withdr[ae]wn?|withdrew|rescind(?:ed|ing)|revok(?:ed|ing)|retract(?:ed|ing)|cancell?(?:ed|ing)|void(?:ed)?|expired|lapsed|filled|eliminated|closed|pulled|paused|suspended|frozen|deferred|postponed|declined|superseded|replaced|delayed|pushed back|on hold|off the table|not (?:yet )?(?:approved|final(?:ized)?|authorized)|no longer";
 const OFF = new RegExp(
@@ -53,6 +53,31 @@ const OFF = new RegExp(
   ].join("|"),
   "i",
 );
+/** A stamp or a status, which stands alone: "VOID", "Status: lapsed", "Expired - do not sign". */
+const STAMP = new RegExp(
+  [
+    "^\\W*(?:(?:offer|letter|document|current)? ?(?:status|state)\\W+)?(?:void(?:ed)?|superseded|replaced(?: (?:by|with))|expired|lapsed|withdrawn|rescinded|revoked|cancell?ed|declined|obsolete|archived|inactive)\\b(?! (?:if|after|unless|when|holidays?|checks?))",
+    "\\b(?:do not|don't) (?:sign|use|rely on|return|act on)\\b(?! (?:until|before|if))",
+    "\\b(?:obsolete|outdated|out[- ]of[- ]date|no longer current|audit (?:purposes|copy|trail)|historical (?:copy|record|purposes)|superseded (?:copy|version|letter))\\b",
+    "\\b(?:did not|didn't|never) (?:receive|get|sign|return|respond|hear)\\b[^.;]{0,40}\\b(?:signature|signed|acceptance|response|reply|answer|time|deadline|back|it)\\b",
+    "\\b(?:was|were) (?:only )?(?:open|valid|good|available) (?:for \\w+ )?(?:until|through|for|till)\\b",
+    // Said of this letter, or the one below.
+    `\\b(?:offer|letter|envelope|document|version|copy|one)\\b[^.;]{0,30}?\\b(?:replaced (?:by|with)|voided|inactive|retracted|terminated|rejected|scrapped|(?:auto\\w+ )?withdrawn|has ended|is over)\\b`,
+    "\\b(?:status|state|outcome|result)\\b[^.;]{0,30}?[:=>][^.;]{0,20}?(?:expired|void|retracted|rejected|declined|withdrawn|inactive|closed|cancell?ed|superseded|rescinded|lapsed)",
+    "\\bwithdrawal of (?:\\w+ ){0,3}offer\\b|\\b(?:rejected|declined) by\\b|\\bcandidate's (?:decline|withdrawal|rejection)\\b|\\bbacked out\\b",
+    "\\bnot (?:the )?current(?: version)?\\b(?! (?:employ|work))|\\bno longer (?:in (?:effect|force)|works?|valid|active)\\b|\\breplaced in full\\b",
+    "\\bdeadline (?:to \\w+ )?(?:has )?(?:passed|come and gone)\\b|\\b(?:time|days?|clock) (?:has )?r[au]n out\\b|\\bnot signed in time\\b|\\bnot (?:something )?you can still\\b",
+    "\\b(?:newer|later|more recent|updated|amended) (?:letter|offer|version|one)\\b[^.;]{0,20}\\b(?:has|have|took|taken|is|was)\\b|\\brather than this (?:one|letter)\\b|\\bfresh offer\\b",
+    "\\b(?:stay|staying|remain) (?:with|at) your (?:current|present) (?:employer|company|job)\\b|\\bturn(?:ing)? down (?:this|the|our|your)\\b|\\bclosed out\\b",
+    "\\b(?:job|role|position|offer|arrangement) (?:\\w+ )?(?:isn't happening|is not happening|(?:to be )?at an end|has ended|below has)\\b|\\b(?:arrangement|offer) below to be at an end\\b",
+    "\\b(?:tore|torn) up\\b|\\bscrapped\\b|\\bremoved this offer\\b|\\b(?:the )?old one\\b|\\boriginal (?:letter|offer) below\\b",
+    "\\bS ?U ?P ?E ?R ?S ?E ?D ?E ?D\\b|\\bV O I D\\b|\\bE X P I R E D\\b",
+  ].join("|"),
+  "i",
+);
+/** Shouted anywhere, as only a stamp is. */
+const SHOUTED =
+  /\b(?:VOID|SUPERSEDED|EXPIRED|LAPSED|WITHDRAWN|RESCINDED|REVOKED|CANCELL?ED|DECLINED|OBSOLETE)\b(?! (?:IF|AFTER|UNLESS|WHEN))/;
 /** What could happen, or the usual small print, which says nothing about now. */
 const COULD =
   /\b(?:if|unless|may(?! \d)|until|reserves?|should you|in the event|might|could)\b|\bwill (?!not\b|no\b)/i;
@@ -70,7 +95,9 @@ const OVER = new RegExp(
   "i",
 );
 export const isOff = (statements: string[]) =>
-  statements.some((s) => (OFF.test(s) && !COULD.test(s)) || OVER.test(s));
+  statements.some(
+    (s) => ((OFF.test(s) || STAMP.test(s)) && !COULD.test(s)) || SHOUTED.test(s) || OVER.test(s),
+  );
 
 /** Waiting on a yes from someone. Stock always waits for the board, so that doesn't count. */
 const WAITING =

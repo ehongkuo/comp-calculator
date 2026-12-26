@@ -14,7 +14,7 @@ import { hasOddYear } from "./year";
 
 const PAYSTUB = [
   /pay(?:roll)? ?period|period (?:begin|start|end)/i,
-  /\bytd\b|year[- ]to[- ]date/i,
+  /\by-?t-?d\b|year[- ]to[- ]date/i,
   /\bnet pay\b|\btake[- ]home pay\b/i,
   /\bgross (?:pay|earnings)\b/i,
   /earnings statement|pay ?(?:stub|slip|check)|pay statement|(?:check|pay|advice) date/i,
@@ -153,7 +153,7 @@ const UNUSUAL = "It may not be your usual amount.";
 /** Whether a year so far is several paychecks just like this one. */
 const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
 const PRINTED =
-  /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
+  /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)|\bannual base(?=\s*:)/i;
 /** "Base salary: 124,800.00 per year" and "Compensation: $104,000/year". */
 const SAID_YEARLY =
   /(?:^|\t)(?:(?:base|pay|regular) )?(?:salary|compensation|rate)\s*:?\s*\$? ?(\d{2,3},\d{3}(?:\.\d\d)?) ?(?:per year|a year|\/ ?(?:yr|year)|annual(?:ly)?)(?=\t|$)/i;
@@ -225,6 +225,13 @@ export function readPaystub(lines: Line[]): Reading {
     !!paychecks &&
     !isShort &&
     (hours ? isFullPeriod(hours, paychecks, all) : isRepeated || saysFull(lines));
+  // Paid by the hour, with nothing to show the hours are always the same.
+  const isHourly =
+    regular.some((r) => r.amounts.rate != null && r.amounts.rate < 500) &&
+    (!isRepeated ||
+      rows.some(
+        (r) => isPaid(r) && /\b(?:overtime|o\/?t|shift|differential|double ?time)\b/i.test(r.label),
+      ));
   const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
@@ -276,7 +283,9 @@ export function readPaystub(lines: Line[]): Reading {
     doubt("salary", "It may be for a full-time schedule, not what you’re paid.");
   if (saysTwo) doubt("salary", "The yearly salary and this paycheck don’t agree.");
   else if (!printed.length && base.length) {
-    if (worked)
+    if (worked && isHourly)
+      doubt("salary", "It’s paid by the hour, and we don’t know how many hours.");
+    else if (worked)
       findings.push({
         id: "salary",
         value: dollars(worked),
@@ -483,7 +492,7 @@ const NAMED = Object.entries(STATES).map(([code, name]) => ({
   name: new RegExp(`^${name}\\b`, "i"),
   // Capitals only, since "in", "or" and "me" are words too.
   first: new RegExp(`^${code}\\b`),
-  last: new RegExp(`[-: (]${code}\\)?$`),
+  last: new RegExp(`[-: (]${code}\\)?$|^state (?:income )?tax\\W+${name}$`),
 }));
 /** The state a tax line is for, such as "CA State Income Tax", "Oregon Withholding" or "State Tax - NJ". */
 const stateTaxed = (label: string) =>
