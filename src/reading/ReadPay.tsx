@@ -5,7 +5,7 @@ import { usePay } from "../storage/usePay";
  * The way in: one small link below the flow, off the first screen, which can't hold any more (first-visit.spec.ts).
  * Everything behind it loads when it's pressed, so the first load stays as it was.
  */
-export function ReadPay() {
+export function ReadPay({ onAdded }: { onAdded: () => void }) {
   const [Reader, setReader] = useState<ComponentType<{ onClose: (added: number) => void }>>();
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -37,8 +37,10 @@ export function ReadPay() {
           onClose={(count) => {
             setIsOpen(false);
             setAdded(count);
+            if (!count) return;
+            onAdded();
             // What they came to see is at the top.
-            if (count) scrollTo({ top: 0, behavior: "instant" });
+            scrollTo({ top: 0, behavior: "instant" });
           }}
         />
       )}

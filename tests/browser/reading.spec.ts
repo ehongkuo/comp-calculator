@@ -10,6 +10,8 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const box = (page: Page, name: string) => dialog(page).getByRole("checkbox", { name });
 const trouble = (page: Page) => dialog(page).getByRole("alert");
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem("comp-calculator"));
+const result = (page: Page) => page.getByRole("heading", { name: /of your next \$1,000$/ });
+const next = (page: Page) => page.getByRole("region", { name: "What to look at next" });
 const picture = (page: Page, name: string) =>
   page.screenshot({ path: `screenshots/reading-${name}-${page.viewportSize()?.width}px.png` });
 
@@ -122,7 +124,12 @@ test("reads a paystub with the network off, and saves only what’s ticked", asy
   await picture(page, "3-paystub");
   await button(page, "Add 3 values").click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /of your pay goes to taxes$/ })).toBeInViewport();
+  await expect(result(page)).toBeInViewport();
+  await expect(result(page)).toHaveText(/^You’d keep/);
+  // The first thing the document didn't answer.
+  await expect(next(page).getByRole("heading")).toHaveText(
+    "What happens to my stock when it arrives?",
+  );
   await expect(page.getByText("Added 3 values to your pay.")).toBeAttached();
   await picture(page, "4-added");
 
@@ -202,7 +209,8 @@ test("reads an offer letter, asks for a share price, and leaves what’s unclear
   expect(await saved(page)).toBeNull();
   await price.fill("40");
   await button(page, "Add 5 values").click();
-  await expect(page.getByRole("heading", { name: /of your pay goes to taxes$/ })).toBeVisible();
+  await expect(result(page)).toHaveText(/^You’d keep/);
+  await expect(next(page).getByRole("heading")).toHaveText("What if the share price drops?");
   const { jobs } = JSON.parse((await saved(page)) ?? "");
   expect(jobs[0].sharePrice).toEqual({ value: 40, source: "typed" });
   expect(jobs[0].pay.map((p: { kind: string }) => p.kind)).toEqual([
@@ -214,6 +222,58 @@ test("reads an offer letter, asks for a share price, and leaves what’s unclear
     value: { unit: "shares", amount: 6000 },
     source: "document",
   });
+});
+
+const paste = async (page: Page, text: string, ...names: string[]) => {
+  await button(page, WAY_IN).click();
+  await page.getByLabel("Or paste its text").fill(text);
+  await button(page, "Read this text").click();
+  for (const name of names) await box(page, name).check();
+  await button(page, names.length === 1 ? "Add 1 value" : `Add ${names.length} values`).click();
+  await expect(dialog(page)).toHaveCount(0);
+};
+
+test("a document with no state shows a result before state tax, and asks for the state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await paste(page, "Base salary: $170,000\nTarget bonus: 10%", "Yearly salary", "Yearly bonus");
+  await expect(result(page)).toHaveText(/^Before state tax/);
+  await expect(page.getByLabel("Yearly salary")).toHaveValue("170,000");
+  const state = page.getByLabel("State you work in");
+  await expect(state).toBeInViewport();
+  await expect(state).toHaveValue("");
+  await expect(next(page).getByRole("heading")).toHaveCount(0);
+  await picture(page, "6-no-state");
+  await state.selectOption("CA");
+  await expect(result(page)).toHaveText(/^You’d keep/);
+  await expect(next(page).getByRole("heading")).toHaveText(
+    "What happens to my stock when it arrives?",
+  );
+});
+
+test("a document with no salary keeps the sample, with what it did say filled in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await paste(page, "Location: Austin, TX", "State you work in");
+  await expect(page.getByRole("heading", { name: /^Sample: / })).toBeInViewport();
+  await expect(page.getByLabel("State you work in")).toHaveValue("TX");
+  await page.getByLabel("Yearly salary").fill("150000");
+  await expect(result(page)).toHaveText(/^You’d keep/);
+});
+
+test("adding from a document puts the headline back to all their pay", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Yearly salary").fill("150000");
+  await page.getByLabel("State you work in").selectOption("CA");
+  const before = await result(page).textContent();
+  await paste(page, "RSUs: $90,000\nThe RSUs vest over four years.", "Stock grant");
+  await button(page, "Drop it 30%").click();
+  await expect(page.locator("#money-flow-title")).toHaveText(/30%/);
+  await paste(page, "Base salary: $170,000", "Yearly salary");
+  await expect(result(page)).toHaveText(/^You’d keep/);
+  expect(before).toMatch(/^You’d keep/);
 });
 
 test("pasted text works by keyboard, and says what it would replace", async ({ page }) => {

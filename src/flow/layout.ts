@@ -10,6 +10,8 @@ export const BAR = 12;
 /** Room for the end labels, to the right of their bars. */
 const END_LABEL = 190;
 const LABEL = 52;
+/** One more line, for the mark under the amount of something that comes in. A ribbon rises where a longer line would go. */
+export const MARK = 20;
 /** How far a ribbon runs level first, so it doesn't rise through the label above its part. */
 const LEVEL = 84;
 /** Closer than this, there's no room for the level part and the curve. */
@@ -20,8 +22,15 @@ const GROUP = 20;
 const TALLEST = 300;
 
 /** `most` is the total that fills the height. `text` is how much larger than normal the person's text is. */
-export function layout(flow: Flow, width: number, most: number, text = 1): Layout {
+export function layout(
+  flow: Flow,
+  width: number,
+  most: number,
+  text = 1,
+  marked: PartId[] = [],
+): Layout {
   const [label, gap, group] = [LABEL * text, GAP * text, GROUP * text];
+  const mark = (id: PartId) => (marked.includes(id) ? MARK * text : 0);
   const px = (value: number) => (value / Math.max(1, most)) * TALLEST;
   const x = {
     in: 0,
@@ -56,6 +65,7 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
   y = label;
   for (const id of shown(flow, INS)) {
     if (id === "vesting") continue;
+    y += mark(id);
     place(id, x.in, y);
     y += px(flow.parts[id]) + label;
   }
@@ -64,7 +74,7 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
     // Level with the stock they keep, so that ribbon runs straight across.
     const kept = boxes.get("stock");
     const bottom = kept ? kept.y + kept.height : endsBottom;
-    place("vesting", x.in, Math.max(y + group, bottom - px(flow.parts.vesting)));
+    place("vesting", x.in, Math.max(y + group + mark("vesting"), bottom - px(flow.parts.vesting)));
   }
   const taxes = TAXES.flatMap((id) => boxes.get(id) ?? []);
   // Level with the first tax, so no ribbon rises through the label above.
