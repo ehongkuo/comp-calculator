@@ -471,7 +471,7 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   await button(page, "Done").click();
   const assumed = page.getByRole("region", { name: "We assumed" });
   const said = isPhone(page)
-    ? ["Bonus paid Start of March", "This year’s stock All at the end"]
+    ? ["Bonus paid Start of March", "This year’s stock All at year’s end"]
     : [
         "your bonus is paid at the start of March",
         "all of this year’s stock arrives at the end of the year",

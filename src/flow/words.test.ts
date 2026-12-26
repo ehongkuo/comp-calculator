@@ -611,7 +611,7 @@ describe("when a move makes the day something is paid matter", () => {
     expect(notes(what, years[1] as Year).join()).not.toMatch(/bonus as paid|stock arrives/);
   });
   test("the stock's date is worth thousands", () => {
-    // $250,000 in the first year, and a move from Texas on December 2. All at the end, New York taxes all of it.
+    // $250,000 in the first year, and a move from Texas on December 2. All at year’s end, New York taxes all of it.
     // Every 3 months, it taxes only the last quarter.
     const tax = (months: number[]) => {
       const what = moving(

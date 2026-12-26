@@ -430,7 +430,7 @@ function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, 
   if (when === "yearEnd")
     return [
       "This year’s stock",
-      "All at the end",
+      "All at year’s end",
       "all of this year’s stock arrives at the end of the year",
     ];
   if (when === "every3Months")
