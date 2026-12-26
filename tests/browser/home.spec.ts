@@ -195,10 +195,13 @@ test.describe("changing answers", () => {
     await expect(editor(page)).toContainText("$1,500 a month");
     if (isPhone(page)) {
       // The bar they tapped stays in view above the questions.
-      const bar = await part(page, "Bonus").boundingBox();
-      const panel = await editor(page).boundingBox();
-      expect(bar?.y).toBeGreaterThanOrEqual(0);
-      expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(panel?.y ?? 0);
+      // The page scrolls to it a frame after the questions open.
+      await expect(async () => {
+        const bar = await part(page, "Bonus").boundingBox();
+        const panel = await editor(page).boundingBox();
+        expect(bar?.y).toBeGreaterThanOrEqual(0);
+        expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(panel?.y ?? 0);
+      }).toPass({ timeout: 1000 });
     }
     await picture(page, "5-editing");
     await expectSound(page);
