@@ -52,8 +52,9 @@ export function tell(told: Told): Story {
   const { now, period, price, last, missing } = told;
   const was = price?.was ?? last?.was;
   const cash = was ? takeHome(now) - takeHome(was) : 0;
-  const than = price ? "before" : last && WITHOUT[last.added];
-  const note = cash && than ? `${less(cash)} ${per(period)} than ${than}` : null;
+  const than = last && WITHOUT[last.added];
+  // One comparison at a time: a moved price has its own in the title.
+  const note = cash && than && !price ? `${less(cash)} ${per(period)} than ${than}` : null;
   const story =
     (price && tellPrice(now, price, period)) ?? (last && tellAdded(told, last, cash)) ?? null;
   const { title, text } = story ?? tellPay(told);

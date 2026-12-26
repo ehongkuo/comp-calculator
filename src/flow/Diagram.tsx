@@ -1,5 +1,5 @@
 import { type Flow, isShown, PART_IDS, PARTS, type PartId, type Period, trace } from "./flow";
-import { BAR, layout } from "./layout";
+import { BAR, layout, MARK } from "./layout";
 import type { Picture } from "./useMotion";
 import { amount, label, per, share } from "./words";
 
@@ -29,9 +29,14 @@ const repeatsSalary = ({ parts }: Flow) => !isShown(Math.abs(parts.cashPay - par
 
 export function Diagram(props: Drawn & { width: number; text: number }) {
   const { picture, marks, selected, onSelect, width, text } = props;
-  const { boxes, ribbons, height } = layout(picture.flow, width, picture.tallest, text);
+  const { boxes, ribbons, height } = layout(
+    picture.flow,
+    width,
+    picture.tallest,
+    text,
+    PART_IDS.filter((id) => marks[id]),
+  );
   const on = selected && trace(picture.flow, selected);
-  const above = 44 * text;
   return (
     <fieldset className="flow-diagram" aria-label="Where the money goes" style={{ height }}>
       <svg width={width} height={height} aria-hidden="true">
@@ -63,7 +68,9 @@ export function Diagram(props: Drawn & { width: number; text: number }) {
         .filter((b) => b.id !== "cashPay" || !repeatsSalary(picture.flow))
         .toSorted((a, b) => PART_IDS.indexOf(a.id) - PART_IDS.indexOf(b.id))
         .map((b) => {
-          const isEnd = PARTS[b.id].side === "out";
+          const { side } = PARTS[b.id];
+          const isEnd = side === "out";
+          const above = (44 + (side === "in" && marks[b.id] ? MARK : 0)) * text;
           return (
             <button
               key={b.id}
@@ -71,6 +78,7 @@ export function Diagram(props: Drawn & { width: number; text: number }) {
               data-part={b.id}
               aria-pressed={selected === b.id}
               data-end={isEnd || undefined}
+              data-in={side === "in" || undefined}
               data-off={(on && !on.has(b.id)) || undefined}
               onClick={() => onSelect(b.id)}
               style={

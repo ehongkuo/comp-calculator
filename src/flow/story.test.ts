@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
-import { amounts, keepOfNext, takeHome, type Year, yearsSoFar } from "./flow";
+import { amounts, income, keepOfNext, takeHome, totalPay, type Year, yearsSoFar } from "./flow";
 import { type Added, tell } from "./story";
 import { estimates, guesses, share, whenPaid } from "./words";
 
@@ -158,6 +158,8 @@ describe("what the last answer did", () => {
     const { story } = told(person, what, { last, price: -30 });
     expect(story.title).toMatch(/^With shares 30% lower, you keep \$[\d,]+ less a month$/);
     expect(story.text).toContain("Stock is worth $1,250 less");
+    // The title is the one comparison. A second one beside take-home could point the other way.
+    expect(story.note).toBeNull();
   });
 });
 
@@ -195,4 +197,13 @@ test("each part's percent of the pay", () => {
   expect(share("salary", year.flow)).toBe("91%");
   expect(share("bonus", year.flow)).toBe("9%");
   expect(share("fromSavings", year.flow)).toBeNull();
+});
+
+test("total pay leaves out money from savings, like the percents beside it", () => {
+  const spender: Person = { ...person, monthlySpending: typed(12000) };
+  const { year, now } = told(spender, job("TX", salary(150000)));
+  expect(now.fromSavings).toBeGreaterThan(0);
+  // $150,000 a year is $12,500 a month.
+  expect(totalPay(now)).toBe(12500);
+  expect(income(year.flow)).toBeCloseTo(150000, 0);
 });

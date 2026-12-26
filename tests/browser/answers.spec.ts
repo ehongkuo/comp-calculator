@@ -320,7 +320,7 @@ async function expectClearLabels(page: Page) {
         const svg = document.querySelector(".flow-diagram svg")?.getBoundingClientRect();
         return [...document.querySelectorAll(".flow-diagram button")].flatMap((label) => {
           // The letters themselves, without the space above and below them.
-          const lines = [...label.querySelectorAll(":scope > span, small")].map((e) => {
+          const lines = [...label.querySelectorAll(":scope > span, em, small")].map((e) => {
             const all = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
             const text: DOMRect[] = [];
             while (all.nextNode()) {
@@ -361,6 +361,11 @@ test("no ribbon crosses a label", async ({ page }) => {
   await start(page);
   await expectClearLabels(page);
   await add(page, "Bonus", BONUS, "10");
+  await expectClearLabels(page);
+  await page.evaluate(() => localStorage.clear());
+  await start(page);
+  await add(page, "Sign-on cash", "Sign-on or relocation cash", "30000");
+  await expect(part(page, "oneTimeCash").locator("em")).toBeVisible();
   await expectClearLabels(page);
   await page.evaluate(() => localStorage.clear());
   await fullJob(page);
@@ -544,6 +549,30 @@ test("the three totals follow the year, the time period and the share price", as
   await expect(total(page, "Total pay")).toContainText("$17,420");
   const dropped = await read();
   expect(dropped[1]).toBeLessThan(month[1] ?? 0);
+});
+
+test("money from savings isn't pay", async ({ page }) => {
+  await start(page, "150000", "TX");
+  await part(page, "cash").click();
+  await field(page, "Monthly spending").fill("12000");
+  await button(page, "Done").click();
+  await expect(part(page, "fromSavings")).toBeVisible();
+  await expect(total(page, "Total pay")).toContainText("$12,500");
+  await page.evaluate(() => localStorage.clear());
+  await start(page, "24000", "TX");
+  await add(page, "Stock", STOCK, "2000000");
+  await expect(part(page, "fromSavings")).toBeVisible();
+  // $2,000 of salary and $41,670 of stock.
+  await expect(total(page, "Total pay")).toContainText("$43,670");
+});
+
+test("an amount too small to show is worded the same in the totals and the flow", async ({
+  page,
+}) => {
+  await start(page, "100", "TX");
+  await field(page, "Yearly salary").blur();
+  await expect(part(page, "taxes")).toContainText("Under $10");
+  await expect(total(page, "Taxes")).toContainText("Under $10");
 });
 
 test("less take-home says why, beside the amount", async ({ page }) => {

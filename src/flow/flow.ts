@@ -352,7 +352,9 @@ export function trace(flow: Flow, id: PartId): Set<PartId> {
 export type Period = "month" | "year";
 export type Amounts = Record<PartId, number> & { total: number };
 /** Cash that reaches the bank account, before any spending. Below zero when savings and taxes take more than the cash. */
-export const takeHome = (a: Amounts) => a.cash + a.spending - a.fromSavings;
+export const takeHome = (a: Record<PartId, number>) => a.cash + a.spending - a.fromSavings;
+/** What comes in without money taken from savings, since that isn't pay. Matches `income`, rounded. */
+export const totalPay = (a: Amounts) => a.total - a.fromSavings;
 
 /** The rounded amounts to show. What comes in, and where it goes, each add up to the same total exactly. */
 export function amounts(flow: Flow, period: Period): Amounts {

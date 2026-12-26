@@ -2,12 +2,15 @@ import {
   type Amounts,
   type Flow,
   INS,
+  income,
+  isShown,
   type NoStateTax,
   type PartId,
   type Period,
   takeHome,
+  totalPay,
 } from "./flow";
-import { dollars, per, percent } from "./words";
+import { amount, dollars, per, percent, pool } from "./words";
 
 /** The three numbers everything else explains. They match the flow for the same year, period and share price. */
 export function Totals(props: {
@@ -21,14 +24,18 @@ export function Totals(props: {
 }) {
   const { flow, shown, period, marks, missing, note } = props;
   const home = takeHome(shown);
-  const { cash, spending, fromSavings } = flow.parts;
+  const { taxes } = flow.parts;
+  const homeExact = takeHome(flow.parts);
+  /** The same words as the flow for an amount too small to round up to anything. */
+  const say = (value: number, exact: number) =>
+    value === 0 && isShown(exact) ? amount(0, period) : dollars(value);
   const taxMark = missing ? "no state tax yet" : marks.has("taxes") && "estimate";
   return (
     <dl className="flow-totals">
       <div>
-        <dt>Total pay</dt>
+        <dt>Total {pool(flow)}</dt>
         <dd>
-          <b>{dollars(shown.total)}</b>{" "}
+          <b>{say(totalPay(shown), income(flow))}</b>{" "}
           <small>
             {per(period)}
             {INS.some((id) => marks.has(id)) && <em> estimate</em>}
@@ -38,15 +45,15 @@ export function Totals(props: {
       <div>
         <dt>Taxes</dt>
         <dd>
-          <b>{dollars(shown.taxes)}</b> <span>{percent(flow.parts.taxes, flow)}</span>
+          <b>{say(shown.taxes, taxes)}</b> <span>{percent(taxes, flow)}</span>
           {taxMark && <small>{taxMark}</small>}
         </dd>
       </div>
       <div>
         <dt>Take-home</dt>
         <dd>
-          <b>{dollars(home)}</b>{" "}
-          {home > 0 && <span>{percent(cash + spending - fromSavings, flow)}</span>}
+          <b>{say(home, homeExact)}</b>{" "}
+          {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
           {note && <small>{note}</small>}
         </dd>
       </div>
