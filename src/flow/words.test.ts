@@ -568,19 +568,92 @@ test("the state taxes say whether it was a move, an earlier job or both", () => 
   expect(says(earlier, move)).toContain("New York, for two jobs and a move.");
 });
 
-test("a year with a move says when the bonus counts", () => {
+describe("when a move makes the day something is paid matter", () => {
   const bonus: Piece = {
     kind: "bonus",
     id: "bonus",
     amount: typed({ unit: "percent", amount: 10 }),
     paidInMonth: null,
   };
-  const places = [place("CA", null, null), place("NY", null, "2027-03-20")];
-  const what = job({ start: typed("2026-09-01"), places, pay: [salary, bonus] });
-  const [first] = yearsOf(person, what).map((y) => notes(what, y).join()) as string[];
-  expect(first).toContain("We count the bonus as paid at the start of March.");
-  const stays = job({ pay: [salary, bonus] });
-  expect(notes(stays, yearsOf(person, stays)[0] as Year).join()).not.toContain("the bonus as paid");
+  const stock = (months: number[], amount = 250000): Piece => ({
+    kind: "stockGrant",
+    id: "stock",
+    total: typed({ unit: "dollars", amount }),
+    grantPrice: null,
+    start: null,
+    vesting: typed(months.map((m) => ({ monthsAfterStart: m, percent: 100 / months.length }))),
+  });
+  const city = (start: string) => ({
+    ...place("NY", null, start),
+    livesInNewYorkCity: typed(true),
+  });
+  const moving = (pay: Piece[], places: Place[], start = "2026-09-01") =>
+    job({ start: typed(start), places, pay: [salary, ...pay] });
+  const timed = (what: Job, year: Year | undefined, who = person) =>
+    guesses(who, what, year as Year).flatMap((g) => (g.asks && !g.asks.topic ? [g.text] : []));
+  const BONUS = "your bonus is paid at the start of March";
+  const AT_END = "all of this year’s stock arrives at the end of the year";
+
+  test("both dates are listed, before the guesses that matter less, and explained", () => {
+    const what = moving([bonus, stock([12, 24])], [place("CA", null, null), city("2027-03-20")]);
+    const years = yearsOf(person, what);
+    expect(timed(what, years[0])).toEqual([BONUS, AT_END]);
+    expect(guesses(person, what, years[0] as Year)[0]?.text).toBe(BONUS);
+    const said = notes(what, years[0] as Year);
+    expect(said).toContain(
+      "We count the bonus as paid at the start of March. If the real date is on the other side of a move, its state and city tax changes.",
+    );
+    expect(said).toContain(
+      "We assume all of this year’s stock arrives at the end of the year. If some really arrives on the other side of a move, its state and city tax changes, which can be thousands of dollars.",
+    );
+    // The year after, the move is over.
+    expect(timed(what, years[1])).toEqual([]);
+    expect(notes(what, years[1] as Year).join()).not.toMatch(/bonus as paid|stock arrives/);
+  });
+  test("the stock's date is worth thousands", () => {
+    // $250,000 in the first year, and a move from Texas on December 2. All at the end, New York taxes all of it.
+    // Every 3 months, it taxes only the last quarter.
+    const tax = (months: number[]) => {
+      const what = moving(
+        [stock(months)],
+        [place("TX", null, null), city("2026-12-02")],
+        "2026-01-01",
+      );
+      const [first] = yearsOf(person, what) as [Year];
+      return [Math.round(first.flow.parts.state + first.flow.parts.city), ...timed(what, first)];
+    };
+    expect(tax([12])).toEqual([27290, AT_END]);
+    expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
+  });
+  test("nothing is added without a move that changes the tax", () => {
+    const pay = [bonus, stock([12])];
+    for (const places of [
+      [place("CA", null, null)],
+      [place("TX", null, null), place("FL", null, "2027-01-15")],
+      [place("CA", null, null), place("CA", null, "2027-01-15")],
+    ]) {
+      const what = moving(pay, places);
+      expect(timed(what, yearsOf(person, what)[0])).toEqual([]);
+    }
+    // Pay that isn't there has no date.
+    const what = moving([], [place("CA", null, null), city("2027-01-15")]);
+    expect(timed(what, yearsOf(person, what)[0])).toEqual([]);
+  });
+  test("a real year before any stock says when the first comes", () => {
+    const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });
+    const what = moving([stock([12, 24])], [place("CA", null, null), city("2026-11-10")]);
+    const [calendar] = yearsOf(who, what);
+    expect(timed(what, calendar, who)).toEqual(["the first stock arrives on Sep 1, 2027"]);
+    expect(notes(what, calendar as Year)).toContain(
+      "We assume the first stock arrives on Sep 1, 2027, so none is counted in 2026.",
+    );
+    // Starting this job somewhere else isn't a move during it.
+    const arriving = moving(
+      [stock([12])],
+      [place("CA", null, null), place("NY", null, "2025-09-01")],
+    );
+    expect(timed(arriving, yearsOf(who, arriving)[0], who)).toEqual([]);
+  });
 });
 
 test("a guess about when sign-on cash is paid names the time, and opens its question", () => {

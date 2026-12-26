@@ -427,6 +427,8 @@ test("a new first state leaves the earlier job's taxes alone, and never repeats 
   await page.reload();
   await expect(page.getByText("Sep 1, 2026 to Aug 31, 2027.", { exact: true })).toBeVisible();
   await expect(page.getByText(/You move to/)).toHaveCount(0);
+  await expect(page.locator(".answers")).toContainText("Start date");
+  await expect(page.locator(".answers")).not.toContainText("Move");
 });
 
 test("a match and a stock plan add up in every year around a move and an earlier job", async ({
@@ -458,4 +460,30 @@ test("a match and a stock plan add up in every year around a move and an earlier
   await expectYearsMatch(page, 4, 2026);
   await expectSound(page);
   await picture(page, "match-and-plan", true);
+});
+
+test("the dates we assume for a bonus and stock show beside the result only after a move", async ({
+  page,
+}) => {
+  await enterJob(page, "TX");
+  await offer(page, "Bonus");
+  await field(page, "Yearly bonus").fill("10");
+  await button(page, "Done").click();
+  const assumed = page.getByRole("region", { name: "We assumed" });
+  const said = isPhone(page)
+    ? ["Bonus paid Start of March", "This year’s stock All at the end"]
+    : [
+        "your bonus is paid at the start of March",
+        "all of this year’s stock arrives at the end of the year",
+      ];
+  for (const name of said) await expect(assumed.getByRole("button", { name })).toHaveCount(0);
+  await enterMove(page, "NY", "2026-09-15", "2027-03-10");
+  // Without opening the rest of the list.
+  for (const name of said) await expect(assumed.getByRole("button", { name })).toBeVisible();
+  await expectSound(page);
+  await picture(page, "assumed-dates", true);
+  await assumed.getByRole("button", { name: said[0] ?? "" }).click();
+  await expect(page.getByText(/^We count the bonus as paid at the start of March\./)).toBeVisible();
+  await expect(page.getByText(/^We assume all of this year’s stock arrives/)).toBeVisible();
+  await expectYearsMatch(page, 4);
 });

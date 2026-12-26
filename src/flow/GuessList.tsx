@@ -5,7 +5,10 @@ import { type Guess, rulesText, type Topic } from "./words";
 /** The rest wait behind a button so the list stays short. */
 const FIRST = 3;
 
-/** What we assumed. Tapping one opens the question that replaces it, and then it leaves the list. */
+/**
+ * What we assumed. Tapping one opens the question that replaces it, and then it leaves the list. One we have no question
+ * for opens "How we worked this out".
+ */
 export function GuessList(props: {
   guesses: Guess[];
   year: Year;
@@ -27,10 +30,10 @@ export function GuessList(props: {
           <li key={text}>
             <button
               type="button"
-              data-topic={topic}
+              data-topic={topic ?? undefined}
               // The button they pressed is gone, so focus moves to the first guess it showed.
               ref={showsAll && i === FIRST ? focusOnce : undefined}
-              onClick={() => props.onTopic(topic)}
+              onClick={() => (topic ? props.onTopic(topic) : props.onRules())}
             >
               {props.isPhone ? (
                 <>

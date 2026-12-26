@@ -195,3 +195,34 @@ test("the start date can only go once nothing counts from it", () => {
   const earlier = save(base(), EARLIER, { start: "2026-09-01", amount: "90000", state: "WA" });
   expect(removeDates(removeDates(earlier, EARLIER), START)).toEqual(base());
 });
+
+describe("a move to where they already are, once the first state changes", () => {
+  const already = () => {
+    const record = moved();
+    return write(record, "state", { ...read(record), state: "WA" });
+  };
+  test("isn't listed, and comes back with the first state", () => {
+    expect(readDates(already()).moves).toEqual([]);
+    const back = write(already(), "state", { ...read(already()), state: "CA" });
+    expect(readDates(back).moves.map((p) => p.state.value)).toEqual(["WA"]);
+  });
+  test("never gets in the way of the start date", () => {
+    expect(canRemoveDates(already(), START)).toBe(true);
+    const without = removeDates(already(), START);
+    expect(without.jobs[0]?.places).toHaveLength(1);
+    expect(statesIn(without, 1).states).toEqual(["WA"]);
+    // A later start doesn't turn it into where an earlier job was.
+    const later = save(already(), START, { start: "2027-06-01" });
+    expect(later.jobs[0]?.places).toHaveLength(1);
+    expect(save(already(), START, { start: "2026-10-01" }).jobs[0]?.places).toHaveLength(2);
+  });
+  test("gives way to a new move on its day", () => {
+    const record = save(already(), NEW_MOVE, { state: "TX", date: "2027-03-15" });
+    expect(record.jobs[0]?.places.map((p) => p.state.value)).toEqual(["WA", "TX"]);
+  });
+  test("still counts when it's between two others", () => {
+    const record = save(moved(), NEW_MOVE, { state: "TX", date: "2027-06-15" });
+    const back = save(record, NEW_MOVE, { state: "WA", date: "2027-08-15" });
+    expect(readDates(back).moves.map((p) => p.state.value)).toEqual(["WA", "TX", "WA"]);
+  });
+});

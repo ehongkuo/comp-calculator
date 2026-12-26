@@ -78,6 +78,10 @@ export type Year = {
   earnedBefore: EarnedBefore[];
   /** The states whose own payroll tax comes out of this year's pay. */
   payrollStates: string[];
+  /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
+  datesMatter: boolean;
+  /** When this year's stock is counted. A date is the first of it, in a year before any arrives. Null for no stock. */
+  stockArrives: "yearEnd" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** Stock plan money that comes back as cash, because of the yearly limit on what a plan can sell. */
@@ -124,6 +128,8 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       assumptions: translated.assumptions,
       places: translated.places,
       earnedBefore: translated.earnedBefore,
+      datesMatter: datesMatter(translated.input),
+      stockArrives: stockArrives(job, translated.input, isCalendar),
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
@@ -187,13 +193,45 @@ export function keepOfNext(
   const { input } = translated;
   // Paid as the year of the job begins, and earned then, so no state they left before has a part of it.
   const date = isCalendar ? start : `${year}-01-01`;
-  const paidAt = monthsInto(date, year);
-  if (input.places?.some((p) => p.from > paidAt && p.from < 12)) return null;
+  if (movesDuring(input).length) return null;
   const keep = (more: number) => {
     const cashPayments = [...(input.cashPayments ?? []), ...(more ? [{ date, amount: more }] : [])];
     return more - calculatePay(atPrice({ ...input, cashPayments }, 1 + priceChange)).taxes.total;
   };
   return Math.round((keep(1000) - keep(0)) / 10) * 10;
+}
+
+/** Every move in this year after the job starts, as the places in `input` it leads to. */
+function movesDuring({ places = [], startDate, taxYear }: PayInput) {
+  const from = startDate ? monthsInto(startDate, taxYear) : 0;
+  return places.filter((p) => p.from > from && p.from < 12);
+}
+function datesMatter(input: PayInput): boolean {
+  const { places = [] } = input;
+  return movesDuring(input).some((to) => {
+    const from = places[places.indexOf(to) - 1];
+    return (
+      !!from &&
+      (from.state !== to.state ||
+        from.customStateRate !== to.customStateRate ||
+        from.newYorkCity !== to.newYorkCity)
+    );
+  });
+}
+
+/** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
+function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {
+  const months = grants.flatMap((g) => (g.steps ?? []).map((s) => s.elapsed));
+  if (months.length) {
+    if (!isCalendar && months.every((m) => m === 12)) return "yearEnd";
+    return months.every((m) => m % 3 === 0) ? "every3Months" : null;
+  }
+  const first = job.pay.flatMap((p) =>
+    p.kind === "stockGrant" ? p.vesting.value.map((s) => s.monthsAfterStart) : [],
+  );
+  return isCalendar && first.length && job.start
+    ? addMonths(job.start.value, Math.min(...first))
+    : null;
 }
 
 /** The same job, with every guess about New York City turned the other way. */

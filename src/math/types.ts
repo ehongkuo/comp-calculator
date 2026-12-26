@@ -49,6 +49,8 @@ export type CashPayment = {
   amount: number;
   /** When the work for it began, in months after the tax year starts. For splitting it after a move. */
   earnedFrom?: number | undefined;
+  /** When it's paid, in the same months, if `date` isn't exact. Decides which side of a move it's on. */
+  paidAt?: number | undefined;
 };
 
 export type Enrollment = {

@@ -54,6 +54,8 @@ Dates and moves have their own files, since their answers depend on each other:
 
 - **The first place is where the job starts.** One dated before the job is where the earlier job was. Any other is a move.
 - **A move needs the job's start date,** so its questions ask for both.
+- **A move to a state they're already in** is kept but not listed, since changing the first state can bring it back.
+  `movesIn` decides, here and in the flow.
 - **A group is saved once every field in it is right.** A mistake puts the record back to how it was when it opened.
 - **Changing the first state keeps the moves,** and the earlier job's own state.
 

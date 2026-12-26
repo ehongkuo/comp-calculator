@@ -137,8 +137,8 @@ export type Topic =
 export type Guess = {
   text: string;
   marks: PartId[];
-  /** How the home page lists it, when tapping it can change it. */
-  asks?: { topic: Topic; name: string; value: string };
+  /** How the home page lists it. Tapping it opens the question that changes it, or without one, how it's worked out. */
+  asks?: { topic: Topic | null; name: string; value: string };
 };
 
 /** Where they lived before this job, for pay from an earlier one. */
@@ -160,8 +160,13 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   const list: Guess[] = [];
   const guess = (text: string, ...marks: PartId[]) => list.push({ text, marks });
   /** A guess they can change. */
-  const ask = (topic: Topic, name: string, value: string, text: string, ...marks: PartId[]) =>
-    list.push({ text, marks, asks: { topic, name, value } });
+  const ask = (
+    topic: Topic | null,
+    name: string,
+    value: string,
+    text: string,
+    ...marks: PartId[]
+  ) => list.push({ text, marks, asks: { topic, name, value } });
   const years = (steps: Step[]) => Math.max(1, ...steps.map((s) => s.monthsAfterStart / 12));
   const over = (n: number) => (n > 1 ? `over ${Math.ceil(n)} years` : "within a year");
 
@@ -344,10 +349,21 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     federalTaxEstimated: () => guess("federal tax brackets rise with inflation", "federal"),
   };
   for (const a of year.assumptions) fromMath[a]();
+  // The day it's paid decides who taxes it. We don't ask for it, so there's nothing to open but the explanation.
+  if (year.datesMatter && has("bonus")) {
+    const when = `start of ${bonusMonth(job)}`;
+    ask(null, "Bonus paid", `S${when.slice(1)}`, `your bonus is paid at the ${when}`, ...TAXES);
+  }
+  if (year.datesMatter && year.stockArrives) {
+    const [name, value, text] = stockTiming(year.stockArrives);
+    ask(null, name, value, text, "vesting", "stock", ...TAXES);
+  }
   guess(rulesText(year));
   // Living in the city is a whole tax of its own, so it's never behind "Show more".
-  const isPlace = ({ asks }: Guess) => !!asks && ["state", "move", "earlier"].includes(asks.topic);
-  list.sort((a, b) => Number(isPlace(b)) - Number(isPlace(a)));
+  // Dates that a move makes matter can be worth thousands, so they come next.
+  const rank = ({ asks }: Guess) =>
+    !asks ? 2 : !asks.topic ? 1 : ["state", "move", "earlier"].includes(asks.topic) ? 0 : 2;
+  list.sort((a, b) => rank(a) - rank(b));
   // The total is as much of a guess as the taxes in it.
   for (const g of list) if (g.marks.some((id) => TAXES.includes(id))) g.marks.push("taxes");
   return list;
@@ -407,6 +423,19 @@ function whyStates({ isCalendar, taxYear, places }: Year): string {
 function bonusMonth(job: Job): string {
   const month = job.pay.flatMap((p) => (p.kind === "bonus" && p.paidInMonth) || [])[0]?.value ?? 3;
   return new Date(2027, month - 1, 1).toLocaleString("en-US", { month: "long" });
+}
+
+/** When this year's stock is counted: its name and value as a row, and how to say it after "We assumed". */
+function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, string] {
+  if (when === "yearEnd")
+    return [
+      "This year’s stock",
+      "All at the end",
+      "all of this year’s stock arrives at the end of the year",
+    ];
+  if (when === "every3Months")
+    return ["This year’s stock", "Every 3 months", "this year’s stock arrives every 3 months"];
+  return ["First stock", dateText(when), `the first stock arrives on ${dateText(when)}`];
 }
 
 /** Only the states that take something from this year's paychecks. One they left can still tax stock, but not pay. */
@@ -559,10 +588,19 @@ export function notes(job: Job, year: Year): string[] {
     list.push(
       "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",
     );
-  if (changesState(year) && has("bonus"))
+  const OTHER_SIDE = "on the other side of a move, its state and city tax changes";
+  if (year.datesMatter && has("bonus"))
     list.push(
-      `We count the bonus as paid at the start of ${bonusMonth(job)}. Whether that’s before or after a move decides which state taxes it.`,
+      `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
     );
+  if (year.datesMatter && year.stockArrives) {
+    const [, , text] = stockTiming(year.stockArrives);
+    list.push(
+      has("vesting")
+        ? `We assume ${text}. If some really arrives ${OTHER_SIDE}, which can be thousands of dollars.`
+        : `We assume ${text}, so none is counted in ${year.taxYear}.`,
+    );
+  }
   const next = typedRates(year).map((r) => r.name);
   for (const { state, pay } of year.earnedBefore)
     list.push(

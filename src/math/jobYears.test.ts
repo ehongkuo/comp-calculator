@@ -490,6 +490,23 @@ describe("dates", () => {
     const paid = inYear(what, 1).result.months.map((m) => m.bonus > 0);
     expect(paid.indexOf(true)).toBe(6);
   });
+  test("a bonus is paid on the first of its month, even when the job starts later in a month", () => {
+    const stateTax = (start: string, move: string, pay: Piece[]) => {
+      const places = [place("TX"), { ...place("NY", move), livesInNewYorkCity: typed(true) }];
+      return inYear(job("TX", pay, { start: typed(start), places }), 1).result.taxes.state;
+    };
+    /** Whether New York taxes the $18,000. When Texas has it, it only raises New York's rate on salary a little. */
+    const isInNewYork = (start: string, move: string) =>
+      stateTax(start, move, [salary(180000), bonus(10)]) - stateTax(start, move, [salary(180000)]) >
+      1000;
+    for (const start of ["2026-09-01", "2026-09-15", "2026-09-30", "2026-03-15", "2026-02-10"]) {
+      const year = start < "2026-03-01" ? 2026 : 2027;
+      expect(isInNewYork(start, `${year}-02-28`), `${start}, day before`).toBe(true);
+      expect(isInNewYork(start, `${year}-03-01`), `${start}, that day`).toBe(true);
+      expect(isInNewYork(start, `${year}-03-02`), `${start}, day after`).toBe(false);
+      expect(isInNewYork(start, `${year}-03-10`), `${start}, later`).toBe(false);
+    }
+  });
   test("a real tax year from the middle of a month", () => {
     const what = job("TX", [salary(120000)], { start: typed("2027-11-16") });
     // 15 of November's 30 days, and December.

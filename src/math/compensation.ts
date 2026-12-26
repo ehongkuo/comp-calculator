@@ -400,7 +400,7 @@ export function calculatePay(
     const payments = calendar.cash.map(({ payment }) => ({
       amount: payment.amount,
       shares: paymentShares(places, payment, year),
-      paidAt: at(payment.date),
+      paidAt: payment.paidAt ?? at(payment.date),
     }));
     const sales = withSales ? eq.lots.filter((x) => !x.held && yearOf(x.saleDate) === year) : [];
     // The discount is pay for the months of the offering. Any gain after that is taxed where they live.

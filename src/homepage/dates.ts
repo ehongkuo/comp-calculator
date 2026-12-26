@@ -1,3 +1,4 @@
+import { movesIn } from "../flow/moves";
 import { dateText, isEarlier, stateName } from "../flow/words";
 import type { IsoDate, Job, PayRecord, Place, Value } from "../model/pay";
 import { type Answers, asksCity, needsRate } from "./answers";
@@ -39,7 +40,7 @@ const yearOf = (date: IsoDate) => Number(date.slice(0, 4));
 
 export type Dates = {
   start: IsoDate | null;
-  /** In order. */
+  /** In order. One to where they already are, after another answer changed, is kept but isn't in here. */
   moves: Place[];
   earlier: { amount: number; taxYear: number; place: Place | null } | null;
 };
@@ -48,9 +49,7 @@ export function readDates({ person, jobs: [job] }: PayRecord): Dates {
   const pay = person.earnedElsewhere?.value;
   return {
     start: job?.start?.value ?? null,
-    moves: others
-      .filter((p) => job && !isEarlier(job, p))
-      .sort((a, b) => (a.start?.value ?? "").localeCompare(b.start?.value ?? "")),
+    moves: job ? movesIn(job).map((m) => m.place) : [],
     earlier: pay ? { ...pay, place: others.find((p) => job && isEarlier(job, p)) ?? null } : null,
   };
 }
@@ -216,12 +215,16 @@ const withJob = (record: PayRecord, change: (job: Job) => Job): PayRecord => ({
 /** Changes the start date. Where the earlier job was moves with it, so it never turns into a move. */
 function withStart(record: PayRecord, start: IsoDate | null): PayRecord {
   if (start === (record.jobs[0]?.start?.value ?? null)) return record;
+  const { moves } = readDates(record);
   return withJob(record, (job) => ({
     ...job,
     start: start ? typed(start) : null,
-    places: job.places.map((p) =>
-      start && isEarlier(job, p) ? { ...p, start: typed(yearBefore(start)) } : p,
-    ),
+    places: job.places.flatMap((p, i) => {
+      if (start && isEarlier(job, p)) return [{ ...p, start: typed(yearBefore(start)) }];
+      // A move no one can see mustn't need a date that's gone, or turn into where an earlier job was.
+      const isHidden = i > 0 && !isEarlier(job, p) && !moves.includes(p);
+      return isHidden && (!start || (p.start?.value ?? "") <= start) ? [] : [p];
+    }),
   }));
 }
 /** Puts one place where another was, adds it, or takes one away. */
@@ -238,7 +241,16 @@ export function writeDates(record: PayRecord, form: DatesForm, next: Entry): Pay
   if (!record.jobs.length) return record;
   const dated = withStart(record, next.start);
   if (form.kind === "start") return dated;
-  if (form.kind === "move") return withPlace(dated, form.move, next.place);
+  if (form.kind === "move") {
+    const { moves } = readDates(dated);
+    const date = next.place?.start?.value;
+    // One no one can see, on the same day, gives way.
+    const free = withJob(dated, (job) => ({
+      ...job,
+      places: job.places.filter((p, i) => !i || p.start?.value !== date || moves.includes(p)),
+    }));
+    return withPlace(free, form.move, next.place);
+  }
   const { earlier } = readDates(dated);
   const pay = next.amount && next.start && { taxYear: yearOf(next.start), amount: next.amount };
   const was = record.person.earnedElsewhere;

@@ -151,6 +151,11 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     vested: (from, months) => Math.max(1, from + toJanuary + months) - toJanuary,
     // Month 1 is the month the job starts in.
     monthOfYear: (month) => (start ? (month - monthOf(start) + 12) % 12 : month - 1),
+    firstOfMonth: (month) => {
+      if (!start) return month - 1;
+      const first = `${start.slice(0, 5)}${String(month).padStart(2, "0")}-01`;
+      return monthsUntil(start, first < start ? addMonths(first, 12) : first);
+    },
   });
 }
 
@@ -179,6 +184,7 @@ export function fromPayTaxYear(person: Person, job: Job, taxYear: number): Trans
     },
     vested: (_, months, date) => at(addMonths(date && date > start ? date : start, months)),
     monthOfYear: (month) => month - 1,
+    firstOfMonth: (month) => month - 1,
   });
 }
 
@@ -200,6 +206,8 @@ type Calendar = {
   vested: (grantStart: number, months: number, grantDate: IsoDate | undefined) => number;
   /** Where a month such as 3, for March, falls in the year: 0 to 11. */
   monthOfYear: (month: number) => number;
+  /** When the first day of that month comes, to the day. A year of the job can start partway through a month. */
+  firstOfMonth: (month: number) => number;
 };
 
 const firstOf = (year: number, month: number) => addMonths(`${year}-01-01`, month);
@@ -244,14 +252,15 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   /** Bonuses in the year, or in the one before it when `year` is -1. */
   const bonusesIn = (year: 0 | -1): CashPayment[] =>
     pieces("bonus").flatMap(({ amount: { value }, paidInMonth }) => {
-      const month = calendar.monthOfYear(paidInMonth?.value ?? 3) + 12 * year;
+      const month = calendar.firstOfMonth(paidInMonth?.value ?? 3) + 12 * year;
       // Earned over the 12 months before it's paid.
       const earnedFrom = Math.max(start, month - 12);
-      const date = firstOf(taxYear, month);
+      const date = firstOf(taxYear, Math.floor(month));
       const share = value.unit === "percent" ? value.amount / 100 : 0;
       if (!isTaxYear) {
         const pay = share ? add(monthly(12 * year)) * share : 0;
-        return [{ date, amount: value.unit === "percent" ? pay : value.amount, earnedFrom }];
+        const amount = value.unit === "percent" ? pay : value.amount;
+        return [{ date, amount, earnedFrom, paidAt: month }];
       }
       const months = Math.max(0, month - earnedFrom);
       if (months < 12 && value.amount > 0) assumptions.add("bonusForMonthsWorked");
@@ -466,8 +475,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       ...[
         ...bonuses.map((p) => ({ ...p, kind: "bonus" as EarnedPay })),
         ...oneTimeCash.map((p) => ({ ...p, kind: "oneTimeCash" as EarnedPay })),
-      ].map(({ kind, amount, date, earnedFrom }) => {
-        const paidAt = monthsInto(date, taxYear);
+      ].map(({ kind, amount, date, earnedFrom, ...exact }) => {
+        const paidAt = exact.paidAt ?? monthsInto(date, taxYear);
         return { kind, amount, paidAt, from: earnedFrom ?? paidAt, to: paidAt };
       }),
       ...grants.flatMap((g) =>
