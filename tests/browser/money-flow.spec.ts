@@ -277,7 +277,11 @@ test.describe("hard cases", () => {
   ])
     test(name, async ({ page }) => {
       await open(page, name);
-      await expect(page.getByRole("heading", { level: 2 })).toContainText("of your next $1,000");
+      // In the year of a move, what's kept of a raise depends on which side of it the raise falls.
+      const isMoving = ["moves-states", "two-states-tax-it"].includes(name);
+      await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+        isMoving ? /^You keep \d+% of your pay overall$/ : /of your next \$1,000$/,
+      );
       await expect(flow(page)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await picture(page, name);

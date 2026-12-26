@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { type Answers, type Form, offered } from "./answers";
+import type { offers } from "./DatesAndMoves";
+import type { DatesForm } from "./dates";
 import { ASKS, type Next, nextQuestion } from "./next";
 import { NAMES } from "./words";
 
@@ -8,12 +10,28 @@ export function NextQuestion(props: {
   answers: Answers;
   tried: ReadonlySet<Next>;
   onAdd: (form: Form) => void;
+  /** Dates and moves they could add. Never suggested, only listed. */
+  dates: ReturnType<typeof offers>;
+  onDates: (form: DatesForm, from: string) => void;
   onDropPrice: () => void;
 }) {
-  const { answers, tried, onAdd } = props;
+  const { answers, tried, onAdd, dates, onDates } = props;
   const [isOpen, setOpen] = useState(false);
   const next = nextQuestion(answers, tried);
-  const others = offered(answers).filter((form) => form !== next);
+  const others = [
+    ...offered(answers)
+      .filter((form) => form !== next)
+      .map((form) => ({
+        name: NAMES[form].name,
+        mark: { "data-add": form },
+        open: () => onAdd(form),
+      })),
+    ...dates.map(({ name, form }) => ({
+      name,
+      mark: { "data-dates-add": form.kind },
+      open: () => onDates(form, `[data-dates-add="${form.kind}"]`),
+    })),
+  ];
   if (!next && !others.length) return null;
   return (
     <section className="next" aria-label="What to look at next">
@@ -32,23 +50,23 @@ export function NextQuestion(props: {
         </>
       )}
       {others.length > 0 && !isOpen && (
-        <button type="button" className="home-link" onClick={() => setOpen(true)}>
+        <button type="button" className="home-link" data-more onClick={() => setOpen(true)}>
           Add something else
         </button>
       )}
       {isOpen && others.length > 0 && (
         <ul>
-          {others.map((form, i) => (
-            <li key={form}>
+          {others.map(({ name, mark, open }, i) => (
+            <li key={name}>
               <button
                 type="button"
                 className="home-link"
-                data-add={form}
+                {...mark}
                 // The button they pressed is gone, so focus moves to the first thing it showed.
                 ref={i === 0 ? focusOnce : undefined}
-                onClick={() => onAdd(form)}
+                onClick={open}
               >
-                {NAMES[form].name}
+                {name}
               </button>
             </li>
           ))}

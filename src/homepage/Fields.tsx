@@ -43,7 +43,7 @@ export function Questions({ form, asking, attempt = 0 }: Props) {
   });
 }
 
-function Field(props: {
+export function Field(props: {
   id: string;
   label: string;
   bad?: boolean;
@@ -66,7 +66,7 @@ let isPressed = false;
 document.addEventListener("mousedown", () => (isPressed = true), true);
 document.addEventListener("mouseup", () => (isPressed = false), true);
 /** An error that appears mid-click moves the button they're pressing, and the click is lost. So it waits. */
-function afterClick(show: () => void) {
+export function afterClick(show: () => void) {
   if (isPressed) document.addEventListener("mouseup", () => setTimeout(show), { once: true });
   else show();
 }
@@ -180,7 +180,7 @@ function NumberField(props: {
   );
 }
 
-function ChoiceField(props: {
+export function ChoiceField(props: {
   q: ChoiceQuestion;
   value: string | null;
   onChange: Asking["change"];

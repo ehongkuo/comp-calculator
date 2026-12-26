@@ -96,6 +96,54 @@ describe("what they keep of the next $1,000", () => {
   });
 });
 
+describe("in years with a move or an earlier job", () => {
+  const place = (state: string, start: string | null = null) => ({
+    state: typed(state),
+    taxRatePercent: null,
+    livesInNewYorkCity: null,
+    start: start ? typed(start) : null,
+  });
+  const dated = (...places: Job["places"]): Job => ({
+    ...job(null, salary(180000)),
+    start: typed("2026-09-01"),
+    places,
+  });
+  test("the year of a move shows the whole share instead, since a raise could fall on either side", () => {
+    const what = dated(place("CA"), place("TX", "2027-03-15"));
+    expect(keepOfNext(person, what, 0)).toBeNull();
+    const { story, year } = told(person, what);
+    const { taxes } = year.flow.parts;
+    expect(story.title).toBe(
+      `You keep ${Math.round((1 - taxes / 180000) * 100)}% of your pay overall`,
+    );
+    // The year after, California has no part of it: 24%, and 7.65% for Social Security and Medicare, leave $683.50.
+    expect(keepOfNext(person, what, 1)).toBe(680);
+    // A move on the day a year begins is over by then.
+    expect(keepOfNext(person, dated(place("CA"), place("TX", "2027-09-01")), 1)).toBe(680);
+  });
+  test("a calendar year counts both jobs", () => {
+    const who = { ...person, earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) };
+    // $150,000 in all is in 2026's 24% bracket, so it's the same $683.50. This job's $60,000 alone would be in the 22%.
+    expect(keepOfNext(who, dated(place("TX")), 0, 0, true)).toBe(680);
+    const moving = dated(place("TX"), place("FL", "2026-11-15"));
+    expect(keepOfNext(who, moving, 0, 0, true)).toBeNull();
+    // Arriving from another state for this job isn't a move partway through it.
+    const arriving = dated(place("TX"), place("CA", "2025-09-01"));
+    // California taxes its 90,000 at the rate for the whole income, so 1,000 more in Texas raises that tax by about 17.
+    expect(keepOfNext(who, arriving, 0, 0, true)).toBe(670);
+    expect(told(who, dated(place("TX"))).year.isCalendar).toBe(true);
+  });
+  test("a new state's headline names every state that taxes the year", () => {
+    const what = dated(place("CA"), place("MA", "2027-03-15"));
+    const { story } = told(person, what, { last: ["state", person, { ...what, places: [] }] });
+    expect(story.text).toMatch(/^California and Massachusetts add \$/);
+  });
+  test("a missing rate is asked for the state this job starts in", () => {
+    const { story } = told(person, dated(place("OR"), place("TX", "2027-03-15")));
+    expect(story.text).toContain("Enter Oregon’s rate");
+  });
+});
+
 describe("a salary alone", () => {
   test("shows federal tax only, and says state tax is missing", () => {
     const { story, year } = told(person, job(null, salary(100000)));

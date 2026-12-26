@@ -21,6 +21,8 @@ explaining it.
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |
+| `YearDates.tsx`                           | The real dates a year covers, and any move in it                                       |
+| `moves.ts`                                | Every move after the job starts, leaving out one to where they already are             |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
@@ -31,6 +33,12 @@ explaining it.
   made-up packages.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
+- **When a move makes a date matter** (`datesMatter`), the bonus and stock dates we assume show with the other
+  assumptions. We don't ask for either, so tapping one opens "How we worked this out".
+- **A calendar year** comes first in the list when someone earned pay at another job in the year this one starts. It's a
+  real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
+- **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes
+  nothing from paychecks.
 - **An employer match** goes straight from what comes in to the 401(k). It never touches cash pay. It can still
   leave more take-home cash: it shares a yearly limit with after-tax savings, so a large match can cut those, and what's
   cut stays as cash. The page says so when it happens.
@@ -43,6 +51,7 @@ explaining it.
 - **The three totals** use the same amounts as the flow, for the same year, period and share price.
 - **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.
 - **"Your next $1,000"** is that much more cash, run through the same math, for the chosen year and share price.
+  In the year of a move it isn't shown, since it would depend on which side of the move the money is paid.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.

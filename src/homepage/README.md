@@ -17,6 +17,16 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `value.ts`         | Keeps where each answer came from                                                  |
 | `words.ts`         | Names, and which questions sit behind each part of the flow                        |
 
+Dates and moves have their own files, since their answers depend on each other:
+
+| File                | Does                                                                          |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `DatesAndMoves.tsx` | What to list behind "Add something else", and the rows in the list of answers |
+| `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job          |
+| `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it           |
+| `dates.ts`          | Reads and writes them in the saved record, and says what's wrong with a date  |
+| `earlierJob.ts`     | Keeps the earlier job's state when the state this job starts in changes       |
+
 ## Rules
 
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
@@ -38,9 +48,18 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **A first salary stays while it's being corrected,** at the last whole number, so half of one is never the answer and
   the sample doesn't come back.
 - **"From savings" asks what can cause it,** four questions at most. With more, the last ones are left to their own bars.
-- **The page asks for one state.** Choosing another replaces every saved state, so an old one never stays behind.
+- **The page asks for one state,** where the job starts. Moves are never suggested, only listed with everything else.
 - **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.
 - **A state adds one question at most:** its rate, or in New York whether they live in the city.
+
+**Dates and moves:**
+
+- **The first place is where the job starts.** One dated before the job is where the earlier job was. Any other is a move.
+- **A move needs the job's start date,** so its questions ask for both.
+- **A move to a state they're already in** is kept but not listed, since changing the first state can bring it back.
+  `movesIn` decides, here and in the flow.
+- **A group is saved once every field in it is right.** A mistake puts the record back to how it was when it opened.
+- **Changing the first state keeps the moves,** and the earlier job's own state.
 
 ## Adding a kind of pay
 

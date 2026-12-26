@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { payStore } from "../storage/usePay";
 import { AddPay } from "./AddPay";
@@ -20,6 +20,8 @@ export function Editor(props: {
   byState: StateAnswers;
   setByState: (answers: StateAnswers) => void;
   onAdd: (form: Form) => void;
+  /** More about this group, below its questions. */
+  after?: ReactNode;
   onClose: () => void;
   /** One of their answers changed. */
   onChange: Parameters<typeof useAnswers>[2];
@@ -86,6 +88,7 @@ export function Editor(props: {
           )}
         </div>
       </form>
+      {props.after}
       {isAdding && (
         <AddPay answers={saved} except={form} onAdd={(next) => isFinished() && onAdd(next)} />
       )}

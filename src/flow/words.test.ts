@@ -452,14 +452,14 @@ describe("New York and Massachusetts", () => {
     const kept = choosing({ whenSharesVest: typed("keepAll") });
     expect(marks([salary, grant("a", 40)], kept)).not.toContain("stock");
   });
-  test("only a first place in New York can be asked about", () => {
+  test("a move to New York asks about the city in its own questions", () => {
     const what = job({
       start: typed("2026-01-01"),
       places: [place("CA", null, null), place("NY", null, "2026-07-01")],
     });
     const guess = guesses(person, what, first(what)).find((g) => g.text.includes("City"));
     expect(guess?.marks).toContain("city");
-    expect(guess?.asks).toBeUndefined();
+    expect(guess?.asks?.topic).toBe("move");
   });
   test("what no source settles is said where it can change the numbers", () => {
     const said = (yearly: number, places: Place[]) => {
@@ -500,6 +500,162 @@ describe("New York and Massachusetts", () => {
   });
 });
 
+describe("payroll taxes name only the states that take some that year", () => {
+  const start = typed("2026-01-01");
+  const said = (from: string, to: string, pay: Piece[] = [salary, grant("a", 40, 2)]) => {
+    const places = [place(from, null, null), place(to, 6, "2026-07-01")];
+    return yearsOf(person, job({ start, places, pay })).map((y) => say("payroll", y));
+  };
+  const NONE = "Social Security and Medicare.";
+  test.each([
+    ["NY", "New York’s family leave and disability insurance"],
+    ["MA", "Massachusetts’ family and medical leave"],
+    ["CA", "California’s disability insurance"],
+  ])("%s, until the year after they leave", (state, name) => {
+    const [first, second] = said(state, "TX");
+    expect(first).toContain(`Medicare, and ${name}.`);
+    // It still taxes stock earned there, but takes nothing from paychecks.
+    expect(second).toContain(NONE);
+    expect(said("TX", state)[1]).toContain(name);
+  });
+  test("both, in the year of a move between two of them", () => {
+    const [first, second] = said("CA", "NY");
+    expect(first).toContain("Medicare, and payroll taxes in California and New York.");
+    expect(second).toContain("New York’s family leave");
+    expect(second).not.toContain("California");
+    expect(said("WA", "TX")[0]).toContain(NONE);
+  });
+  test("and New York's contribution from stock is only noted while it takes one", () => {
+    const pay = [{ ...salary, yearly: typed(80000) } as Piece, grant("a", 40, 2)];
+    const places = [place("NY", null, null), place("TX", null, "2026-07-01")];
+    const what = job({ start, places, pay });
+    const second = yearsOf(person, what)[1] as Year;
+    expect(second.earnedBefore[0]?.state).toBe("NY");
+    expect(notes(what, second).join()).not.toContain("family leave contribution");
+  });
+});
+
+test("a calendar year uses its own year's rules and words", () => {
+  const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) });
+  const what = job({ start: typed("2026-09-01"), places: [place("MA", null, null)] });
+  const [calendar, first] = yearsOf(who, what) as [Year, Year];
+  expect(say("federal", calendar)).toContain("Based on 2026 tax brackets.");
+  expect(say("state", calendar)).toContain("Based on Massachusetts’ 2026 tax rates.");
+  expect(say("earlierJob", calendar)).toContain("What an earlier job paid in 2026, before taxes.");
+  expect(assumedIn(calendar, what, who)).toMatch(
+    /your earlier job was in the same state.*2026 taxes$/,
+  );
+  expect(notes(what, calendar).join()).toContain("January to December 2026");
+  expect(say("federal", first)).toContain("2027 tax brackets");
+  expect(assumedIn(first, what, who)).toContain("no pay from your earlier job");
+});
+
+test("the state taxes say whether it was a move, an earlier job or both", () => {
+  const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) });
+  const says = (...others: Place[]) => {
+    const what = job({
+      start: typed("2026-09-01"),
+      places: [place("CA", null, null), ...others],
+    });
+    return say("state", yearsOf(who, what)[0] as Year);
+  };
+  const earlier = place("MA", null, "2025-09-01");
+  const move = place("NY", null, "2026-11-10");
+  expect(says(earlier)).toContain(
+    "Massachusetts and California, for your earlier job and this one.",
+  );
+  expect(says(move)).toContain("California and New York, after a move.");
+  expect(says(earlier, move)).toContain("New York, for two jobs and a move.");
+});
+
+describe("when a move makes the day something is paid matter", () => {
+  const bonus: Piece = {
+    kind: "bonus",
+    id: "bonus",
+    amount: typed({ unit: "percent", amount: 10 }),
+    paidInMonth: null,
+  };
+  const stock = (months: number[], amount = 250000): Piece => ({
+    kind: "stockGrant",
+    id: "stock",
+    total: typed({ unit: "dollars", amount }),
+    grantPrice: null,
+    start: null,
+    vesting: typed(months.map((m) => ({ monthsAfterStart: m, percent: 100 / months.length }))),
+  });
+  const city = (start: string) => ({
+    ...place("NY", null, start),
+    livesInNewYorkCity: typed(true),
+  });
+  const moving = (pay: Piece[], places: Place[], start = "2026-09-01") =>
+    job({ start: typed(start), places, pay: [salary, ...pay] });
+  const timed = (what: Job, year: Year | undefined, who = person) =>
+    guesses(who, what, year as Year).flatMap((g) => (g.asks && !g.asks.topic ? [g.text] : []));
+  const BONUS = "your bonus is paid at the start of March";
+  const AT_END = "all of this year’s stock arrives at the end of the year";
+
+  test("both dates are listed, before the guesses that matter less, and explained", () => {
+    const what = moving([bonus, stock([12, 24])], [place("CA", null, null), city("2027-03-20")]);
+    const years = yearsOf(person, what);
+    expect(timed(what, years[0])).toEqual([BONUS, AT_END]);
+    expect(guesses(person, what, years[0] as Year)[0]?.text).toBe(BONUS);
+    const said = notes(what, years[0] as Year);
+    expect(said).toContain(
+      "We count the bonus as paid at the start of March. If the real date is on the other side of a move, its state and city tax changes.",
+    );
+    expect(said).toContain(
+      "We assume all of this year’s stock arrives at the end of the year. If some really arrives on the other side of a move, its state and city tax changes, which can be thousands of dollars.",
+    );
+    // The year after, the move is over.
+    expect(timed(what, years[1])).toEqual([]);
+    expect(notes(what, years[1] as Year).join()).not.toMatch(/bonus as paid|stock arrives/);
+  });
+  test("the stock's date is worth thousands", () => {
+    // $250,000 in the first year, and a move from Texas on December 2. All at year’s end, New York taxes all of it.
+    // Every 3 months, it taxes only the last quarter.
+    const tax = (months: number[]) => {
+      const what = moving(
+        [stock(months)],
+        [place("TX", null, null), city("2026-12-02")],
+        "2026-01-01",
+      );
+      const [first] = yearsOf(person, what) as [Year];
+      return [Math.round(first.flow.parts.state + first.flow.parts.city), ...timed(what, first)];
+    };
+    expect(tax([12])).toEqual([27290, AT_END]);
+    expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
+  });
+  test("nothing is added without a move that changes the tax", () => {
+    const pay = [bonus, stock([12])];
+    for (const places of [
+      [place("CA", null, null)],
+      [place("TX", null, null), place("FL", null, "2027-01-15")],
+      [place("CA", null, null), place("CA", null, "2027-01-15")],
+    ]) {
+      const what = moving(pay, places);
+      expect(timed(what, yearsOf(person, what)[0])).toEqual([]);
+    }
+    // Pay that isn't there has no date.
+    const what = moving([], [place("CA", null, null), city("2027-01-15")]);
+    expect(timed(what, yearsOf(person, what)[0])).toEqual([]);
+  });
+  test("a real year before any stock says when the first comes", () => {
+    const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });
+    const what = moving([stock([12, 24])], [place("CA", null, null), city("2026-11-10")]);
+    const [calendar] = yearsOf(who, what);
+    expect(timed(what, calendar, who)).toEqual(["the first stock arrives on Sep 1, 2027"]);
+    expect(notes(what, calendar as Year)).toContain(
+      "We assume the first stock arrives on Sep 1, 2027, so none is counted in 2026.",
+    );
+    // Starting this job somewhere else isn't a move during it.
+    const arriving = moving(
+      [stock([12])],
+      [place("CA", null, null), place("NY", null, "2025-09-01")],
+    );
+    expect(timed(arriving, yearsOf(who, arriving)[0], who)).toEqual([]);
+  });
+});
+
 test("a guess about when sign-on cash is paid names the time, and opens its question", () => {
   const cash: Piece = {
     kind: "oneTimeCash",
@@ -528,8 +684,8 @@ test("every guess about moves and real tax years is explained on the home page",
     splitBetweenStates: "your other income moves with you",
     earnedBeforeMove: "pay earned in two states built up evenly",
     leftStateStopsTaxing: "a state with a flat rate taxes nothing after a move away",
-    payElsewhereSameState: "the other job was where you lived on January 1",
-    noSavingsElsewhere: "nothing was saved at the other job",
+    payElsewhereSameState: "your earlier job was in the same state",
+    noSavingsElsewhere: "nothing was saved at your earlier job",
     bonusForMonthsWorked: "a first bonus covers only the months worked",
     federalTaxEstimated: "federal tax brackets rise with inflation",
   };

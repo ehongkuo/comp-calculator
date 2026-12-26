@@ -18,6 +18,9 @@ import {
   remove,
   type StateAnswers,
 } from "./answers";
+import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
+import { DatesEditor } from "./DatesEditor";
+import { type DatesForm, formFor, isNew } from "./dates";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
@@ -37,7 +40,14 @@ const useIsWide = () =>
   );
 
 /** What's being changed, and where they came from, so focus can go back there. */
-type Open = { form: Form | null; part: PartId | null; isAdding: boolean; from: string };
+type Open = {
+  form: Form | null;
+  /** Set instead of `form` for dates and moves, which have their own questions. */
+  dates?: DatesForm;
+  part: PartId | null;
+  isAdding: boolean;
+  from: string;
+};
 
 const LISTED: Form[] = [
   "bonus",
@@ -133,13 +143,19 @@ export function Home() {
     if (open && open !== before) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
-      const field = editor.current?.querySelector<HTMLInputElement>("input[type=text]");
+      const field = editor.current?.querySelector<HTMLInputElement>(
+        "[data-first], input[type=text]",
+      );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
       (first ?? heading.current)?.focus({ preventScroll: true });
-      first?.select();
+      first?.select?.();
     } else if (!open && before) {
-      const places = [before.from, `[data-edit="${before.form}"]`, "[data-edit]", ".basics input"];
+      const row = before.dates
+        ? `[data-dates^="${before.dates.kind}"]`
+        : `[data-edit="${before.form}"]`;
+      const more = before.dates ? ["[data-more]"] : [];
+      const places = [before.from, row, ...more, "[data-edit]", ".basics input"];
       for (const place of places) {
         const element = document.querySelector<HTMLElement>(place);
         if (!element) continue;
@@ -206,6 +222,8 @@ export function Home() {
     const isAdding = isPiece(form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
+  const openDates = (dates: DatesForm, from: string, part: PartId | null = null) =>
+    show({ form: null, dates, part, isAdding: isNew(record, dates), from });
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
   /** Where the answer is, at the top of the picture. */
@@ -247,6 +265,7 @@ export function Home() {
             </button>
           </li>
         ))}
+        <DatesRows record={record} onOpen={openDates} />
       </ul>
     </section>
   );
@@ -256,6 +275,8 @@ export function Home() {
       answers={answers}
       tried={tried}
       onAdd={add}
+      dates={hasState ? offers(record) : []}
+      onDates={openDates}
       onDropPrice={() => {
         didTry("price");
         setMovedOn(true);
@@ -266,22 +287,38 @@ export function Home() {
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      <Editor
-        key={`${open.form} ${open.part}`}
-        form={open.form}
-        isAdding={open.isAdding}
-        about={about}
-        heading={heading}
-        byState={byState}
-        setByState={setByState}
-        onAdd={(form) => edit(form, "[data-add]")}
-        onClose={close}
-        onChange={onChange}
-        onNone={() => {
-          didTry("stock");
-          setOpen(null);
-        }}
-      />
+      {open.dates ? (
+        <DatesEditor
+          key={open.from}
+          form={open.dates}
+          about={open.part && about}
+          heading={heading}
+          onClose={close}
+          onChange={() => {
+            // The headline goes back to their pay as a whole. A price they tried stays.
+            setPriceLatest(false);
+            setChanged(null);
+          }}
+        />
+      ) : (
+        <Editor
+          key={`${open.form} ${open.part}`}
+          form={open.form}
+          isAdding={open.isAdding}
+          about={about}
+          heading={heading}
+          byState={byState}
+          setByState={setByState}
+          onAdd={(form) => edit(form, "[data-add]")}
+          after={open.form === "state" && <MovesAfter record={record} onOpen={openDates} />}
+          onClose={close}
+          onChange={onChange}
+          onNone={() => {
+            didTry("stock");
+            setOpen(null);
+          }}
+        />
+      )}
     </div>
   );
 
@@ -307,15 +344,22 @@ export function Home() {
               edit={{
                 part: open?.part ?? null,
                 onPart: (part) =>
-                  part
-                    ? show({
-                        form: BEHIND[part],
-                        part,
-                        isAdding: false,
-                        from: `[data-part="${part}"]`,
-                      })
-                    : setOpen(null),
-                onTopic: (topic) => edit(topic, `[data-topic="${topic}"]`),
+                  part === "earlierJob"
+                    ? openDates({ kind: "earlier" }, `[data-part="${part}"]`, part)
+                    : part
+                      ? show({
+                          form: BEHIND[part],
+                          part,
+                          isAdding: false,
+                          from: `[data-part="${part}"]`,
+                        })
+                      : setOpen(null),
+                onTopic: (topic) => {
+                  const from = `[data-topic="${topic}"]`;
+                  if (topic === "move" || topic === "earlier")
+                    openDates(formFor(topic, record), from);
+                  else edit(topic, from);
+                },
                 onAbout: setAbout,
                 onTypePrice: () => edit("prices", "[data-type-price]"),
                 price,

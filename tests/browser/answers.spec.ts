@@ -389,7 +389,9 @@ test("sign-on cash says when it's paid, and marks it until that's answered", asy
   await expect(page.locator('[data-topic="signOn"]')).toHaveCount(0);
 });
 
-test("a saved move is explained, and choosing another state replaces it", async ({ page }) => {
+test("a move saved before the page asked about them is explained, and another first state keeps it", async ({
+  page,
+}) => {
   await start(page);
   await add(page, "Stock", STOCK, "200000");
   await page.evaluate(() => {
@@ -411,14 +413,13 @@ test("a saved move is explained, and choosing another state replaces it", async 
   await expect(editor(page)).toContainText("after a move");
   await field(page, "State you work in").selectOption("TX");
   await expect(part(page, "state")).toHaveCount(0);
-  const [job] = (await saved(page)).jobs as unknown as { places: unknown[] }[];
-  expect(job?.places).toEqual([
-    {
-      state: { value: "TX", source: "typed" },
-      taxRatePercent: null,
-      livesInNewYorkCity: null,
-      start: null,
-    },
+  await expect(
+    editor(page).getByRole("button", { name: "Move Washington, Jul 1, 2026" }),
+  ).toBeVisible();
+  const [job] = (await saved(page)).jobs as unknown as { places: { state: unknown }[] }[];
+  expect(job?.places.map((p) => p.state)).toEqual([
+    { value: "TX", source: "typed" },
+    { value: "WA", source: "typed" },
   ]);
 });
 

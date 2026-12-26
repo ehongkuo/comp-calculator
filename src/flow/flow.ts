@@ -1,8 +1,16 @@
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
-import { type Assumption, type EarnedBefore, fromPay, type Problem } from "../math/fromPay";
+import {
+  type Assumption,
+  type EarnedBefore,
+  fromPay,
+  fromPayTaxYear,
+  type Problem,
+  TAX_YEAR,
+} from "../math/fromPay";
+import { monthsInto } from "../math/places";
 import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
-import type { IsoDate, Job, Person, Piece, Place, Value } from "../model/pay";
+import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
 // Every screen reads this, so the diagram, the bars and the table can't disagree.
@@ -15,6 +23,7 @@ export const PARTS = {
   salary: { label: "Salary", kind: "cash", side: "in" },
   bonus: { label: "Bonus", kind: "cash", side: "in" },
   oneTimeCash: { label: "Sign-on cash", kind: "cash", side: "in" },
+  earlierJob: { label: "Earlier job", kind: "cash", side: "in" },
   otherIncome: { label: "Other income", kind: "cash", side: "in" },
   fromSavings: { label: "From savings", kind: "cash", side: "in" },
   purchasePlan: { label: "Stock discount", kind: "stock", side: "in" },
@@ -58,11 +67,21 @@ export const income = (flow: Flow) =>
 
 export type Year = {
   flow: Flow;
+  /** Whose tax rules it uses. */
+  taxYear: number;
+  /** A real year, from January to December, with pay from an earlier job. The others are years of this job. */
+  isCalendar: boolean;
   assumptions: Assumption[];
   /** The states that tax this year's pay, in order. More than one after a move. */
   places: Place[];
   /** What was partly earned in a state and paid after leaving it. */
   earnedBefore: EarnedBefore[];
+  /** The states whose own payroll tax comes out of this year's pay. */
+  payrollStates: string[];
+  /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
+  datesMatter: boolean;
+  /** When this year's stock is counted. A date is the first of it, in a year before any arrives. Null for no stock. */
+  stockArrives: "yearEnd" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** Stock plan money that comes back as cash, because of the yearly limit on what a plan can sell. */
@@ -76,27 +95,41 @@ export type Year = {
 };
 export type Years = { ok: true; years: Year[] } | { ok: false; problems: Problem[] };
 
-/** Every year of the job worth showing. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
+/** The calendar year this job starts in, when they earned pay at another job in it. Null when there's none to show. */
+export function calendarYear(person: Person, job: Job): number | null {
+  const { taxYear, amount } = person.earnedElsewhere?.value ?? {};
+  const isShared = amount && taxYear === Number(job.start?.value.slice(0, 4));
+  return isShared && fromPayTaxYear(person, job, taxYear).ok ? taxYear : null;
+}
+
+/** Every year of the job worth showing, after the calendar year it shares with an earlier job, if there is one. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
 export function flowYears(person: Person, job: Job, priceChange = 0): Years {
   const years: Year[] = [];
   const outside = outsideTheCity(job);
-  for (let year = 1; year <= yearCount(job); year++) {
-    const translated = fromPay(person, job, year);
+  const calendar = calendarYear(person, job);
+  for (let year = calendar ? 0 : 1; year <= yearCount(job); year++) {
+    const isCalendar = calendar != null && year === 0;
+    const translate = (what: Job) =>
+      isCalendar ? fromPayTaxYear(person, what, calendar) : fromPay(person, what, year);
+    const translated = translate(job);
     if (!translated.ok) return translated;
     const flowOf = ({ input, cash, yearlySpending }: typeof translated) => {
       const pay = calculatePay(atPrice(input, 1 + priceChange));
       return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
     };
     const { pay, flow } = flowOf(translated);
-    const other = translated.assumptions.includes("livesInNewYorkCity")
-      ? fromPay(person, outside, year)
-      : null;
+    const other = translated.assumptions.includes("livesInNewYorkCity") ? translate(outside) : null;
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
+      taxYear: isCalendar ? calendar : TAX_YEAR,
+      isCalendar,
+      payrollStates: pay.taxes.audit.payrollStates,
       assumptions: translated.assumptions,
       places: translated.places,
       earnedBefore: translated.earnedBefore,
+      datesMatter: datesMatter(translated.input),
+      stockArrives: stockArrives(job, translated.input, isCalendar),
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
@@ -142,22 +175,63 @@ const NO_STATE_TAX: Place = {
   start: null,
 };
 
-/** What they keep of $1,000 more in cash that year, as cash, savings or stock. Null when it can't be worked out. */
-export function keepOfNext(person: Person, job: Job, at: number, priceChange = 0): number | null {
+/**
+ * What they keep of $1,000 more in cash that year, as cash, savings or stock. `at` is 0 for year 1. Null when it can't be
+ * worked out, or when they move partway through, since it would depend on which side of the move it's paid.
+ */
+export function keepOfNext(
+  person: Person,
+  job: Job,
+  at: number,
+  priceChange = 0,
+  isCalendar = false,
+): number | null {
+  const start = job.start?.value ?? "";
+  const year = isCalendar ? Number(start.slice(0, 4)) : TAX_YEAR;
+  const translated = isCalendar ? fromPayTaxYear(person, job, year) : fromPay(person, job, at + 1);
+  if (!translated.ok) return null;
+  const { input } = translated;
+  // Paid as the year of the job begins, and earned then, so no state they left before has a part of it.
+  const date = isCalendar ? start : `${year}-01-01`;
+  if (movesDuring(input).length) return null;
   const keep = (more: number) => {
-    const extra: Piece = {
-      kind: "oneTimeCash",
-      id: "next-1000",
-      total: { value: more, source: "assumed" },
-      payments: { value: [{ monthsAfterStart: 12 * at, percent: 100 }], source: "assumed" },
-    };
-    const pay = more ? [...job.pay, extra] : job.pay;
-    const translated = fromPay(person, { ...job, pay }, at + 1);
-    if (!translated.ok) return null;
-    return more - calculatePay(atPrice(translated.input, 1 + priceChange)).taxes.total;
+    const cashPayments = [...(input.cashPayments ?? []), ...(more ? [{ date, amount: more }] : [])];
+    return more - calculatePay(atPrice({ ...input, cashPayments }, 1 + priceChange)).taxes.total;
   };
-  const [without, withMore] = [keep(0), keep(1000)];
-  return without == null || withMore == null ? null : Math.round((withMore - without) / 10) * 10;
+  return Math.round((keep(1000) - keep(0)) / 10) * 10;
+}
+
+/** Every move in this year after the job starts, as the places in `input` it leads to. */
+function movesDuring({ places = [], startDate, taxYear }: PayInput) {
+  const from = startDate ? monthsInto(startDate, taxYear) : 0;
+  return places.filter((p) => p.from > from && p.from < 12);
+}
+function datesMatter(input: PayInput): boolean {
+  const { places = [] } = input;
+  return movesDuring(input).some((to) => {
+    const from = places[places.indexOf(to) - 1];
+    return (
+      !!from &&
+      (from.state !== to.state ||
+        from.customStateRate !== to.customStateRate ||
+        from.newYorkCity !== to.newYorkCity)
+    );
+  });
+}
+
+/** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
+function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {
+  const months = grants.flatMap((g) => (g.steps ?? []).map((s) => s.elapsed));
+  if (months.length) {
+    if (!isCalendar && months.every((m) => m === 12)) return "yearEnd";
+    return months.every((m) => m % 3 === 0) ? "every3Months" : null;
+  }
+  const first = job.pay.flatMap((p) =>
+    p.kind === "stockGrant" ? p.vesting.value.map((s) => s.monthsAfterStart) : [],
+  );
+  return isCalendar && first.length && job.start
+    ? addMonths(job.start.value, Math.min(...first))
+    : null;
 }
 
 /** The same job, with every guess about New York City turned the other way. */
@@ -285,7 +359,8 @@ export function toFlow(
     salary: pay.salary,
     bonus: pay.bonus * bonusShare,
     oneTimeCash: pay.bonus * (1 - bonusShare),
-    otherIncome: pay.income.spouse + pay.otherIncome + pay.earnedElsewhere,
+    earlierJob: pay.earnedElsewhere,
+    otherIncome: pay.income.spouse + pay.otherIncome,
     fromSavings: Math.max(0, -left),
     // What the shares are worth beyond what was paid for them. When they're sold, the payments come straight back.
     purchasePlan: espp.proceeds + planShares + espp.refunds + waiting - espp.contributions,

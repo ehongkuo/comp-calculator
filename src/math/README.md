@@ -142,7 +142,7 @@ Massachusetts, losses on shares don't lower the tax on pay.
 - **The Massachusetts surtax threshold isn't cut for part of a year.** We found no source that says either way. The page says
   so for a high income in a year with a move.
 - **2026 New York withholding uses 2027's tables,** including the rates for bonuses and stock. The tax due uses 2026's own
-  brackets. The page only shows 2027. A screen that shows 2026 gets `newYorkWithholdingFrom2027` to label it.
+  brackets. Only a calendar-year view of 2026 uses them, and `newYorkWithholdingFrom2027` labels it.
 - **Someone in New York lives in New York City** until they say. It's a marked guess.
 - **New York withholding** claims no exemptions. In Massachusetts each person claims themselves, and a spouse with no pay.
 - **On the federal return,** New York disability and Massachusetts leave contributions count as state tax. New York family
@@ -165,7 +165,7 @@ York's tax on it is $1,479 and Massachusetts' is $1,212.50, so Massachusetts tak
 
 What we assumed, where the rules leave room or we don't ask:
 
-- **Time is counted in months, not workdays.** In a year of the job, a move partway through a month counts from the next one.
+- **Time is counted in months, not workdays.** The month of a move is split by its days.
 - **Stock** is earned evenly from its grant to its vest, and a **stock plan discount** over the offering.
 - **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
 - **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who

@@ -105,6 +105,21 @@ const noWageTax = ["AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"];
 // These take a small payroll contribution from employees that isn't in the math yet.
 const payrollTaxLeftOut = ["AK", "WA"];
 
+/**
+ * Months from the start of the job to a move, counting part of a month by its days. A move on day 11 of a 30-day month
+ * has 10 of its days before it.
+ */
+function monthsUntil(start: string, date: string): number {
+  if (date <= start) return 0;
+  const through = monthsBetween(start, date);
+  if (addMonths(start, through) === date) return through;
+  const daysTo = (to: string) => (+utcDate(to) - +utcDate(addMonths(start, through - 1))) / 864e5;
+  const part = daysTo(date) / daysTo(addMonths(start, through));
+  // Stock that vests on an anniversary comes on the last day of a calendar month, so any earlier move is before it.
+  const days = new Date(Date.UTC(TAX_YEAR, ((through - 1) % 12) + 1, 0)).getUTCDate();
+  return through - 1 + Math.min(part, (days - 1) / days);
+}
+
 /** Whole months from one date to another, rounded up, so an exact anniversary is 12 and a day later is 13. */
 function monthsBetween(from: string, to: string): number {
   const whole =
@@ -125,8 +140,9 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     taxYear: TAX_YEAR,
     isTaxYear: false,
     start: -toJanuary,
-    // The part of a month in between counts for the months after it.
+    // A raise partway through a month counts from the next one. A move doesn't: see `moved`.
     at: (date) => (start ? Math.max(0, monthsBetween(start, date)) : 0) - toJanuary,
+    moved: (date) => (start ? monthsUntil(start, date) : 0) - toJanuary,
     paid: (months) => {
       const month = Math.floor(months) - toJanuary;
       return { month, date: firstOf(TAX_YEAR, month) };
@@ -135,6 +151,11 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     vested: (from, months) => Math.max(1, from + toJanuary + months) - toJanuary,
     // Month 1 is the month the job starts in.
     monthOfYear: (month) => (start ? (month - monthOf(start) + 12) % 12 : month - 1),
+    firstOfMonth: (month) => {
+      if (!start) return month - 1;
+      const first = `${start.slice(0, 5)}${String(month).padStart(2, "0")}-01`;
+      return monthsUntil(start, first < start ? addMonths(first, 12) : first);
+    },
   });
 }
 
@@ -155,12 +176,15 @@ export function fromPayTaxYear(person: Person, job: Job, taxYear: number): Trans
     isTaxYear: true,
     start: at(start),
     at,
+    // Where they lived before the job counts too. It can tax what they earned then.
+    moved: (date) => monthsInto(date, taxYear),
     paid: (months) => {
       const date = addMonths(start, months);
       return { month: at(date), date };
     },
     vested: (_, months, date) => at(addMonths(date && date > start ? date : start, months)),
     monthOfYear: (month) => month - 1,
+    firstOfMonth: (month) => month - 1,
   });
 }
 
@@ -174,12 +198,16 @@ type Calendar = {
   /** When the job starts. */
   start: number;
   at: (date: IsoDate) => number;
+  /** When they move, to the day. */
+  moved: (date: IsoDate) => number;
   /** One-time cash, some months after the job starts. */
   paid: (months: number) => { month: number; date: IsoDate };
   /** Stock, some months after its grant starts. */
   vested: (grantStart: number, months: number, grantDate: IsoDate | undefined) => number;
   /** Where a month such as 3, for March, falls in the year: 0 to 11. */
   monthOfYear: (month: number) => number;
+  /** When the first day of that month comes, to the day. A year of the job can start partway through a month. */
+  firstOfMonth: (month: number) => number;
 };
 
 const firstOf = (year: number, month: number) => addMonths(`${year}-01-01`, month);
@@ -195,10 +223,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const pieces = <K extends Piece["kind"]>(kind: K) =>
     job.pay.filter((p): p is Extract<Piece, { kind: K }> => p.kind === kind);
   /** No date means the start of the job. */
-  const startOf = (date: { value: IsoDate } | null) => {
+  const startOf = (date: { value: IsoDate } | null, when = calendar.at) => {
     if (!date) return start;
     if (!job.start) need("jobStart");
-    return calendar.at(date.value);
+    return when(date.value);
   };
   /** Part of the year they have the job. */
   const worked = overlap(start, 12, 0, 12) / 12;
@@ -224,14 +252,15 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   /** Bonuses in the year, or in the one before it when `year` is -1. */
   const bonusesIn = (year: 0 | -1): CashPayment[] =>
     pieces("bonus").flatMap(({ amount: { value }, paidInMonth }) => {
-      const month = calendar.monthOfYear(paidInMonth?.value ?? 3) + 12 * year;
+      const month = calendar.firstOfMonth(paidInMonth?.value ?? 3) + 12 * year;
       // Earned over the 12 months before it's paid.
       const earnedFrom = Math.max(start, month - 12);
-      const date = firstOf(taxYear, month);
+      const date = firstOf(taxYear, Math.floor(month));
       const share = value.unit === "percent" ? value.amount / 100 : 0;
       if (!isTaxYear) {
         const pay = share ? add(monthly(12 * year)) * share : 0;
-        return [{ date, amount: value.unit === "percent" ? pay : value.amount, earnedFrom }];
+        const amount = value.unit === "percent" ? pay : value.amount;
+        return [{ date, amount, earnedFrom, paidAt: month }];
       }
       const months = Math.max(0, month - earnedFrom);
       if (months < 12 && value.amount > 0) assumptions.add("bonusForMonthsWorked");
@@ -401,9 +430,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       )
       .map(({ place }) => ({
         place,
-        // In a real tax year, where they lived before the job counts too. It can tax what they earned then.
-        from:
-          place.start && isTaxYear ? monthsInto(place.start.value, taxYear) : startOf(place.start),
+        from: startOf(place.start, calendar.moved),
       }));
     // A year of the job has only the last place they had moved to by its start.
     const first = isTaxYear
@@ -414,7 +441,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         );
     const all = dated
       .slice(first)
-      // One that lasts no time, or less than a month in a year of the job, has nothing to tax.
+      // One that lasts no time has nothing to tax.
       .filter((p, i, list) => !i || p.from < (list[i + 1]?.from ?? Infinity))
       .filter((p, i) => !i || p.from < 12)
       .map(({ place, from }) => {
@@ -448,8 +475,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       ...[
         ...bonuses.map((p) => ({ ...p, kind: "bonus" as EarnedPay })),
         ...oneTimeCash.map((p) => ({ ...p, kind: "oneTimeCash" as EarnedPay })),
-      ].map(({ kind, amount, date, earnedFrom }) => {
-        const paidAt = monthsInto(date, taxYear);
+      ].map(({ kind, amount, date, earnedFrom, ...exact }) => {
+        const paidAt = exact.paidAt ?? monthsInto(date, taxYear);
         return { kind, amount, paidAt, from: earnedFrom ?? paidAt, to: paidAt };
       }),
       ...grants.flatMap((g) =>
@@ -467,9 +494,12 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         }),
       ),
     ].filter((p) => p.amount > 0);
-    /** The same for stock plan offerings. Their tax isn't withheld, and their prices don't matter here. */
+    /**
+     * The same for stock plan offerings. Their tax isn't withheld, and their prices don't matter here. Shares they keep
+     * owe no tax until they're sold.
+     */
     const offerings: typeof payments = [];
-    if (plan.enabled) {
+    if (plan.enabled && !plan.holdShares) {
       const began = monthsInto(plan.start ?? `${taxYear}-01-01`, taxYear);
       const period = plan.periodMonths ?? 12;
       for (let from = began; from + period <= 12.01; from += period)

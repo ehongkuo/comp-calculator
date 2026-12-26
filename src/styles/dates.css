@@ -1,0 +1,20 @@
+/* Start date, moves and earlier pay. The rest of their look comes from home.css. */
+.field-box > input[type="date"] {
+  appearance: none;
+  text-align: left;
+}
+
+.moves-after {
+  margin-top: var(--space-24);
+}
+
+.money-flow .year-dates {
+  margin: var(--space-8) 0;
+}
+
+/* The list above it ends with a line of its own. */
+.moves-after + .add-pay {
+  margin-top: var(--space-16);
+  padding-top: 0;
+  border-top: 0;
+}

@@ -9,6 +9,7 @@ import {
   type Flow,
   flowYears,
   INS,
+  income,
   isShown,
   OUTS,
   PART_IDS,
@@ -273,7 +274,107 @@ describe("every flow balances", () => {
     const flow = toFlow(calculatePay(translated.input), translated.cash, 0);
     expectBalanced(flow, "from September");
     expect(flow.parts.salary).toBeCloseTo(60000, 1);
-    expect(flow.parts.otherIncome).toBeCloseTo(90000, 1);
+    expect(flow.parts.earlierJob).toBeCloseTo(90000, 1);
+    expect(flow.parts.otherIncome).toBe(0);
+  });
+  test("with that calendar year first, whatever the earlier job's state", () => {
+    const [who, job] = build({ salary: 180000, bonus: 10, stock: 200000, signOn: 20000 });
+    const at = (state: string, start: string | null) => ({
+      state: typed(state),
+      taxRatePercent: typed(6),
+      livesInNewYorkCity: null,
+      start: start ? typed(start) : null,
+    });
+    const start = typed("2026-09-01");
+    const earned = { ...who, earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) };
+    for (const earlier of ["WA", "NY", "MA", "NJ"]) {
+      const places = [at("CA", null), at(earlier, "2025-09-01"), at("NY", "2027-03-15")];
+      for (const change of [-0.8, 0, 1]) {
+        const result = flowYears(earned, { ...job, start, places }, change);
+        if (!result.ok) throw new Error(JSON.stringify(result.problems));
+        expect(result.years.map((y) => y.isCalendar)).toEqual([true, false, false, false, false]);
+        expect(result.years[0]?.taxYear).toBe(2026);
+        result.years.forEach((y, i) => {
+          expectBalanced(y.flow, `${earlier} earlier, ${change}, ${i}`);
+        });
+      }
+    }
+    // Pay from a year the job doesn't start in belongs to none of these.
+    const other = { ...who, earnedElsewhere: typed({ taxYear: 2025, amount: 90000 }) };
+    const result = flowYears(other, { ...job, start });
+    expect(result.ok && result.years.some((y) => y.isCalendar)).toBe(false);
+  });
+  describe("with a match and a stock plan", () => {
+    const at = (state: string, start: string | null = null) => ({
+      state: typed(state),
+      taxRatePercent: typed(6),
+      livesInNewYorkCity: null,
+      start: start ? typed(start) : null,
+    });
+    const years = (whenPlanBuys: "sellAll" | "keepAll", places: Job["places"], more = {}) => {
+      const [who, job] = build({
+        salary: 180000,
+        extras: [homePlan, match(50, 6)],
+        choices: {
+          percent401k: typed(10),
+          stockPurchasePercent: typed(10),
+          whenPlanBuys: typed(whenPlanBuys),
+        },
+        person: { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) },
+        ...more,
+      });
+      const result = flowYears(who, { ...job, start: typed("2026-09-01"), places });
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      return result.years;
+    };
+    test("in every year around a move or an earlier job, sold and kept", () => {
+      for (const whenPlanBuys of ["sellAll", "keepAll"] as const)
+        for (const [from, to] of [
+          ["CA", "TX"],
+          ["TX", "CA"],
+          ["CA", "NY"],
+          ["MA", "NJ"],
+        ] as const)
+          for (const date of ["2025-09-01", "2026-11-10", "2027-03-15"]) {
+            const list = years(whenPlanBuys, [at(from), at(to, date)], {
+              stock: 200000,
+              bonus: 10,
+            });
+            expect(list[0]?.isCalendar).toBe(true);
+            list.forEach((y, i) => {
+              const { parts } = y.flow;
+              expectBalanced(y.flow, `${whenPlanBuys}, ${from} to ${to} on ${date}, ${i}`);
+              // One total: each kind of pay once, without the shares they paid for.
+              const pay = ["salary", "bonus", "earlierJob", "match", "purchasePlan", "vesting"];
+              expect(income(y.flow)).toBeCloseTo(sum(pay.map((id) => parts[id as PartId])), 2);
+              expect(parts.matchSaved).toBeCloseTo(parts.match, 2);
+              expect(parts.planShares > 0).toBe(whenPlanBuys === "keepAll");
+            });
+          }
+    });
+    test("all of 2026, by hand: four months of this job and none of the plan before it", () => {
+      for (const whenPlanBuys of ["sellAll", "keepAll"] as const) {
+        const [calendar] = years(whenPlanBuys, [at("TX")]);
+        if (!calendar) throw new Error("a calendar year expected");
+        // $60,000 here: 10% buys shares worth $6,000 / 0.85, and half of 6% is matched.
+        const { salary, match, purchasePlan, planShares } = calendar.flow.parts;
+        expect(salary).toBeCloseTo(60000, 0);
+        expect(match).toBeCloseTo(1800, 0);
+        expect(purchasePlan).toBeCloseTo(6000 / 0.85 - 6000, 0);
+        expect(planShares).toBeCloseTo(whenPlanBuys === "keepAll" ? 6000 / 0.85 : 0, 0);
+        expect(income(calendar.flow)).toBeCloseTo(150000 + 1800 + 6000 / 0.85 - 6000, 0);
+      }
+    });
+    test("a state someone left taxes the discount on shares they sell, and says nothing of shares they keep", () => {
+      const moved = [at("CA"), at("TX", "2026-12-01")];
+      const [, sold] = years("sellAll", moved);
+      const [, kept] = years("keepAll", moved);
+      if (!sold || !kept) throw new Error("two years expected");
+      expect(sold.earnedBefore).toEqual([{ state: "CA", pay: ["stockDiscount"] }]);
+      expect(sold.flow.parts.state).toBeGreaterThan(kept.flow.parts.state + 50);
+      expect(kept.earnedBefore).toEqual([]);
+      expect(kept.assumptions).not.toContain("earnedBeforeMove");
+    });
   });
   test("and every step of the motion between two years", () => {
     const [a, b] = flows({ salary: 180000, bonus: 10, stock: 300000, steps: yearly(70, 30) });

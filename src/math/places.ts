@@ -104,7 +104,7 @@ export function placesIn(c: PayInput, year: number): WorkPlace[] | null {
 }
 
 export const paymentShares = (places: WorkPlace[], p: CashPayment, year: number) => {
-  const at = monthsInto(p.date, year);
+  const at = p.paidAt ?? monthsInto(p.date, year);
   return payShares(places, at, p.earnedFrom == null ? undefined : [p.earnedFrom, at]);
 };
 export const vestShares = (

@@ -74,7 +74,7 @@ function tellPay({ job, year, next, missing }: Told): Said {
   const overall = `You keep ${Math.round((keptOf(year.flow) / Math.max(1, income(year.flow))) * 100)}% of your ${pool(year.flow)} overall.`;
   const text = {
     state: "Choose your state to add its tax.",
-    rate: `Enter ${stateName(job.places.at(-1)?.state.value ?? "")}’s rate to add its tax.`,
+    rate: `Enter ${stateName(job.places[0]?.state.value ?? "")}’s rate to add its tax.`,
     none: "A raise is taxed on top of what you already make.",
   }[missing ?? "none"];
   return next == null
@@ -87,6 +87,12 @@ function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period
   const moved = `${Math.abs(price.change)}% ${price.change < 0 ? "lower" : "higher"}`;
   // The two amounts the title adds up, so neither "Stock you keep" nor take-home seems to disagree with it.
   const [stock, cash] = [by("stock"), takeHome(now) - takeHome(price.was)];
+  // A real year can end before any stock arrives.
+  if (!now.vesting && !price.was.vesting)
+    return {
+      title: `With shares ${moved}, you keep the same`,
+      text: "No stock arrives this year.",
+    };
   const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
   return {
     title: `With shares ${moved}, you keep ${less(stock + cash)} ${per(period)}`,
@@ -177,7 +183,8 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
       };
     case "state": {
       if (told.missing) return null;
-      const name = stateName(year.places.at(-1)?.state.value ?? "");
+      const names = [...new Set(year.places.map((p) => stateName(p.state.value)))];
+      const add = `${new Intl.ListFormat("en-US").format(names)} ${names.length > 1 ? "add" : "adds"}`;
       const added = [
         [now.state - was.state, "income tax"],
         [now.city - was.city, "New York City tax"],
@@ -190,8 +197,8 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
       return {
         title: tellPay(told).title,
         text: !parts.length
-          ? `${name} adds no income tax.`
-          : `${name} adds ${new Intl.ListFormat("en-US").format(parts)}.${federal > 0 ? ` It lowers federal tax by ${dollars(federal)}.` : ""}`,
+          ? `${add} no income tax.`
+          : `${add} ${new Intl.ListFormat("en-US").format(parts)}.${federal > 0 ? ` It lowers federal tax by ${dollars(federal)}.` : ""}`,
       };
     }
   }

@@ -202,10 +202,13 @@ test.describe("changing answers", () => {
     await expect(editor(page)).toContainText("$1,500 a month");
     if (isPhone(page)) {
       // The bar they tapped stays in view above the questions.
-      const bar = await part(page, "Bonus").boundingBox();
-      const panel = await editor(page).boundingBox();
-      expect(bar?.y).toBeGreaterThanOrEqual(0);
-      expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(panel?.y ?? 0);
+      // The page scrolls to it a frame after the questions open.
+      await expect(async () => {
+        const bar = await part(page, "Bonus").boundingBox();
+        const panel = await editor(page).boundingBox();
+        expect(bar?.y).toBeGreaterThanOrEqual(0);
+        expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(panel?.y ?? 0);
+      }).toPass({ timeout: 1000 });
     }
     await picture(page, "5-editing");
     await expectSound(page);
@@ -462,7 +465,16 @@ test.describe("hard cases", () => {
     await part(page, "Take-home cash").click();
     await page.getByLabel("Monthly spending").fill("5000");
     await button(page, "Done").click();
-    await expect(button(page, "Add something else")).toHaveCount(0);
+    // No pay is left to add, only dates and moves.
+    const next = page.getByRole("region", { name: "What to look at next" });
+    await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "Add something else"]);
+    await button(page, "Add something else").click();
+    await expect(next.getByRole("button")).toHaveText([
+      "Try 30% lower",
+      "Start date",
+      "A move to another state",
+      "Pay from an earlier job",
+    ]);
     await expect(page.getByText(/^401\(k\) stops at \$/)).toBeVisible();
     const guesses = page.getByRole("region", { name: "We assumed" }).getByRole("listitem");
     await picture(page, "hard-everything", true);

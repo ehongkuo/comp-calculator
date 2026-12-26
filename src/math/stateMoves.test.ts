@@ -3,6 +3,7 @@ import type { Job, Person, Piece, Salary, StockGrant, Value } from "../model/pay
 import { emptyRecord } from "../model/start";
 import { calculatePay, cashFlow } from "./compensation";
 import { fromPay, fromPayTaxYear } from "./fromPay";
+import { addMonths } from "./util";
 
 // Moves between California, New York and Massachusetts, by hand. Sources are in README.md. Every number is made up.
 //
@@ -186,4 +187,65 @@ test("every split adds up, whatever the states", () => {
         expect(sources.reduce((n, s) => n + s.total, 0)).toBeCloseTo(taxes.total, 4);
         expect(taxes.state).toBeGreaterThanOrEqual(0);
       }
+});
+
+describe("a move partway through a month splits it by days", () => {
+  test("Texas to New York City in the last month, just before the stock", () => {
+    // December 16 to 31 is 16 of 31 days, so 15,000 x 16/31 of salary and all of the 50,000.
+    const { states, input } = year(job([place("TX"), place("NY", "2026-12-16", true)]));
+    near(states[1]?.tax, (newYork * (50000 + 7741.94)) / 230000);
+    expect(input.places?.[1]?.from).toBeCloseTo(11 + 15 / 31, 9);
+  });
+  test("months are counted from the day the job starts", () => {
+    // March 20 is 5 days into the month from March 15 to April 15, after 6 whole ones: 6 + 5/31 months of 15,000.
+    const what = {
+      ...job([place("CA"), place("TX", "2027-03-20")], [salary]),
+      start: typed("2026-09-15"),
+    };
+    const { input, states } = year(what);
+    expect(input.places?.[1]?.from).toBeCloseTo(6 + 5 / 31, 9);
+    // California takes that share of a full year's tax: jobYears.test.ts has the full year by hand.
+    const all = year(job([place("CA")], [salary])).taxes.state;
+    near(states[0]?.tax, (all * (6 + 5 / 31)) / 12);
+  });
+  test("stock that vests on an anniversary comes after a move any day before it, and before one that day", () => {
+    // A month from the 1st, so each ends on the last day of a month of 28 to 31 days.
+    for (const month of [1, 2, 3, 4, 11, 12]) {
+      const early = { ...stock, vesting: typed([{ monthsAfterStart: month, percent: 100 }]) };
+      // From the 15th, a month of the job can have more days than the calendar month it's counted in.
+      for (const start of ["2026-01-01", "2026-05-15", "2028-01-31"]) {
+        const vests = addMonths(start, month);
+        const dayBefore = new Date(Date.parse(`${vests}T12:00Z`) - 864e5)
+          .toISOString()
+          .slice(0, 10);
+        const arrivesIn = (move: string) => {
+          const tax = (pay: Piece[]) => {
+            const what = job([place("FL"), place("CA", move)], pay);
+            return year({ ...what, start: typed(start) }).taxes.state;
+          };
+          // The 50,000 costs 50/230 of 16,891, which is 3,672. Taxed in Florida, it only raises the rate on salary.
+          return tax([salary, early]) - tax([salary]) > 3000;
+        };
+        if (dayBefore > start) expect(arrivesIn(dayBefore), `${start} ${month}`).toBe(true);
+        expect(arrivesIn(vests), `${start} ${month}`).toBe(false);
+      }
+    }
+  });
+  test("a job that starts on January 1 owes the same as its calendar year", () => {
+    for (const [from, to] of [
+      ["TX", "NY"],
+      ["CA", "MA"],
+      ["NY", "CA"],
+    ] as const)
+      for (const date of ["2027-02-14", "2027-06-30", "2027-12-31"]) {
+        const early = { ...stock, vesting: typed([{ monthsAfterStart: 11, percent: 100 }]) };
+        const places = [place(from), place(to, date)];
+        const what = { ...job(places, [salary, early]), start: typed("2027-01-01") };
+        const real = fromPayTaxYear(person, what, 2027);
+        if (!real.ok) throw new Error("It has everything it needs");
+        // Stock counts a day apart in the two, on November 30 and December 1.
+        const apart = year(what).taxes.state - calculatePay(real.input).taxes.state;
+        expect(Math.abs(apart), `${from} ${to} ${date}`).toBeLessThan(20);
+      }
+  });
 });
