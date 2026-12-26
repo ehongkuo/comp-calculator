@@ -16,7 +16,7 @@ export const LABELS: Record<Id, string> = {
   salary: "Yearly salary",
   state: "State you work in",
   bonus: "Yearly bonus",
-  stock: "Stock grant, total over 4 years",
+  stock: "Stock grant",
   vesting: "How stock arrives",
   signOn: "Sign-on cash",
   k401: "401(k), share of salary",
@@ -30,6 +30,8 @@ export type Found = {
   id: Id;
   /** How the value reads. */
   value: string;
+  /** What it's called, when that takes more than its usual name. */
+  label?: string;
   answers: Partial<Answers>;
   /** The document's own words. */
   words: string;

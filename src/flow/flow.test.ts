@@ -551,7 +551,11 @@ describe("how many years there are", () => {
   test("one when nothing changes", () => expect(count({})).toBe(1));
   test("until the last stock vests", () => {
     expect(count({}, { stock: 1000 })).toBe(4);
-    expect(count({}, { stock: 1000, steps: yearly(50, 25, 25) })).toBe(3);
+    expect(count({}, { stock: 1000, steps: yearly(15, 15, 20, 25, 25) })).toBe(5);
+  });
+  test("one past a grant that ends sooner than most", () => {
+    expect(count({}, { stock: 1000, steps: yearly(50, 25, 25) })).toBe(4);
+    expect(count({}, { stock: 1000, steps: yearly(100) })).toBe(2);
   });
   test("one past a sign-on", () => expect(count({}, { signOn: 5000 })).toBe(2));
   test("until a raise counts for the whole year", () => {

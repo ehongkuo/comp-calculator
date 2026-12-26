@@ -10,6 +10,15 @@ import type {
   Step,
   Value,
 } from "../model/pay";
+import {
+  evenly,
+  isWhole,
+  MOST_YEARS,
+  stepsFor,
+  type Yearly,
+  yearlyIn,
+  yearsIn,
+} from "../model/schedule";
 import { emptyRecord } from "../model/start";
 import { placesWithEarlierJob } from "./earlierJob";
 import {
@@ -26,7 +35,9 @@ import { answer, assumed, given, typed } from "./value";
 // Turns the saved record into answers to the questions on the home page, and answers back into the record.
 // `null` means not answered, or "Not sure". The record then holds our default, marked as assumed.
 
-export type Vesting = "even" | "later" | "front";
+/** "own" is a split they gave themselves. */
+export type Vesting = "even" | "later" | "front" | "own";
+export type GrantYears = "1" | "2" | "3" | "4" | "5" | "6";
 export type Paid = "first" | "split";
 
 export type Answers = MatchAndPlanAnswers & {
@@ -39,7 +50,11 @@ export type Answers = MatchAndPlanAnswers & {
   bonusUnit: PercentOrDollars["unit"];
   stock: number | null;
   stockUnit: DollarsOrShares["unit"];
+  /** How many years the grant covers. Null for a saved schedule longer than we ask about. */
+  grantYears: GrantYears | null;
   vesting: Vesting | null;
+  /** The percent that arrives in each year, for a split of their own. */
+  yearly: Yearly | null;
   price: number | null;
   grantPrice: number | null;
   sales: Choices["whenSharesVest"]["value"] | null;
@@ -88,22 +103,63 @@ export const PIECES = [
 export const offered = (a: Answers) =>
   PIECES.filter((form) => !has(form, a) && (form !== "match" || !!a.k401));
 
+/** Whether two answers say the same thing. */
+export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const answerOrNull = <T>(given: T | null, old: Value<T> | null | undefined) =>
   given == null ? null : answer(given, old, typed(given));
 
-/** The percent that arrives in each year of a grant. */
-export const VESTING: Record<Vesting, number[]> = {
-  even: [25, 25, 25, 25],
+export const USUAL_YEARS = "4" satisfies GrantYears;
+export const GRANT_YEARS = ["1", "2", "3", "4", "5", "6"] as const satisfies GrantYears[];
+/** Splits with a name. They're only for grants of the usual length. */
+export const NAMED = {
   later: [5, 15, 40, 40],
   front: [40, 30, 20, 10],
-};
-/** Every 3 months. Unless more comes up front, the first stock waits until the end of year 1. */
-export const vestingSteps = (pattern: Vesting): Step[] =>
-  VESTING[pattern].flatMap((percent, year) =>
-    year === 0 && pattern !== "front"
-      ? [{ monthsAfterStart: 12, percent }]
-      : [3, 6, 9, 12].map((m) => ({ monthsAfterStart: 12 * year + m, percent: percent / 4 })),
-  );
+} satisfies Partial<Record<Vesting, Yearly>>;
+const isNamed = (vesting: Vesting | null): vesting is keyof typeof NAMED =>
+  !!vesting && vesting in NAMED;
+
+type Arrives = Pick<Answers, "grantYears" | "vesting" | "yearly">;
+/** What arrives in each year. Null when they haven't said, or what they said isn't finished. */
+export function yearlyFor({ grantYears, vesting, yearly }: Arrives): Yearly | null {
+  const years = Number(grantYears);
+  if (vesting === "even" && years) return evenly(years);
+  if (isNamed(vesting) && grantYears === USUAL_YEARS) return NAMED[vesting];
+  if (vesting === "own" && yearly?.length === years && isWhole(yearly)) return yearly;
+  return null;
+}
+/** The answers a schedule gives. A guess still holds how many years it's for. */
+function readSchedule(schedule: Value<Step[]> | undefined): Arrives {
+  if (!schedule) return { grantYears: USUAL_YEARS, vesting: null, yearly: null };
+  const steps = schedule.value;
+  const years = yearsIn(steps);
+  if (years > MOST_YEARS) return { grantYears: null, vesting: null, yearly: null };
+  const grantYears = String(years) as GrantYears;
+  if (schedule.source === "assumed") return { grantYears, vesting: null, yearly: null };
+  const vesting = (["even", "later", "front"] as const).find((name) => {
+    const yearly = yearlyFor({ grantYears, vesting: name, yearly: null });
+    return yearly && isSame(stepsFor(yearly), steps);
+  });
+  if (vesting) return { grantYears, vesting, yearly: null };
+  return { grantYears, vesting: "own", yearly: yearlyIn(steps) };
+}
+/** Leaves a schedule alone unless its answers changed, so dates of their own aren't lost. */
+function writeSchedule(old: Value<Step[]> | undefined, a: Arrives): Value<Step[]> {
+  const { grantYears, vesting, yearly } = a;
+  const before = readSchedule(old);
+  if (old && isSame(before, { grantYears, vesting, yearly })) return old;
+  const split = yearlyFor(a);
+  if (split) return typed(stepsFor(split));
+  // Half a split isn't an answer yet, so the last whole one for as many years stays.
+  if (old && vesting === "own" && before.grantYears === grantYears) return old;
+  return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS))));
+}
+/** Another number of years, keeping how the grant arrives where that still means something. */
+export function chooseYears(grantYears: GrantYears, a: Answers): Partial<Answers> {
+  if (grantYears === a.grantYears) return {};
+  // All of a one-year grant arrives in that year, so there's nothing to ask, and it says nothing of a longer one.
+  const kept = a.grantYears === "1" || isNamed(a.vesting) ? null : a.vesting;
+  return { grantYears, vesting: grantYears === "1" ? "even" : kept, yearly: null };
+}
 export const paidSteps = (paid: Paid): Step[] =>
   paid === "split"
     ? [
@@ -131,7 +187,6 @@ function schedule<T extends string>(
   if (old && chosen === patternOf(old, patterns, steps)) return old;
   return chosen ? typed(steps(chosen)) : assumed(steps(patterns[0]));
 }
-const VESTINGS = ["even", "later", "front"] as const;
 const PAID = ["first", "split"] as const;
 
 const newJob = (): Job => ({
@@ -160,7 +215,7 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
     bonusUnit: bonus?.unit ?? "percent",
     stock: grant?.total.value.amount ?? null,
     stockUnit: grant?.total.value.unit ?? "dollars",
-    vesting: patternOf(grant?.vesting, VESTINGS, vestingSteps),
+    ...readSchedule(grant?.vesting),
     price: job?.sharePrice?.value ?? null,
     grantPrice: grant?.grantPrice?.value ?? null,
     sales: given(choices.whenSharesVest),
@@ -189,7 +244,9 @@ export const OWNER: Record<keyof Answers, Owner> = {
   bonusUnit: "bonus",
   stock: "stock",
   stockUnit: "stock",
+  grantYears: "stock",
   vesting: "stock",
+  yearly: "stock",
   price: "stock",
   grantPrice: "stock",
   sales: "sales",
@@ -282,7 +339,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           ...(old ?? { kind: "stockGrant", id: "stock", start: null }),
           total: answer(total, old?.total, typed(total)),
           grantPrice: answerOrNull(a.grantPrice, old?.grantPrice),
-          vesting: schedule(old?.vesting, a.vesting, VESTINGS, vestingSteps),
+          vesting: writeSchedule(old?.vesting, a),
         },
         { sharePrice: answerOrNull(a.price, job.sharePrice) },
       );

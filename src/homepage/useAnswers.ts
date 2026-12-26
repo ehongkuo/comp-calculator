@@ -4,6 +4,7 @@ import {
   type Answers,
   chooseState,
   isPiece,
+  isSame,
   OWNER,
   read,
   restore,
@@ -58,7 +59,7 @@ export function useAnswers(
     setWaiting(
       pick(
         { ...now, ...all },
-        idsOf(all).filter((id) => all[id] !== now[id]),
+        idsOf(all).filter((id) => !isSame(all[id], now[id])),
       ),
     );
   };
@@ -96,7 +97,7 @@ export function useAnswers(
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.
           const now = read(latest);
-          const untouched = ids.filter((i) => now[i] === mine[i]);
+          const untouched = ids.filter((i) => isSame(now[i], mine[i]));
           return untouched.includes(id)
             ? restore(latest, OWNER[id], pick(before, untouched))
             : latest;

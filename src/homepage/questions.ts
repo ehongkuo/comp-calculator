@@ -1,17 +1,22 @@
 import { stateName } from "../flow/words";
+import { evenly } from "../model/schedule";
 import { STATES } from "../model/states";
 import {
   type Answers,
   asksCity,
   bonusIn,
+  chooseYears,
   type Form,
+  GRANT_YEARS,
   has,
+  NAMED,
   needsRate,
   stockIn,
-  VESTING,
+  USUAL_YEARS,
+  yearlyFor,
 } from "./answers";
 import { MATCH_AND_PLAN } from "./matchAndPlan";
-import { removeText } from "./words";
+import { overYears, removeText } from "./words";
 
 // The words and limits of every question on the home page. Questions.tsx draws them.
 
@@ -55,8 +60,17 @@ export type ChoiceQuestion = {
   kind: "choice";
   id: ChoiceId;
   label: string;
-  /** `null` is "Not sure". `heights` draws a small picture of the years. */
-  options: { value: string | null; name: string; heights?: number[] }[];
+  /** `null` is "Not sure". `heights` draws a small picture of the years. `changes` is what else choosing it sets. */
+  options: {
+    value: string | null;
+    name: string;
+    heights?: number[];
+    changes?: Partial<Answers>;
+  }[];
+  /** Short options, side by side. */
+  isRow?: boolean;
+  /** Asks for each year's percent, for this many years, while "own" is chosen. */
+  splitInto?: number | undefined;
   hint?: string | undefined;
 };
 export type StateQuestion = { kind: "state"; id: "state"; label: string };
@@ -96,7 +110,7 @@ const needsOrZero = (isNeeded: boolean) => ({
 });
 
 const QUESTIONS: Record<
-  Exclude<keyof Answers, `${string}Unit`>,
+  Exclude<keyof Answers, `${string}Unit` | "yearly">,
   (a: Answers, saved: Answers) => Question
 > = {
   salary: () => ({
@@ -161,7 +175,7 @@ const QUESTIONS: Record<
   stock: (a, saved) => ({
     kind: "number",
     id: "stock",
-    label: "Stock grant, total over 4 years",
+    label: `Stock grant, total${overYears(a.grantYears)}`,
     most: 1e8,
     example: a.stockUnit === "dollars" ? "200,000 or 200k" : "2,000",
     ...needs(
@@ -214,20 +228,39 @@ const QUESTIONS: Record<
     notZero: "Enter a share price above $0, or leave it blank.",
     hint: "Leave this blank if it’s the same as today.",
   }),
-  vesting: (a) => ({
+  grantYears: (a) => ({
     kind: "choice",
-    id: "vesting",
-    label: "How it arrives",
-    options: [
-      { value: "even", name: "Same amount each year", heights: VESTING.even },
-      { value: "later", name: "More later", heights: VESTING.later },
-      { value: "front", name: "More up front", heights: VESTING.front },
-      NOT_SURE,
-    ],
-    hint: a.vesting
-      ? `${list.format(VESTING[a.vesting].map((p) => `${p}%`))} in years 1 to 4.`
-      : "We’ll assume the same amount each year.",
+    id: "grantYears",
+    label: "Years it covers",
+    isRow: true,
+    options: GRANT_YEARS.map((value) => ({ value, name: value, changes: chooseYears(value, a) })),
   }),
+  vesting: (a) => {
+    const years = Number(a.grantYears ?? USUAL_YEARS);
+    const split = a.vesting === "own" ? null : yearlyFor(a);
+    return {
+      kind: "choice",
+      id: "vesting",
+      label: "How it arrives",
+      options: [
+        { value: "even", name: "Same amount each year", heights: evenly(years) },
+        ...(a.grantYears === USUAL_YEARS
+          ? [
+              { value: "later", name: "More later", heights: NAMED.later },
+              { value: "front", name: "More up front", heights: NAMED.front },
+            ]
+          : []),
+        { value: "own", name: "Another split" },
+        NOT_SURE,
+      ],
+      splitInto: a.vesting === "own" ? years : undefined,
+      hint: split
+        ? `${list.format(split.map((p) => `${showNumber(p, 1)}%`))} in years 1 to ${years}.`
+        : a.vesting
+          ? undefined
+          : "We’ll assume the same amount each year.",
+    };
+  },
   sales: () => ({
     kind: "choice",
     id: "sales",
@@ -363,7 +396,9 @@ const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
     stock: [
       "stock" as const,
       ...(a.stockUnit === "shares" ? ["price" as const] : []),
-      "vesting" as const,
+      "grantYears" as const,
+      // All of a one-year grant arrives in that year.
+      ...(a.grantYears === "1" ? [] : ["vesting" as const]),
     ],
     signOn: ["signOn" as const, "paid" as const],
     k401: ["k401" as const, "k401Type" as const, "afterTax" as const],
@@ -448,4 +483,28 @@ export function errorIn(q: NumberRules, text: string): string | null {
   if (n > most) return (!other && q.tooMuch) || `Enter ${showNumber(most)} or less.`;
   if (n === 0 && q.notZero) return q.notZero;
   return null;
+}
+
+/** As far off as rounding takes three thirds written as 33.3%. The last year takes the difference. */
+const ROUNDING = 0.1;
+/** Reads each year's percent, and says what's left to do. A blank year counts as 0 until the others are done. */
+export function checkSplit(texts: string[]) {
+  const yearly = texts.map((text) => (text.trim() ? parseNumber(text, PERCENT_DECIMALS) : 0));
+  const isUnclear = yearly.map((n) => !(n <= 100));
+  const left = 100 - yearly.reduce((n, percent) => n + percent, 0);
+  const last = (yearly.at(-1) ?? 0) + left;
+  const isDone = !isUnclear.includes(true) && Math.abs(left) < ROUNDING + 1e-6 && last >= 0;
+  const off = `${showNumber(Math.abs(left), PERCENT_DECIMALS)}%`;
+  const text = isUnclear.includes(true)
+    ? "Enter a percent from 0 to 100, like 30."
+    : isDone
+      ? "Adds up to 100%."
+      : left < 0
+        ? `That’s ${off} over 100%. Lower one of the years.`
+        : `${off} left to place, so the years add up to 100%.`;
+  // Blank years are what to fix first. With none, any of them could be.
+  const isBlank = texts.map((typed) => !typed.trim());
+  const isBad = [isUnclear, isBlank].find((some) => some.includes(true)) ?? texts.map(() => true);
+  const whole = yearly.with(-1, Math.round(last * 1000) / 1000);
+  return { yearly: isDone ? whole : yearly, isDone, isBad, text };
 }

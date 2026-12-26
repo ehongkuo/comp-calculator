@@ -4,7 +4,7 @@ import { readPay } from "./read";
 
 // Invented documents, most of them written to trip the reader up. Each was scored once before the reader was changed
 // to handle it. Beside each is what it truly says: finding that is right, leaving it blank is fine, and finding
-// anything else is wrong.
+// anything else is wrong. A grant is for four years unless `years` says otherwise.
 type Truth = Record<string, string>;
 const B2 = "Pay period 08/02/2027 - 08/15/2027\nPay date 08/20/2027\n";
 const P3 = "Pay period 09/06/2027 - 09/19/2027\nPay date 09/24/2027\n";
@@ -667,7 +667,10 @@ const SAMPLES: [string, Truth][] = [
     "You will be granted RSUs worth $200,000, vesting 25% after one year and the rest monthly over the next three years.",
     { stock: "$200,000" },
   ],
-  ["You will be granted RSUs worth $200,000, vesting over five years.", {}],
+  [
+    "You will be granted RSUs worth $200,000, vesting over five years.",
+    { stock: "$200,000", years: "5" },
+  ],
   ["You will be granted 3,000 RSUs, which will become 6,000 after the planned stock split.", {}],
   ["Performance stock units: target value $60,000", {}],
   ["You can buy up to $25,000 of company stock at a 15% discount.", {}],
@@ -786,7 +789,10 @@ const SAMPLES: [string, Truth][] = [
   ["We will pay a sign-on bonus of $20,000 to the agency that placed you.", {}],
   ["You will be granted 900 RSUs annually, each grant vesting over four years.", {}],
   ["You will receive $50,000 in RSUs at hire and $50,000 in RSUs after your first review.", {}],
-  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", {}],
+  [
+    "RSUs: $120,000, vesting 33% / 33% / 34% over three years",
+    { stock: "$120,000", years: "3", vesting: "33%, 33%, and 34%" },
+  ],
   ["Your stock grant is worth $120,000 at our hoped-for IPO price.", {}],
   [
     "You will be based in Omaha, Nebraska. Your team is based in Austin, Texas.",
@@ -944,8 +950,9 @@ const SAMPLES: [string, Truth][] = [
 test("nothing wrong is ever offered", () => {
   let right = 0;
   for (const [text, truth] of SAMPLES)
-    for (const { id, value } of readPay(linesOf(text)).found) {
+    for (const { id, value, answers } of readPay(linesOf(text)).found) {
       expect(value, `${id} in: ${text}`).toBe(truth[id]);
+      if (id === "stock") expect(answers.grantYears, text).toBe(truth.years ?? "4");
       right++;
     }
   // Leaving everything blank would pass the check above.

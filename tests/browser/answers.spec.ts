@@ -298,6 +298,53 @@ test("Escape keeps a small salary", async ({ page }) => {
   await expect(part(page, "salary")).toContainText("$750");
 });
 
+test.describe("a grant that doesn't last four years", () => {
+  const year = (page: Page, n: number) => page.getByRole("button", { name: `Year ${n}` });
+  const percent = (page: Page, n: number) => page.getByRole("textbox", { name: `Year ${n}` });
+  const go = async (page: Page, n: number) => {
+    if (isPhone(page)) await page.getByRole("button", { name: "Next year" }).click();
+    else await year(page, n).click();
+  };
+
+  test("shows its own amount in each year, and none after it ends", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    await page.getByRole("radio", { name: "3", exact: true }).click();
+    await expect(field(page, "Stock grant, total over 3 years")).toHaveValue("120,000");
+    await page.getByRole("radio", { name: "Another split" }).click();
+    await percent(page, 1).fill("50");
+    await percent(page, 2).fill("30");
+    await expect(page.getByText("20% left to place")).toBeVisible();
+    await button(page, "Done").click();
+    await expect(percent(page, 3)).toBeFocused();
+    await percent(page, 3).fill("20");
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+    await go(page, 2);
+    await expect(part(page, "vesting")).toContainText("$3,000");
+    await go(page, 3);
+    await expect(part(page, "vesting")).toContainText("$2,000");
+    await go(page, 4);
+    await expect(part(page, "vesting")).toHaveCount(0);
+    await page.reload();
+    await part(page, "vesting").click();
+    await expect(percent(page, 2)).toHaveValue("30");
+  });
+
+  test("asks nothing about the years of a one-year grant", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("60000");
+    await page.getByRole("radio", { name: "1", exact: true }).click();
+    await expect(page.getByRole("group", { name: "How it arrives" })).toHaveCount(0);
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+    await go(page, 2);
+    await expect(part(page, "vesting")).toHaveCount(0);
+  });
+});
+
 test("Done asks for the amount when only a schedule was chosen", async ({ page }) => {
   await start(page);
   await open(page, "Stock");

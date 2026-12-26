@@ -11,6 +11,7 @@ import { monthsInto } from "../math/places";
 import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
+import { yearsIn } from "../model/schedule";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
 // Every screen reads this, so the diagram, the bars and the table can't disagree.
@@ -311,13 +312,20 @@ const byStart = <T extends { start: Value<IsoDate> | null }>(job: Job, items: T[
     .sort((a, b) => a.from - b.from);
 
 const MOST_YEARS = 60;
+/** How many years most grants cover. */
+const USUAL_GRANT = 4;
 /** The last year of the job in which something changes. */
 export function yearCount(job: Job): number {
   const ends = job.pay.flatMap((piece) => {
     // Stock that vests on an anniversary belongs to the year just finished.
     if (piece.kind === "stockGrant") {
       const from = monthOfJob(job, piece.start);
-      return piece.vesting.value.map((s) => Math.ceil((from + s.monthsAfterStart) / 12));
+      const last = Math.ceil(
+        Math.max(0, ...piece.vesting.value.map((s) => from + s.monthsAfterStart)) / 12,
+      );
+      // One more year, to show pay after a grant that ends sooner than most do.
+      const endsSoon = !piece.start && yearsIn(piece.vesting.value) < USUAL_GRANT;
+      return [endsSoon ? last + 1 : last];
     }
     // One more year, to show it without the one-time cash.
     if (piece.kind === "oneTimeCash")

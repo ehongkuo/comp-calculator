@@ -233,7 +233,7 @@ test("what an offer leaves unclear is blank, with the reason", () => {
     ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
-    ["RSUs: $90,000\nThe RSUs vest over three years.", "stock", /4 years/],
+    ["RSUs: $90,000\nThe RSUs vest over eight years.", "stock", /how many years/],
     ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
@@ -556,19 +556,40 @@ test("long runs of digits, spaces, punctuation or known words never take long", 
   expect(get(`${numbers}, regarding the base salary of $120,000`)).not.toHaveProperty("bonus");
 });
 
-test("stock is a four-year total only when the letter says so, or says nothing of when it arrives", () => {
+test("a grant's length is read only when the letter is plain about it", () => {
   const grant = "You will be granted 4,000 RSUs.";
+  const found = (vesting: string) =>
+    Object.assign({}, ...readPay(linesOf(`${grant}\n${vesting}`)).found.map((f) => f.answers));
+  for (const [vesting, answers] of [
+    ["Vesting: 3 years", { grantYears: "3" }],
+    ["Vesting\n3 years", { grantYears: "3" }],
+    ["The RSUs follow a 3-year vesting schedule.", { grantYears: "3" }],
+    ["They vest quarterly over 24 months.", { grantYears: "2" }],
+    ["The RSUs vest over one year.", { grantYears: "1" }],
+    ["One third vests on each anniversary.", { grantYears: "3", vesting: "even" }],
+    ["The RSUs vest in equal parts over five years.", { grantYears: "5", vesting: "even" }],
+    [
+      "The RSUs vest 50%, 30% and 20% over three years.",
+      { grantYears: "3", vesting: "own", yearly: [50, 30, 20] },
+    ],
+  ] as const) {
+    expect(found(vesting), vesting).toMatchObject({ stock: 4000, ...answers });
+    if (!("vesting" in answers)) expect(found(vesting), vesting).not.toHaveProperty("vesting");
+  }
   for (const vesting of [
-    "Vesting: 3 years",
-    "Vesting\n3 years",
-    "One third vests on each anniversary.",
-    "The RSUs follow a 3-year vesting schedule.",
     "Vesting: 33% / 33% / 34%",
     "The RSUs have a two-year cliff.",
-    "They arrive in three equal parts, one each year.",
+    "The RSUs vest after one year.",
+    "The RSUs vest over eight years.",
+    "The RSUs vest over 18 months.",
+    "The RSUs vest over three years, or five years for executives.",
+    "They vest monthly for three years after a one-year wait.",
+    "One third vests after 1 year, then the rest monthly over 2 years.",
+    "The RSUs vest 50% and 30% over three years.",
+    "The RSUs vest 50% and 50% over three years.",
     "Vesting is described in the plan.",
   ])
-    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
+    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/how many years/);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
   expect(read(`${grant}\nThey vest over 48 months with a one-year cliff.`)).toMatchObject({
     value: "4,000 shares",
