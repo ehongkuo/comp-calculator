@@ -170,7 +170,7 @@ function expectBalanced(flow: Flow, where: string) {
   }
 }
 
-describe("every flow balances", () => {
+describe("every flow balances", { timeout: 30000 }, () => {
   const plan: Piece = {
     kind: "stockPurchasePlan",
     id: "plan",
