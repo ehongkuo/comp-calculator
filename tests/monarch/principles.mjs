@@ -92,14 +92,10 @@ export const MARKS = [
   },
 ];
 
-const EVERY = ["first-job", "offer", "full-pay", "typed-rate", "huge-grant"];
 /**
- * Marks the app misses today, and for which stories. Anything not listed here can't be missed, and one that's met again
- * has to come off. Adding one moves the app away from Monarch, so the owner decides.
+ * Marks the app misses today, and for which stories, such as `"few-words": ["huge-grant"]`. Anything not listed here
+ * can't be missed, and one that's met again has to come off. Adding one moves the app away from Monarch, so the owner
+ * decides.
  */
-export const MISSED_TODAY = {
-  "change-chart": EVERY,
-  "stay-oriented": EVERY,
-  "few-words": ["huge-grant"],
-};
+export const MISSED_TODAY = {};
 export const isMissedToday = (mark, story) => MISSED_TODAY[mark]?.includes(story) ?? false;

@@ -393,10 +393,14 @@ export function amounts(flow: Flow, period: Period): Amounts {
   const total = Math.round(sum(INS.map(units)));
   const out = Object.fromEntries(PART_IDS.map((id) => [id, 0])) as Amounts;
   out.total = total * unit;
-  // Round every part down, then give what's missing to the parts that lost the most.
+  // The match goes straight through, so it's the same amount coming in and going out.
+  out.match = out.matchSaved = Math.round(units("match")) * unit;
+  // Round every other part down, then give what's missing to the parts that lost the most.
   for (const side of [INS, OUTS]) {
-    const byLoss = side.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
-    let missing = total - sum(side.map((id) => Math.floor(units(id))));
+    const byLoss = side
+      .filter((id) => id !== "match" && id !== "matchSaved")
+      .toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
+    let missing = total - out.match / unit - sum(byLoss.map((id) => Math.floor(units(id))));
     for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
   }
   out.taxes = sum(TAXES.map((id) => out[id]));

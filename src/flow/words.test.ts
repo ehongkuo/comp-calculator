@@ -243,7 +243,7 @@ describe("the share price behind the stock is always shown", () => {
     expect(yearsOf(person, job({ pay: [salary, grant("a", 80)] }))[0]?.prices).toEqual([40]);
     const none = yearsOf(person, job({ sharePrice: null, pay: [salary, grant("a", null)] }));
     expect(none[0]?.prices).toEqual([]);
-    expect(priceText([], 0)).toBe("Same as at grant");
+    expect(priceText([], 0)).toBe("At grant");
   });
   test("with two digits of cents, or none", () => {
     expect(priceText([50], -5)).toBe("$47.50, 5% lower");
