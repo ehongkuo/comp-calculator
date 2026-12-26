@@ -717,6 +717,59 @@ test.describe("two typed share prices", () => {
     await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$40");
     expect(await width()).toBeCloseTo(before ?? 0, 0);
   });
+  const salaryBar = async (page: Page) => {
+    if (!isPhone(page) && (await button(page, "Show bars").count()))
+      await button(page, "Show bars").click();
+    return async () => (await part(page, "salary").locator("i").boundingBox())?.width ?? 0;
+  };
+  test("start the scale over when one is corrected", async ({ page }) => {
+    // Enough stock to outgrow the salary at $80 a share.
+    await price(page, "4", "80", "2400000");
+    const width = await salaryBar(page);
+    const before = await width();
+    await button(page, "Try $80 a share").click();
+    // Trying it makes room, and going back down keeps it.
+    await expect.poll(width).toBeLessThan(before / 2);
+    const tried = await width();
+    await page.getByRole("slider").fill("0");
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$4");
+    await expect.poll(width).toBeCloseTo(tried, 0);
+    // An answer about something else keeps it too.
+    await part(page, "salary").click();
+    await field(page, "Yearly salary").fill("151000");
+    await button(page, "Done").click();
+    await expect.poll(width).toBeLessThan(before / 2);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await button(page, "Done").click();
+    const corrected = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(corrected, 0);
+    expect(corrected).toBeGreaterThan(tried);
+  });
+  test("start the scale over for a new grant", async ({ page }) => {
+    await price(page, "20", "80");
+    await button(page, "Try $80 a share").click();
+    const width = await salaryBar(page);
+    await part(page, "vesting").click();
+    await button(page, "Remove stock").click();
+    await add(page, "Stock", STOCK, "200000");
+    const again = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(again, 0);
+  });
+  test("bring the headline into view on Escape", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "200000");
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await field(page, "Share price when it was granted").fill("80");
+    await page.keyboard.press("Escape");
+    await expect(title(page)).toHaveText(/^At \$45 a share/);
+    await expect(title(page)).toBeInViewport({ ratio: 1 });
+  });
   test("almost the same say nothing, and never 0%", async ({ page }) => {
     await price(page, "80", "80.01");
     await expect(page.getByText("What if shares drop?")).toBeVisible();

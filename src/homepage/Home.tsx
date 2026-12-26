@@ -77,9 +77,9 @@ export function Home() {
   const didTry = (id: Next) => setTried((all) => new Set(all).add(id));
   /** What their latest answer was about. */
   const [changed, setChanged] = useState<Form | null>(null);
-  /** The headline is about whichever came last: an answer, or a price they tried. */
   /** Their two typed prices make a difference worth showing. */
   const [hasPriceGap, setPriceGap] = useState(false);
+  /** The headline is about whichever came last: an answer, or a price they tried. */
   const [isPriceLatest, setPriceLatest] = useState(false);
   const movePrice = (change: number) => {
     setPriceLatest(true);
@@ -209,17 +209,6 @@ export function Home() {
     };
   }, [open, isWide]);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      flushSync(finishTyping);
-      setOpen(null);
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
-
   const show = (next: Open) => {
     setMovedOn(true);
     setClearing("idle");
@@ -246,6 +235,17 @@ export function Home() {
     const isBelow = open?.isAdding || (open?.form === "prices" && changed === "prices");
     if (isBelow && !isWide) requestAnimationFrame(showResult);
   };
+  // Every time, so it closes with their latest answer in mind.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      flushSync(finishTyping);
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   const asksBasics = !movedOn || !hasState;
   const basics = asksBasics && !open && (

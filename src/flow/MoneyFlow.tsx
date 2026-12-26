@@ -114,6 +114,10 @@ const problemsIn = (person: Person, job: Job) => {
   return years.ok ? [] : years.problems;
 };
 
+/** What a percent of the share price is a percent of. */
+const grantIn = (job: Job) =>
+  JSON.stringify([job.sharePrice, job.pay.filter((p) => p.kind === "stockGrant")]);
+
 /** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
 function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
   const { person, job, named, edit, base, missing } = props;
@@ -130,7 +134,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const [movedPrice, movePrice] = useState(0);
   const [chosenPrice, setPrice] = edit ? [edit.price, edit.onPrice] : [movedPrice, movePrice];
   const [choseBars, setChoseBars] = useState(false);
+  /** The highest price tried on this grant, at the prices they typed. */
   const [highest, setHighest] = useState(0);
+  const grant = grantIn(named);
+  const [triedOn, setTriedOn] = useState(grant);
   const [tapped, setTapped] = useState<PartId | null>(null);
   const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
   const how = useRef<HTMLDetailsElement>(null);
@@ -138,8 +145,14 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
-  // However it got there: the slider, or a button beside the flow.
-  if (price > highest) setHighest(price);
+  if (triedOn !== grant) {
+    // Another grant, or another price typed for it, so what they tried before says nothing about this one.
+    setTriedOn(grant);
+    setHighest(Math.max(0, price));
+  } else if (price > highest) {
+    // However it got there: the slider, or a button beside the flow.
+    setHighest(price);
+  }
   const [years, scale] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
