@@ -70,10 +70,12 @@ const IN = [
   "earlierJob",
   "otherIncome",
   "fromSavings",
+  "purchasePlan",
+  "match",
   "vesting",
 ];
 const OUT =
-  "spending cash deductions k401 afterTax401k hsa federal state city payroll waiting stock".split(
+  "spending cash deductions k401 matchSaved afterTax401k hsa federal state city payroll waiting planShares stock".split(
     " ",
   );
 /** Every year on screen has the state taxes the math gives for what was saved, and every dollar in goes out. */
@@ -126,7 +128,15 @@ async function expectYearsMatch(page: Page, count: number, calendar?: number) {
 
 /** Total pay, taxes and take-home are the math's own, with percents of the same total. */
 async function expectTotalsMatch(page: Page, pay: ReturnType<typeof calculatePay>) {
-  const total = pay.salary + pay.bonus + pay.rsuGross + pay.earnedElsewhere;
+  // A stock plan here takes 15% off, so what's put in buys that much over 85%.
+  const discount = pay.espp.contributions * (0.15 / 0.85);
+  const total =
+    pay.salary +
+    pay.bonus +
+    pay.rsuGross +
+    pay.earnedElsewhere +
+    pay.contributions.employer +
+    discount;
   const { afterTaxCash } = cashFlow(pay);
   const texts = await page.locator(".flow-totals dd").allInnerTexts();
   const read = (i: number) => Number(texts[i]?.match(/\$([\d,]+)/)?.[1]?.replace(/,/g, ""));
@@ -417,4 +427,35 @@ test("a new first state leaves the earlier job's taxes alone, and never repeats 
   await page.reload();
   await expect(page.getByText("Sep 1, 2026 to Aug 31, 2027.", { exact: true })).toBeVisible();
   await expect(page.getByText(/You move to/)).toHaveCount(0);
+});
+
+test("a match and a stock plan add up in every year around a move and an earlier job", async ({
+  page,
+}) => {
+  await enterJob(page);
+  await offer(page, "401(k)");
+  await field(page, "Share of salary you put in").fill("10");
+  await button(page, "Done").click();
+  await offer(page, "Stock purchase plan");
+  await field(page, "Share of salary you put in").fill("10");
+  await button(page, "Done").click();
+  await offer(page, "401(k) match");
+  await field(page, "How much your employer adds").fill("50");
+  await field(page, "Up to how much of your salary").fill("6");
+  await button(page, "Done").click();
+  await enterMove(page, "NY", "2026-09-01", "2027-03-15");
+  await offer(page, EARLIER);
+  await field(page, "What it paid in 2026").fill("90000");
+  await button(page, "Done").click();
+  await expectYearsMatch(page, 4, 2026);
+  await expect(part(page, "planShares")).toHaveCount(0);
+  await part(page, "purchasePlan").click();
+  await page.getByRole("radio", { name: "Kept" }).check();
+  await button(page, "Done").click();
+  await expect(part(page, "planShares")).toBeVisible();
+  // The headline is about the last change until the page is opened again.
+  await page.reload();
+  await expectYearsMatch(page, 4, 2026);
+  await expectSound(page);
+  await picture(page, "match-and-plan", true);
 });

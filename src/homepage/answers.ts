@@ -12,6 +12,16 @@ import type {
 } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { placesWithEarlierJob } from "./earlierJob";
+import {
+  hasMatch,
+  type MatchAndPlanAnswers,
+  matchPiece,
+  planChoices,
+  planPiece,
+  readMatchAndPlan,
+  withoutMatch,
+} from "./matchAndPlan";
+import { answer, assumed, given, typed } from "./value";
 
 // Turns the saved record into answers to the questions on the home page, and answers back into the record.
 // `null` means not answered, or "Not sure". The record then holds our default, marked as assumed.
@@ -19,7 +29,7 @@ import { placesWithEarlierJob } from "./earlierJob";
 export type Vesting = "even" | "later" | "front";
 export type Paid = "first" | "split";
 
-export type Answers = {
+export type Answers = MatchAndPlanAnswers & {
   salary: number | null;
   state: string | null;
   rate: number | null;
@@ -53,6 +63,8 @@ export type Form =
   | "stock"
   | "signOn"
   | "k401"
+  | "match"
+  | "stockPlan"
   | "hsa"
   | "prices"
   | "sales"
@@ -63,22 +75,21 @@ export type Form =
   | "shortfall";
 
 /** What "What else do you get?" offers, in order. Add new kinds of pay here. */
-export const PIECES = ["bonus", "stock", "signOn", "k401", "hsa"] as const satisfies Form[];
+export const PIECES = [
+  "bonus",
+  "stock",
+  "signOn",
+  "k401",
+  "match",
+  "stockPlan",
+  "hsa",
+] as const satisfies Form[];
+/** What to offer now: only what they haven't added, and a match only once there's something to match. */
+export const offered = (a: Answers) =>
+  PIECES.filter((form) => !has(form, a) && (form !== "match" || !!a.k401));
 
-const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
-const assumed = <T>(value: T): Value<T> => ({ value, source: "assumed" });
-/** Their answer. One that hasn't changed keeps where it came from. */
-const answer = <T>(given: T | null, old: Value<T> | null | undefined, otherwise: Value<T>) => {
-  if (given == null) return otherwise;
-  const isSame =
-    old && old.source !== "assumed" && JSON.stringify(old.value) === JSON.stringify(given);
-  return isSame ? old : typed(given);
-};
 const answerOrNull = <T>(given: T | null, old: Value<T> | null | undefined) =>
   given == null ? null : answer(given, old, typed(given));
-/** What they told us. Null when it's only our default. */
-const given = <T>(value: Value<T> | null | undefined) =>
-  value && value.source !== "assumed" ? value.value : null;
 
 /** The percent that arrives in each year of a grant. */
 export const VESTING: Record<Vesting, number[]> = {
@@ -163,6 +174,7 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
     spending: person.monthlySpending?.value ?? null,
     filing: given(person.filing),
     age: person.age?.value ?? null,
+    ...readMatchAndPlan(find(job, "employerSavings"), find(job, "stockPurchasePlan"), choices),
   };
 }
 
@@ -186,6 +198,12 @@ export const OWNER: Record<keyof Answers, Owner> = {
   k401: "k401",
   k401Type: "k401",
   afterTax: "k401",
+  match: "match",
+  matchLimit: "match",
+  matchUnit: "match",
+  plan: "stockPlan",
+  planDiscount: "stockPlan",
+  planShares: "stockPlan",
   hsa: "hsa",
   hsaCovers: "hsa",
   spending: "spending",
@@ -286,6 +304,16 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
         type401k: answer(a.k401Type, choices.type401k, defaults.choices.type401k),
         afterTax401kYearly: answer(a.afterTax, choices.afterTax401kYearly, assumed(0)),
       });
+    case "match": {
+      const piece = matchPiece(a, find(job, "employerSavings"));
+      return piece ? withPiece("employerSavings", piece) : record;
+    }
+    case "stockPlan":
+      if (!a.plan) return record;
+      return {
+        ...withPiece("stockPurchasePlan", planPiece(a, find(job, "stockPurchasePlan"))),
+        person: withChoices(planChoices(a, choices)).person,
+      };
     case "hsa":
       if (!hasAmount(form, a)) return record;
       return withChoices({
@@ -313,6 +341,8 @@ const AMOUNTS = {
   stock: "stockGrant",
   signOn: "oneTimeCash",
   k401: null,
+  match: "employerSavings",
+  stockPlan: "stockPurchasePlan",
   hsa: null,
   spending: null,
 } as const;
@@ -343,15 +373,28 @@ export function remove(record: PayRecord, form: Form): PayRecord {
       ? job
       : {
           ...job,
-          pay: job.pay.filter((p) => p !== find(job, kind)),
+          pay: job.pay.flatMap((p) => {
+            if (p !== find(job, kind)) return [p];
+            return (form === "match" && withoutMatch(find(job, "employerSavings"))) || [];
+          }),
           ...(form === "stock" && { sharePrice: null }),
         },
   );
+  if (form === "stockPlan")
+    return {
+      ...withChoices({
+        stockPurchasePercent: defaults.stockPurchasePercent,
+        whenPlanBuys: defaults.whenPlanBuys,
+      }),
+      jobs,
+    };
   return { ...record, jobs };
 }
 /** Whether there's an amount, without which the other answers in the group mean nothing. 0 counts for savings. */
 function hasAmount(form: keyof typeof AMOUNTS, a: Answers): boolean {
   if (form === "k401") return a.k401 != null || a.afterTax != null;
+  if (form === "match") return hasMatch(a);
+  if (form === "stockPlan") return !!a.plan;
   return isPiece(form) ? !!a[form] : a[form] != null;
 }
 
@@ -365,6 +408,8 @@ export function restore(record: PayRecord, form: Owner, before: Partial<Answers>
 /** Whether they've told us about this. */
 export function has(form: Form, a: Answers): boolean {
   if (form === "k401") return a.k401 != null || a.afterTax != null;
+  if (form === "match") return hasMatch(a);
+  if (form === "stockPlan") return !!a.plan;
   if (form === "stock") return !!a.stock;
   if (form === "prices") return !!a.stock && a.stockUnit === "dollars" && a.price != null;
   if (form === "shortfall") return false;

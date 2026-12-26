@@ -713,3 +713,93 @@ test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) 
   await button(page, "Done").click();
   await expect(editor(page)).toHaveCount(0);
 });
+
+test.describe("a 401(k) match", () => {
+  const ADDS = "How much your employer adds";
+  const LIMIT = "Up to how much of your salary";
+  test("is offered after a 401(k), and never changes take-home cash", async ({ page }) => {
+    await start(page);
+    await button(page, "Add something else").click();
+    await expect(button(page, "401(k) match")).toHaveCount(0);
+    await add(page, "401(k)", "Share of salary you put in", "10");
+    // The dollars stay put. The percent beside them falls, since the match is part of the pay it's out of.
+    const dollars = async () => (await part(page, "cash").innerText()).match(/\$[\d,]+/)?.[0];
+    const cash = await dollars();
+    expect(cash).toBeTruthy();
+    await open(page, "401(k) match");
+    await field(page, ADDS).fill("50");
+    await button(page, "Done").click();
+    await expect(page.getByText("Enter a limit, like 6.")).toBeVisible();
+    expect(await piece(page, "employerSavings")).toBeUndefined();
+    await field(page, LIMIT).fill("6");
+    await expect(page.getByText("At most $4,500 a year from your employer.")).toBeVisible();
+    await button(page, "Done").click();
+    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$380");
+    expect(await dollars()).toBe(cash);
+    await expect(total(page, "Take-home")).toContainText(cash ?? "");
+    // $12,500 of salary and $375 of match, counted once.
+    await expect(total(page, "Total pay")).toContainText("$12,880");
+  });
+  test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {
+    await start(page);
+    await add(page, "401(k)", "Share of salary you put in", "10");
+    await open(page, "401(k) match");
+    await field(page, ADDS).fill("50");
+    await field(page, LIMIT).fill("6");
+    await page.getByRole("radio", { name: "Dollars" }).check();
+    await expect(field(page, "Up to how much of what you put in")).toHaveValue("9,000");
+    await expect(part(page, "match")).toContainText("$380");
+    await button(page, "Done").click();
+    await part(page, "matchSaved").click();
+    await button(page, "Remove 401(k) match").click();
+    await expect(part(page, "match")).toHaveCount(0);
+    expect(await piece(page, "employerSavings")).toBeUndefined();
+  });
+});
+
+test.describe("a stock purchase plan", () => {
+  test("shows the discount, then the shares when they're kept", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+    await expect(part(page, "purchasePlan")).toContainText("$220");
+    await expect(part(page, "planShares")).toHaveCount(0);
+    await part(page, "purchasePlan").click();
+    await page.getByRole("radio", { name: "Kept" }).check();
+    await expect(part(page, "planShares")).toContainText("$1,470");
+    await field(page, "Discount on the share price").fill("20");
+    await button(page, "Done").click();
+    await expect(page.getByText(/^Enter 15% or less/)).toBeVisible();
+    await field(page, "Discount on the share price").fill("10");
+    await button(page, "Done").click();
+    await expect(part(page, "planShares")).toContainText("$1,390");
+    await page.reload();
+    await expect(part(page, "planShares")).toContainText("$1,390");
+  });
+});
+
+test("a match and a stock plan add nothing to the screen until they're added or suggested", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await add(page, "Stock", STOCK, "200000");
+  await add(page, "401(k)", "Share of salary you put in", "10");
+  const ours = page.locator("main").getByText(/match|purchase plan|discount/i);
+  await expect(ours.filter({ visible: true })).toHaveCount(0);
+  await button(page, "Add something else").click();
+  for (const name of ["401(k) match", "Stock purchase plan"])
+    await expect(button(page, name)).toBeVisible();
+});
+
+test("pay saved before there were stock plan shares to keep still opens", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "null");
+    delete record.person.choices.whenPlanBuys;
+    localStorage.setItem("comp-calculator", JSON.stringify({ ...record, version: 2 }));
+  });
+  await page.reload();
+  await expect(part(page, "salary")).toContainText("$12,500");
+  await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  expect((await saved(page)).person.choices.whenPlanBuys?.value).toBe("sellAll");
+});

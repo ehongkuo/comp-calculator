@@ -36,6 +36,14 @@ explaining it.
   real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
 - **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes
   nothing from paychecks.
+- **An employer match** goes straight from what comes in to the 401(k). It never touches cash pay. It can still
+  leave more take-home cash: it shares a yearly limit with after-tax savings, so a large match can cut those, and what's
+  cut stays as cash. The page says so when it happens.
+- **Stock plan shares** ("Shares you bought") are paid for from cash pay and the discount. Sold right away, only the
+  discount comes in, and it joins cash pay. The share price holds still during each purchase period, so a lower price
+  buys more shares with the same money.
+- **Total pay** counts a match and a stock plan's discount once each, as they come in. Shares someone paid for aren't pay,
+  and neither is money from savings.
 - **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
 - **The three totals** use the same amounts as the flow, for the same year, period and share price.
 - **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.

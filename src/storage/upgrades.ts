@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 2;
+export const VERSION = 3;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -14,7 +14,25 @@ export const UPGRADES: Record<number, Upgrade> = {
       places: each(job.places, (place) => ({ livesInNewYorkCity: null, ...place })),
     })),
   }),
+  // Choices gained what happens to shares bought through a stock purchase plan. Until now they were always sold.
+  2: (older) => ({
+    ...older,
+    person: inside(older.person, (person) => ({
+      ...person,
+      choices: inside(person.choices, (choices) => ({
+        whenPlanBuys: { value: "sellAll", source: "assumed" },
+        ...choices,
+      })),
+    })),
+  }),
 };
+
+type Details = Record<string, unknown>;
+/** Changes one part of the record. Anything that isn't one stays as it is, for the check to find. */
+const inside = (part: unknown, change: (part: Details) => Details): unknown =>
+  typeof part === "object" && part !== null && !Array.isArray(part)
+    ? change(part as Details)
+    : part;
 
 /** Changes each item of a list. Anything that isn't one stays as it is, for the check to find. */
 function each(
@@ -22,9 +40,7 @@ function each(
   change: (item: Record<string, unknown>) => Record<string, unknown>,
 ): unknown {
   if (!Array.isArray(list)) return list;
-  return list.map((item: unknown) =>
-    typeof item === "object" && item !== null ? change(item as Record<string, unknown>) : item,
-  );
+  return list.map((item: unknown) => inside(item, change));
 }
 
 export function upgrade(

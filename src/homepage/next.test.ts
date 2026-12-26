@@ -23,7 +23,15 @@ test("one suggestion at a time, from what they've answered", () => {
   expect(ask({ ...stock, bonus: 10 }, "price")).toBe("k401");
   expect(ask({ ...stock, bonus: 10, k401: 8 }, "price")).toBe("signOn");
   expect(ask({ ...stock, bonus: 10, k401: 8, signOn: 20000 }, "price")).toBe("hsa");
-  expect(ask({ ...stock, bonus: 10, k401: 8, signOn: 20000, hsa: 3000 }, "price")).toBeNull();
+  expect(ask({ ...stock, bonus: 10, k401: 8, signOn: 20000, hsa: 3000 }, "price")).toBe("match");
+});
+
+test("a match and a stock purchase plan come last, and a match only with a 401(k)", () => {
+  const rest = { ...stock, bonus: 10, signOn: 20000, hsa: 3000 };
+  const matched = { ...rest, k401: 8, match: 50, matchLimit: 6 };
+  expect(ask(rest, "price", "k401")).toBe("stockPlan");
+  expect(ask(matched, "price")).toBe("stockPlan");
+  expect(ask({ ...matched, plan: 10 }, "price")).toBeNull();
 });
 
 test("someone without stock isn't asked again, or asked about its price", () => {

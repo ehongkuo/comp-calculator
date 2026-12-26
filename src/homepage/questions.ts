@@ -10,6 +10,7 @@ import {
   stockIn,
   VESTING,
 } from "./answers";
+import { MATCH_AND_PLAN } from "./matchAndPlan";
 import { removeText } from "./words";
 
 // The words and limits of every question on the home page. Questions.tsx draws them.
@@ -17,7 +18,7 @@ import { removeText } from "./words";
 /** Answers that are a number, a choice from a list, or one of a few options. */
 type Of<T> = { [K in keyof Answers]: [Answers[K]] extends [T | null] ? K : never }[keyof Answers];
 type NumberId = Of<number>;
-type ChoiceId = Exclude<Of<string>, "state" | "bonusUnit" | "stockUnit">;
+type ChoiceId = Exclude<Of<string>, "state" | `${string}Unit`>;
 
 export type NumberQuestion = {
   kind: "number";
@@ -37,7 +38,7 @@ export type NumberQuestion = {
   required?: string | undefined;
   hint?: string | undefined;
   units?: {
-    id: "bonusUnit" | "stockUnit";
+    id: "bonusUnit" | "stockUnit" | "matchUnit";
     chosen: string;
     options: {
       value: string;
@@ -289,6 +290,7 @@ const QUESTIONS: Record<
     example: "10,000 or 10k",
     hint: "Also called a mega backdoor Roth. Leave it blank if you don’t use one.",
   }),
+  ...MATCH_AND_PLAN,
   hsa: (a, saved) => ({
     kind: "number",
     id: "hsa",
@@ -365,18 +367,23 @@ const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
     ],
     signOn: ["signOn" as const, "paid" as const],
     k401: ["k401" as const, "k401Type" as const, "afterTax" as const],
+    match: ["match" as const, "matchLimit" as const],
+    stockPlan: ["plan" as const, "planDiscount" as const, "planShares" as const],
     hsa: ["hsa" as const, "hsaCovers" as const],
     prices: ["price" as const, "grantPrice" as const],
     sales: ["sales" as const],
     spending: ["spending" as const],
     filing: ["filing" as const],
     age: ["age" as const],
-    // Four at most. The HSA gives way, since its limit is the smallest and its own part of the flow asks too.
+    // Four at most. The later ones give way, since their own parts of the flow ask too.
     shortfall: [
-      ...(a.k401 ? ["k401" as const] : []),
-      ...(a.afterTax ? ["afterTax" as const] : []),
-      ...(a.hsa && !(a.k401 && a.afterTax && a.stock) ? ["hsa" as const] : []),
-      ...(a.stock ? ["sales" as const] : []),
+      ...[
+        ...(a.k401 ? ["k401" as const] : []),
+        ...(a.afterTax ? ["afterTax" as const] : []),
+        ...(a.stock ? ["sales" as const] : []),
+        ...(a.plan && a.planShares === "keepAll" ? ["plan" as const] : []),
+        ...(a.hsa ? ["hsa" as const] : []),
+      ].slice(0, 3),
       "spending" as const,
     ],
   })[form];
@@ -384,6 +391,7 @@ const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
 /** Other groups have a heading that says what these are for. */
 const LABELS_ALONE: Partial<Record<keyof Answers, string>> = {
   k401: "Share of salary you put in a 401(k)",
+  plan: "Share of salary you put in a stock purchase plan",
   hsa: "What you put in an HSA, per year",
 };
 /**

@@ -255,3 +255,91 @@ test("total pay leaves out money from savings, like the percents beside it", () 
   expect(totalPay(now)).toBe(12500);
   expect(income(year.flow)).toBeCloseTo(150000, 0);
 });
+
+describe("an employer match and a stock purchase plan", () => {
+  const match = (rate: number): Piece => ({
+    kind: "employerSavings",
+    id: "savings",
+    match401k: { ratePercent: typed(rate), limit: typed({ unit: "percent", amount: 6 }) },
+    hsaYearly: null,
+  });
+  const plan: Piece = {
+    kind: "stockPurchasePlan",
+    id: "plan",
+    discountPercent: assumed(15),
+    looksBack: assumed(true),
+    purchaseMonths: assumed([6, 12]),
+  };
+  const choosing = (choices: Partial<Person["choices"]>, more: Partial<Person> = {}): Person => ({
+    ...person,
+    ...more,
+    choices: { ...person.choices, ...choices },
+  });
+  const saver = choosing({ percent401k: typed(10) });
+  const buyer = (whenPlanBuys: "sellAll" | "keepAll") =>
+    choosing({ stockPurchasePercent: typed(10), whenPlanBuys: typed(whenPlanBuys) });
+
+  test("total pay and every percent share one base, with nothing counted twice", () => {
+    // Kept shares, a match and spending that takes money from savings, all at once.
+    const who = choosing(
+      {
+        percent401k: typed(10),
+        stockPurchasePercent: typed(10),
+        whenPlanBuys: typed("keepAll"),
+      },
+      { monthlySpending: typed(12000) },
+    );
+    const { year, now } = told(who, job("TX", salary(150000), match(50), plan));
+    const { flow } = year;
+    expect(flow.parts.fromSavings).toBeGreaterThan(0);
+    // $15,000 buys $17,647 of shares at 15% off, so $2,647 is pay. Half of 6% of $150,000 is $4,500.
+    const discount = 15000 / 0.85 - 15000;
+    expect(flow.parts.planShares).toBeCloseTo(15000 / 0.85, 0);
+    const pay = 150000 + 4500 + discount;
+    expect(income(flow)).toBeCloseTo(pay, 0);
+    expect(Math.abs(totalPay(now) - pay / 12)).toBeLessThan(10);
+    expect(totalPay(now)).toBe(now.salary + now.match + now.purchasePlan);
+    for (const id of ["salary", "match", "purchasePlan", "matchSaved", "planShares"] as const)
+      expect(share(id, flow), id).toBe(`${Math.round((flow.parts[id] / pay) * 100)}%`);
+    expect(share("match", flow)).toBe(share("matchSaved", flow));
+    expect(share("fromSavings", flow)).toBeNull();
+  });
+  test("a match is named as money they can't spend, and take-home stays the same", () => {
+    const { story, now, before } = told(saver, job("TX", salary(150000), match(50)), {
+      last: ["match", saver, job("TX", salary(150000))],
+    });
+    expect(story.title).toBe(`Your employer adds ${money(now.match)} a month to your 401(k)`);
+    expect(story.text).toBe("It can’t be spent now, so take-home stays the same.");
+    expect(story.note).toBeNull();
+    expect(now.cash).toBe(before?.cash);
+  });
+  test("a match that cuts after-tax savings says why take-home rose", () => {
+    const who = choosing({ percent401k: typed(10), afterTax401kYearly: typed(49500) });
+    const { story, now, before } = told(who, job("WA", salary(400000), match(100)), {
+      last: ["match", who, job("WA", salary(400000))],
+    });
+    if (!before) throw new Error("nothing to compare");
+    expect(story.text).toContain("uses up part of the after-tax limit");
+    expect(story.note).toBe(
+      `${money(takeHome(now) - takeHome(before))} more a month than without a match`,
+    );
+  });
+  test("a plan is what's kept of the discount, or what the shares cost", () => {
+    const [what, without] = [job("TX", salary(150000), plan), job("TX", salary(150000))];
+    const sold = told(buyer("sellAll"), what, { last: ["stockPlan", person, without] });
+    expect(sold.story.title).toMatch(/^Of \$220 a month in stock discount, you keep \$1\d0$/);
+    expect(sold.story.note).toMatch(/^\$1\d0 more a month than without a stock plan$/);
+    const kept = told(buyer("keepAll"), what, { last: ["stockPlan", person, without] });
+    expect(kept.story.title).toBe("Buying $1,470 a month of stock lowers take-home by $1,250");
+    expect(kept.story.note).toBe("$1,250 less a month than without a stock plan");
+  });
+  test("a guessed discount marks take-home when shares are sold, and one mark covers kept shares", () => {
+    const marks = (whenPlanBuys: "sellAll" | "keepAll") => {
+      const what = job("TX", salary(150000), plan);
+      const who = buyer(whenPlanBuys);
+      return [...estimates(guesses(who, what, told(who, what).year))].sort();
+    };
+    expect(marks("sellAll")).toEqual(["cash", "purchasePlan", "taxes"]);
+    expect(marks("keepAll")).toEqual(["purchasePlan", "taxes"]);
+  });
+});

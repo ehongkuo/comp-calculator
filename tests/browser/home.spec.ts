@@ -90,8 +90,15 @@ async function expectSound(page: Page) {
       );
     const value = Object.fromEntries(amounts);
     const sum = (ids: string[]) => ids.reduce((n, id) => n + (value[id] ?? 0), 0);
-    expect(sum(["salary", "bonus", "oneTimeCash", "fromSavings", "vesting"]), "in and out").toBe(
-      sum("spending cash k401 afterTax401k hsa federal state payroll stock".split(" ")),
+    expect(
+      sum("salary bonus oneTimeCash fromSavings purchasePlan match vesting".split(" ")),
+      "in and out",
+    ).toBe(
+      sum(
+        "spending cash k401 matchSaved afterTax401k hsa federal state payroll planShares stock".split(
+          " ",
+        ),
+      ),
     );
   }
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -444,6 +451,16 @@ test.describe("hard cases", () => {
     await add(page, "Stock", STOCK, "200000");
     await add(page, "Sign-on cash", "Sign-on or relocation cash", "30000");
     await add(page, "401(k)", "Share of salary you put in", "30");
+    await open(page, "401(k) match");
+    await page.getByLabel("How much your employer adds").fill("50");
+    await page.getByLabel("Up to how much of your salary", { exact: true }).fill("6");
+    await expectSound(page);
+    await button(page, "Done").click();
+    await open(page, "Stock purchase plan");
+    await page.getByLabel("Share of salary you put in").fill("10");
+    await page.getByRole("radio", { name: "Kept" }).check();
+    await expectSound(page);
+    await button(page, "Done").click();
     await add(page, "HSA", "What you put in, per year", "4000");
     await part(page, "Take-home cash").click();
     await page.getByLabel("Monthly spending").fill("5000");
@@ -465,7 +482,7 @@ test.describe("hard cases", () => {
     await expect(guesses).toHaveCount(5);
     await page.getByRole("button", { name: /^Show \d more guesses$/ }).click();
     await expect(guesses.nth(3).getByRole("button")).toBeFocused();
-    await expect(guesses).toHaveCount(9);
+    await expect(guesses).toHaveCount(10);
     await expectSound(page);
   });
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Answers, type Form, has, PIECES } from "./answers";
+import { type Answers, type Form, offered } from "./answers";
 import type { offers } from "./DatesAndMoves";
 import type { DatesForm } from "./dates";
 import { ASKS, type Next, nextQuestion } from "./next";
@@ -19,11 +19,13 @@ export function NextQuestion(props: {
   const [isOpen, setOpen] = useState(false);
   const next = nextQuestion(answers, tried);
   const others = [
-    ...PIECES.filter((form) => form !== next && !has(form, answers)).map((form) => ({
-      name: NAMES[form].name,
-      mark: { "data-add": form },
-      open: () => onAdd(form),
-    })),
+    ...offered(answers)
+      .filter((form) => form !== next)
+      .map((form) => ({
+        name: NAMES[form].name,
+        mark: { "data-add": form },
+        open: () => onAdd(form),
+      })),
     ...dates.map(({ name, form }) => ({
       name,
       mark: { "data-dates-add": form.kind },

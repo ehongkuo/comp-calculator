@@ -3,6 +3,7 @@ import {
   type Amounts,
   type Flow,
   income,
+  isShown,
   type NoStateTax,
   type PartId,
   type Period,
@@ -14,7 +15,7 @@ import { dollars, per, pool, stateName, whenPaid } from "./words";
 // The headline over the flow: what they'd keep of more pay, or what the last thing they added did.
 
 /** What they can add that gets its own headline. */
-export type Added = "stock" | "bonus" | "signOn" | "k401" | "hsa" | "state";
+export type Added = "stock" | "bonus" | "signOn" | "k401" | "match" | "stockPlan" | "hsa" | "state";
 /** The last thing they added, and the same pay without it. */
 export type Last = { added: Added; person: Person; job: Job };
 
@@ -43,6 +44,8 @@ const WITHOUT: Record<Added, string> = {
   bonus: "without a bonus",
   signOn: "without sign-on cash",
   k401: "without a 401(k)",
+  match: "without a match",
+  stockPlan: "without a stock plan",
   hsa: "without an HSA",
   state: "before state tax",
 };
@@ -51,7 +54,9 @@ const keptOf = (flow: Flow) => income(flow) - flow.parts.taxes;
 export function tell(told: Told): Story {
   const { now, period, price, last, missing } = told;
   const was = price?.was ?? last?.was;
-  const cash = was ? takeHome(now) - takeHome(was) : 0;
+  // A match within the yearly limit never touches cash. Rounding can still move the amount shown by a step.
+  const isApart = last?.added === "match" && !price && !isShown(told.year.cutByMatch);
+  const cash = was && !isApart ? takeHome(now) - takeHome(was) : 0;
   const than = last && WITHOUT[last.added];
   // One comparison at a time: a moved price has its own in the title.
   const note = cash && than && !price ? `${less(cash)} ${per(period)} than ${than}` : null;
@@ -138,6 +143,26 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
             : "This money is taxed before it’s saved, so all of it comes out of take-home.",
       };
     }
+    case "match":
+      if (!now.match) return null;
+      return {
+        title: `Your employer adds ${dollars(now.match)} ${often} to your 401(k)`,
+        text:
+          cash > 0
+            ? "It uses up part of the after-tax limit, so more of your pay stays as cash."
+            : "It can’t be spent now, so take-home stays the same.",
+      };
+    case "stockPlan":
+      if (now.planShares && cash < 0)
+        return {
+          title: `Buying ${dollars(now.planShares)} ${often} of stock lowers take-home by ${dollars(-cash)}`,
+          text: "The discount covers the rest. Tax is due once the shares are sold.",
+        };
+      if (now.planShares || !now.purchasePlan) return null;
+      return {
+        title: keep(now.purchasePlan, "stock discount"),
+        text: "The shares are sold right away, so what’s left after tax is cash.",
+      };
     case "state": {
       if (told.missing) return null;
       const names = [...new Set(year.places.map((p) => stateName(p.state.value)))];

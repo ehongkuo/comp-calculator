@@ -9,6 +9,7 @@ import {
   chooseState,
   has,
   needsRate,
+  offered,
   PIECES,
   paidSteps,
   read,
@@ -17,6 +18,7 @@ import {
   vestingSteps,
   write,
 } from "./answers";
+import { matchLimitIn } from "./matchAndPlan";
 import { errorIn, parseNumber, questionsIn, readTyped } from "./questions";
 
 // Every number here is made up.
@@ -36,6 +38,8 @@ const full = () =>
     ["sales", { sales: "sellAll" }],
     ["signOn", { signOn: 20000, paid: "split" }],
     ["k401", { k401: 8, k401Type: "roth", afterTax: 5000 }],
+    ["match", { match: 50, matchLimit: 6 }],
+    ["stockPlan", { plan: 10, planDiscount: 10, planShares: "keepAll" }],
     ["hsa", { hsa: 3000, hsaCovers: "family" }],
     ["spending", { spending: 4000 }],
     ["filing", { filing: "marriedJointly" }],
@@ -67,6 +71,12 @@ test("every answer reads back as it was given, in a record the app can save and 
     spending: 4000,
     filing: "marriedJointly",
     age: 41,
+    match: 50,
+    matchLimit: 6,
+    matchUnit: "percent",
+    plan: 10,
+    planDiscount: 10,
+    planShares: "keepAll",
   } satisfies Answers);
   expect(isPayRecord(record)).toBe(true);
   const [job] = record.jobs;
@@ -315,16 +325,77 @@ test("from savings asks about whatever can cause it, four at most", () => {
       afterTax: null,
       hsa: null,
       stock: null,
+      plan: null,
       ...some,
     };
     return questionsIn("shortfall", answers, answers).map((q) => q.id);
   };
   expect(asks({})).toEqual(["spending"]);
   expect(asks({ afterTax: 5000, hsa: 3000 })).toEqual(["afterTax", "hsa", "spending"]);
+  // Money for stock plan shares only goes out when they're kept.
+  expect(asks({ plan: 10 })).toEqual(["plan", "spending"]);
+  expect(asks({ plan: 10, planShares: null })).toEqual(["spending"]);
   expect(asks({ k401: 8, afterTax: 5000, hsa: 3000, stock: 9000 })).toEqual([
     "k401",
     "afterTax",
     "sales",
     "spending",
   ]);
+});
+
+describe("the 401(k) match and the stock purchase plan", () => {
+  const paid = () => build(["salary", { salary: 150000 }], ["state", { state: "TX" }]);
+  const pieces = (record: PayRecord) => record.jobs[0]?.pay.map((p) => p.kind);
+  test("a match is offered once there's a 401(k) to match", () => {
+    expect(offered(read(paid()))).not.toContain("match");
+    expect(offered(read(paid()))).toContain("stockPlan");
+    expect(offered(read(change(paid(), "k401", { k401: 5 })))).toContain("match");
+    expect(offered(read(full()))).toEqual([]);
+  });
+  test("a match waits for both of its amounts", () => {
+    expect(change(paid(), "match", { match: 50 })).toEqual(paid());
+    expect(change(paid(), "match", { matchLimit: 6 })).toEqual(paid());
+    const both = change(paid(), "match", { match: 50, matchLimit: 6 });
+    expect(pieces(both)).toEqual(["salary", "employerSavings"]);
+    expect(isPayRecord(both)).toBe(true);
+  });
+  test("a limit is worth the same in percent and dollars", () => {
+    const before = { ...read(full()), match: 50, matchLimit: 6 };
+    const dollars = { ...before, ...matchLimitIn("dollars", before) };
+    expect(dollars).toMatchObject({ matchUnit: "dollars", matchLimit: 9000 });
+    expect(matchLimitIn("percent", dollars).matchLimit).toBeCloseTo(6, 9);
+  });
+  test("removing the match keeps what the employer puts in an HSA", () => {
+    const record = full();
+    const withHsa = {
+      ...record,
+      jobs: record.jobs.map((job) => ({
+        ...job,
+        pay: job.pay.map((p) =>
+          p.kind === "employerSavings"
+            ? { ...p, hsaYearly: { value: 500, source: "document" as const } }
+            : p,
+        ),
+      })),
+    };
+    const after = remove(withHsa, "match");
+    expect(has("match", read(after))).toBe(false);
+    expect(after.jobs[0]?.pay.find((p) => p.kind === "employerSavings")).toMatchObject({
+      match401k: null,
+      hsaYearly: { value: 500 },
+    });
+    expect(pieces(remove(full(), "match"))).not.toContain("employerSavings");
+  });
+  test("a plan with only a percent assumes the rest, and removing it leaves nothing behind", () => {
+    const record = change(paid(), "stockPlan", { plan: 10 });
+    expect(record.jobs[0]?.pay.at(-1)).toMatchObject({
+      kind: "stockPurchasePlan",
+      discountPercent: { value: 15, source: "assumed" },
+    });
+    expect(record.person.choices.whenPlanBuys).toEqual({ value: "sellAll", source: "assumed" });
+    expect(isPayRecord(record)).toBe(true);
+    expect(remove(change(record, "stockPlan", { planShares: "keepAll" }), "stockPlan")).toEqual(
+      paid(),
+    );
+  });
 });

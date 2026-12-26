@@ -5,6 +5,7 @@ import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
+import { SiteNotes } from "../SiteNotes";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
 import { type Form, has, needsRate, PIECES, remove, type StateAnswers } from "./answers";
@@ -46,6 +47,8 @@ const LISTED: Form[] = [
   "sales",
   "signOn",
   "k401",
+  "match",
+  "stockPlan",
   "hsa",
   "spending",
   "filing",
@@ -300,7 +303,9 @@ export function Home() {
     <main className="home" data-own={isOwn || undefined} data-editing={!!open || undefined}>
       <header>
         <h1>See where your pay goes</h1>
-        <p className="home-quiet home-intro">Your salary is enough to start.</p>
+        <p className="home-quiet home-intro">
+          Your salary is enough to start, and it stays in this browser.
+        </p>
         <SaveProblem />
       </header>
       <div className="home-layout">
@@ -349,8 +354,8 @@ export function Home() {
         {!isWide && <div className="home-after">{listed}</div>}
       </div>
       <footer className="home-foot">
-        <p>These are estimates, not advice.</p>
         <SavedData step={clearing} setStep={setClearing} />
+        <SiteNotes />
       </footer>
       <p className="visually-hidden" role="status">
         {isOwn && wasSample && "The sample is gone. These are your numbers."}

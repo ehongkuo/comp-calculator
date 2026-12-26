@@ -13,6 +13,8 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `questions.ts`     | Every question's words, limits and errors, and which ones each group asks          |
 | `useAnswers.ts`    | Saves each answer to the latest record, and holds the ones that can't be saved yet |
 | `answers.ts`       | Turns the saved record into answers, and answers back into the record              |
+| `matchAndPlan.ts`  | The 401(k) match and stock purchase plan: answers, saving and questions            |
+| `value.ts`         | Keeps where each answer came from                                                  |
 | `words.ts`         | Names, and which questions sit behind each part of the flow                        |
 
 Dates and moves have their own files, since their answers depend on each other:
@@ -37,9 +39,13 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
+- **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
+- **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
+- **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
+  share price holds still.
 - **A first salary stays while it's being corrected,** at the last whole number, so half of one is never the answer and
   the sample doesn't come back.
-- **"From savings" asks what can cause it,** four questions at most. With all five, the HSA is left to its own bar.
+- **"From savings" asks what can cause it,** four questions at most. With more, the last ones are left to their own bars.
 - **The page asks for one state,** where the job starts. Moves are never suggested, only listed with everything else.
 - **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.
 - **A state adds one question at most:** its rate, or in New York whether they live in the city.

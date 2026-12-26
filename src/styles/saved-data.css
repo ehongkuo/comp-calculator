@@ -2,6 +2,11 @@
   margin: 0;
 }
 
+/* Its focus outline stays clear of the words above. */
+.saved-data .home-link {
+  margin-top: var(--space-8);
+}
+
 .saved-data p[tabindex] {
   color: var(--color-text);
 }

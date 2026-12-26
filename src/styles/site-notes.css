@@ -1,0 +1,41 @@
+/* The small print at the end of the page, under where their answers are saved. */
+.site-notes {
+  margin-top: var(--space-8);
+}
+
+.site-notes > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-24);
+}
+
+.site-notes :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-notes [aria-expanded="true"] {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* Clear of the focus outline around what's above. */
+.home .site-notes p:not(:empty) {
+  margin-top: var(--space-8);
+}
+
+#site-note {
+  color: var(--color-text);
+  /* Room for the line below it. */
+  scroll-margin-bottom: calc(var(--space-64) + var(--space-24));
+}
