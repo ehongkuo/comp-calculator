@@ -38,15 +38,16 @@ export function maxOf(id: CanMax, a: Answers): Max {
     hsaMonths: 12,
   });
 
+  const extra = catchUp(l, age);
+  const who = !extra
+    ? "under age 50"
+    : extra === l.superCatchup
+      ? "at ages 60 to 63"
+      : "from age 50";
+
   if (id === "k401") {
     const most = most401k(l, age, Infinity);
     const isAll = saves.own401k < most;
-    const extra = catchUp(l, age);
-    const who = !extra
-      ? "under age 50"
-      : extra === l.superCatchup
-        ? "at ages 60 to 63"
-        : "from age 50";
     return {
       name: "401(k)",
       isOn,
@@ -68,15 +69,15 @@ export function maxOf(id: CanMax, a: Answers): Max {
         : `the ${TAX_YEAR} IRS limit of ${dollars(whole)}`;
     const isWithMatch = !isPay && hasMatch(a);
     // Without this, the amounts don't seem to add up from age 50.
-    const extra =
+    const uncounted =
       !isPay && own > l.deferral
-        ? `, not counting the ${dollars(own - l.deferral)} extra from age 50`
+        ? `, not counting the ${dollars(own - l.deferral)} extra ${who}`
         : "";
     return {
       name: "after-tax 401(k)",
       isOn,
       fills: Math.floor(saves.afterTax),
-      says: `What’s left of ${limit} after your 401(k)${isWithMatch ? " and its match" : ""}${extra}. Your plan may allow less.`,
+      says: `What’s left of ${limit} after your 401(k)${isWithMatch ? " and its match" : ""}${uncounted}. Your plan may allow less.`,
     };
   }
   return {

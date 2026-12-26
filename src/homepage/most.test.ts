@@ -143,6 +143,10 @@ test("the hint says which limit it used, only while it's used", () => {
   expect(says("afterTax", { age: 50 })).toBe(
     "What’s left of the 2027 IRS limit of $75,000 after your 401(k), not counting the $8,500 extra from age 50. Your plan may allow less.",
   );
+  expect(says("afterTax", { age: 61 })).toContain(
+    "not counting the $11,750 extra at ages 60 to 63.",
+  );
+  expect(says("afterTax", { age: 64 })).toContain("not counting the $8,500 extra from age 50.");
   expect(says("afterTax", { age: 50, k401: 10 })).not.toContain("not counting");
   // Here it does add up: 60,000 less 34,000 is 26,000, whatever the match.
   expect(says("afterTax", { salary: 60000, age: 50, match: 50, matchLimit: 6 })).toBe(
