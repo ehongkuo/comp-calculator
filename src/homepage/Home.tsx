@@ -191,7 +191,6 @@ export function Home() {
   const adds = isReady && <AddPay key="adds" answers={answers} onAdd={add} />;
   const foot = (
     <footer key="foot" className="home-foot">
-      <ReadPay />
       <p>These are estimates, not advice.</p>
       <SavedData step={clearing} setStep={setClearing} />
     </footer>
@@ -249,6 +248,7 @@ export function Home() {
           ) : (
             <MoneyFlow person={samplePerson} job={sampleJob} />
           )}
+          <ReadPay />
         </div>
         {!isWide && (
           <div className="home-after">

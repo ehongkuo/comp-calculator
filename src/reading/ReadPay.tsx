@@ -1,7 +1,10 @@
 import { type ComponentType, useState } from "react";
 import { usePay } from "../storage/usePay";
 
-/** The way in: one small link. Everything behind it loads when it's pressed, so the first load stays as it was. */
+/**
+ * The way in: one small link below the flow, off the first screen, which can't hold any more (first-visit.spec.ts).
+ * Everything behind it loads when it's pressed, so the first load stays as it was.
+ */
 export function ReadPay() {
   const [Reader, setReader] = useState<ComponentType<{ onClose: (added: number) => void }>>();
   const [isOpen, setIsOpen] = useState(false);
@@ -20,9 +23,9 @@ export function ReadPay() {
     }
   };
   return (
-    <div>
+    <div className="home-foot read-pay">
       <button type="button" className="home-link" onClick={open}>
-        Fill in from a paystub or offer
+        Fill in from a paystub or offer letter
       </button>
       <p role="status">
         {message}

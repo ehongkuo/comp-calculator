@@ -59,7 +59,7 @@ export function Reader({ onClose }: { onClose: (added: number) => void }) {
       onClose={() => onClose(added.current)}
     >
       <h2 id={title} ref={heading} tabIndex={-1}>
-        {reading ? "Check each value" : "Fill in from a paystub or offer"}
+        {reading ? "Check each value" : "Fill in from a paystub or offer letter"}
       </h2>
       {reading ? (
         <Review
@@ -335,7 +335,9 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
       )}
       <div className="reader-actions">
         <button type="button" className="home-main" disabled={!chosen.length} onClick={add}>
-          {chosen.length > 1 ? `Add ${chosen.length} values` : "Add 1 value"}
+          {chosen.length === 1
+            ? "Add 1 value"
+            : `Add ${chosen.length || ""} values`.replace("  ", " ")}
         </button>
         <button type="button" className="home-link" onClick={props.onBack}>
           Read another

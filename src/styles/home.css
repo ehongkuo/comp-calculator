@@ -305,6 +305,10 @@
   font-size: var(--text-14);
 }
 
+.read-pay {
+  margin-top: var(--space-16);
+}
+
 .home-link {
   min-width: 44px;
   min-height: 44px;
