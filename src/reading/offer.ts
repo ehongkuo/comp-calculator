@@ -46,13 +46,13 @@ const KINDS: [Kind, RegExp][] = [
   ],
   [
     "bonus",
-    /\btarget (?:is|will be)(?= \d+(?:\.\d+)? ?(?:%|percent) of (?:your )?(?:annual )?(?:base )?salary)|\b(?:bonus(?:es)?|incentive(?: (?:compensation|plan|target|pay))?)\b/gi,
+    /\btarget (?:is|will be)(?= (?:[a-z-]{3,12} percent \()?\d+(?:\.\d+)? ?(?:%|percent)\)? of (?:your )?(?:annual |base |eligible )*(?:salary|pay|earnings)\b)|\b(?:bonus(?:es)?|incentive(?: (?:compensation|plan|target|pay))?)\b/gi,
   ],
   ["salary", /\b(?:salary|base (?:pay|compensation|rate|wages?)|base)\b/gi],
   // "You'll earn $120,000 a year" names no kind of pay, but it can only be one.
   [
     "salary",
-    /\b(?:annual(?:ized)?|yearly|starting|fixed) (?:pay|wages?|rate of pay)\b|\byour pay(?=:? \$)|\b(?:(?:will|you'll|to) (?:be paid|earn)|(?:we will|we'll) pay you)(?= \$ ?[\d,]+(?:\.\d\d)?k?(?: per (?:year|annum)| (?:a|each) year| annually|\/(?:yr|year))\W*(?:$|paid|payable|less|before|gross|plus|with|and a\b))/gi,
+    /\b(?:annual(?:ized)?|yearly|starting|fixed) (?:pay|wages?|rate of pay)\b|(?:\b(?:your|the) |^\W*)pay(?: is| will be|:)?(?= \$)|\b(?:job|role|position) pays(?= \$)|\b(?:(?:will|you'll|to) (?:be paid|earn)|(?:we will|we'll) pay you)(?= \$ ?[\d,]+(?:\.\d\d)?k?(?: per (?:year|annum)| (?:a|each) year| annually|\/(?:yr|year))\W*(?:$|paid|payable|less|before|gross|plus|with|and a\b))/gi,
   ],
 ];
 
@@ -100,10 +100,10 @@ const OTHER_MONEY = /^ ?(?:CAD|AUD|NZD|SGD|HKD|C\$)/;
 // worse than a blank one.
 
 const QUALIFIERS =
-  "annual|annualized|yearly|base|starting|initial|target|gross|cash|total|one-time|new|hire|performance|discretionary|guaranteed|incentive|equity|stock|rsu|usd";
+  "management|corporate|company|short-term|annual|annualized|yearly|base|starting|initial|target|gross|cash|total|one-time|new|hire|performance|discretionary|guaranteed|incentive|equity|stock|rsu|usd";
 /** What can lead up to the pay: the start, "your", "a", "you will receive". Not "Dana's" or "no". */
 const LEAD = new RegExp(
-  `(?:^|[,:;(/•*|.\\d)-]|\\b(?:your|our|a|an|the|and|plus|with|for|of|on|in|receive|get|earn|offer|offering|include|includes|including|grant|granted|award|awarded|is|be|paid|pay|you|as|at))\\s*(?:(?:${QUALIFIERS})[\\s-]+)*$`,
+  `(?:^|[,:;(/•*|.\\d)-]|\\b(?:your|our|company's|a|an|the|and|plus|with|for|of|on|in|receive|get|earn|offer|offering|include|includes|including|grant|granted|award|awarded|is|be|paid|pay|you|as|at))\\s*(?:(?:${QUALIFIERS})[\\s-]+)*$`,
   "i",
 );
 /**
@@ -111,22 +111,22 @@ const LEAD = new RegExp(
  * start with a capital. Any other word could change whose pay it is or when.
  */
 const OPENING =
-  /[\s,:;()&/•*.|"'+-]+|\$?\d[\d,.]*[km%]?|[A-Z][\w.'&-]*|\b(?:i|we|we're|we'd|we'll|we've|you|you'll|you're|your|yours|it|it's|this|that|the|a|an|our|will|shall|be|is|are|am|to|of|for|in|on|at|as|and|with|plus|also|both|by|from|up|not|have|pleased|delighted|thrilled|excited|happy|glad|like|love|offer|offering|offers|offered|extend|confirm|confirms|letter|following|receive|get|earn|earning|paid|pay|payable|eligible|entitled|participate|position|role|job|title|full-time|exempt|regular|employment|join|joining|include|includes|including|consist|consists|consisting|compensation|package|rewards|summary|terms|details|addition|additionally|consideration|services|work|subject|approval|board|directors|committee|granted|grant|award|awarded|start|starting|date|company|company's|target|annual|annually|yearly|per|year|annum|month|monthly|week|weeks|two|every|biweekly|bi-weekly|semi-monthly|equal|installments|base|salary|bonus|sign-on|signing|one-time|stock|equity|restricted|units?|rsus?|shares?|valued|value|total|worth|cash|gross|usd|new|hire|initial|applicable|withholdings?|taxes|less|vesting|over|four|years|annualized|recommend|recommended|recommending|that|based|performance|individual|goals|plan|program|so|here's|what|these|are|each|made|up|discretionary|guaranteed|incentive)(?!\w|'\w)/y;
+  /[\s,:;()&/•*.|"'+-]+|\$?\d[\d,.]*[km%]?|[A-Z][\w.'&-]*|\b(?:i|we|we're|we'd|we'll|we've|you|you'd|you'll|you're|your|yours|it|it's|this|that|the|a|an|our|will|shall|be|is|are|am|to|of|for|in|on|at|as|and|with|plus|also|both|by|from|up|not|have|pleased|delighted|thrilled|excited|happy|glad|like|love|offer|offering|offers|offered|extend|confirm|confirms|letter|following|receive|get|earn|earning|paid|pay|payable|eligible|entitled|participate|position|role|job|title|full-time|exempt|regular|employment|join|joining|include|includes|including|consist|consists|consisting|compensation|package|rewards|summary|terms|details|addition|additionally|consideration|services|work|subject|approval|board|directors|committee|granted|grant|award|awarded|start|starting|date|company|company's|target|annual|annually|yearly|top|calendar|fiscal|per|year|annum|month|monthly|week|weeks|two|every|biweekly|bi-weekly|semi-monthly|equal|installments|base|salary|bonus|sign-on|signing|one-time|stock|equity|restricted|units?|rsus?|shares?|valued|value|total|worth|cash|gross|usd|new|hire|initial|applicable|withholdings?|taxes|less|vesting|over|four|years|annualized|recommend|recommended|recommending|that|based|performance|individual|goals|plan|program|so|here's|what|these|are|each|made|up|discretionary|guaranteed|incentive)(?!\w|'\w)/y;
 /** What can stand between the pay and its amount, as in "salary will be" or "units with a total value of". */
 const LINK = new RegExp(
-  `[\\s:=("'–)-]+|,(?= (?:with|targeted)\\b)|for (?:this|the|your) (?:position|role|job)\\b|on file\\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|dollars|percent|and)\\b(?=[^$]*\\($)|(?:${QUALIFIERS}|of|is|will|be|are|at|a|an|the|with|in|for|to|amount|aggregate|value|valued|worth|paid|rate|set|equal|equals|grant|award|pay|payment|bonus|program|plan|opportunity|targeted|units?|shares?|covering|representing|your)\\b`,
+  `[\\s:=("'–)-]+|,(?= (?:with|targeted)\\b)|for (?:this|the|your) (?:position|role|job)\\b|on file\\b|(?:bi-?weekly|semi-?monthly|monthly)(?= (?:base )?(?:rate|salary))|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|dollars|percent|and)\\b(?=[^$]*\\($)|(?:${QUALIFIERS}|of|is|will|be|are|at|a|an|the|with|in|for|to|amount|aggregate|value|valued|worth|paid|rate|set|equal|equals|grant|award|pay|payment|bonus|program|plan|opportunity|targeted|units?|shares?|covering|representing|your)\\b`,
   "iy",
 );
 /** What can come after it: nothing, a pause, or how it's paid. Not "per certification" or "for the period". */
 const AFTER =
-  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:paid|payable|single|one-time|once|gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|will be paid|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|within \d+ (?:days|weeks)|in your (?:first|second) (?:regular )?(?:paycheck|payroll|pay ?period)|grants?|awards?|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
+  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:paid|payable|single|one-time|once|gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:(?:calendar|fiscal) )?(?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|will be paid|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|within (?:\d+|[a-z]+(?:-[a-z]+)?) (?:days|weeks)|in your (?:first|second) (?:regular )?(?:paycheck|payroll|pay ?period)|grants?|awards?|one[- ]time|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
 
 /**
  * The rest of the sentence after an amount. A word we don't know could take some of it away or put it off, as in "offset
  * by your notice pay" or "from your third year".
  */
 const REST = new Set(
-  "yrs cliff single ordinary final fifteenth business payday paydays up effective yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
+  "evenly included measured against team reviewed salaried thirty sixty ninety calendar yrs cliff single ordinary final fifteenth business payday paydays up effective yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
     " ",
   ),
 );
@@ -135,6 +135,10 @@ const isRestKnown = (rest: string) =>
     rest
       .replace(/["“”()]/g, " ")
       .replace(/\bevery other\b/gi, "every")
+      .replace(
+        /\b(?:first|second|next) (?:regular )?(?:payroll|paycheck|payday|pay run|pay ?period|pay date|check)\b|\bpaid out\b|\bone time\b/gi,
+        " ",
+      )
       .match(/(?<![\w$'’])[a-z][\w'’-]*/g) ?? []
   ).every((said) => {
     const word = said.replace("’", "'");
@@ -153,6 +157,11 @@ const NOT_EXACT_AFTER =
 /** Words that tie an amount to the kind of pay after it, as in "a $25,000 one-time signing bonus". */
 const TIES =
   /^[ (]*(?:(?:in|of|worth|a|an|as|the|your|one-time|target|annual|yearly|annualized|gross|cash|total|value|new|hire|initial|usd|per|year|performance|discretionary|base|starting|shares|company|common|granted|form|our)[ -]+)*$/i;
+
+/** A plan's name can come first too, as in "you'll be in the Larkwood bonus plan". */
+const hasLead = (text: string) =>
+  LEAD.test(text) ||
+  (/\byou\b/i.test(text) && /\b(?:the|our|your) (?:[A-Z][\w&-]* ){1,3}$/.test(text));
 
 function amountsIn(text: string): Amount[] {
   const mentions = mentionsIn(text);
@@ -189,13 +198,14 @@ function amountsIn(text: string): Amount[] {
       isPlain: isTied
         ? !isShared &&
           isOnly(text.slice(0, from), OPENING) &&
-          LEAD.test(text.slice(0, from)) &&
+          hasLead(text.slice(0, from)) &&
           AFTER.test(text.slice(next.to).replace(COUNTED, ""))
         : (isLater &&
-            (/\($/.test(before) || found.some((a) => a.unit === unit && a.from >= last.to))) ||
+            (/\($|(?:%|percent) of (?:\w+ ){0,2}salary\)?,? ?$/i.test(before) ||
+              found.some((a) => a.unit === unit && a.from >= last.to))) ||
           (!!last &&
             isOnly(text.slice(0, last.from), OPENING) &&
-            LEAD.test(text.slice(0, last.from)) &&
+            hasLead(text.slice(0, last.from)) &&
             isOnly(text.slice(last.to, from), LINK) &&
             AFTER.test(text.slice(to).replace(COUNTED, ""))),
       isPartial: NOT_EXACT_BEFORE.test(before) || NOT_EXACT_AFTER.test(after),
@@ -204,6 +214,24 @@ function amountsIn(text: string): Amount[] {
     });
   }
   return found;
+}
+
+/**
+ * "You will be paid $3,500.00 biweekly, which equals $91,000 a year" names no kind of pay, but a paycheck that comes to
+ * exactly the yearly amount beside it can only be salary.
+ */
+function yearlyBeside(text: string, all: Amount[]): Amount | null {
+  const [each, year] = all;
+  if (!each || !year || all.length !== 2 || each.unit !== "dollars" || year.unit !== "dollars")
+    return null;
+  if (!/\b(?:pay|paid|earn|payroll)\b/i.test(text) || COULD_BE_ALL.test(text)) return null;
+  const isYearly =
+    YEARLY.test(year.after) ||
+    /^ (?:on an annual(?:ized)? basis|over a full year)\b/i.test(year.after);
+  const isMatch = [12, 24, 26, 52].some(
+    (times) => Math.abs(each.n * times - year.n) <= times * 0.51,
+  );
+  return isYearly && isMatch && year.n >= 20_000 && !each.isMost && !year.isMost ? year : null;
 }
 
 /** Paid again and again, so it isn't a total. How often it vests doesn't count. */
@@ -233,7 +261,7 @@ const OTHERS =
 const isPromise = (text: string, mention: number) =>
   !OTHERS.test(text) &&
   (PROMISE.test(text) ||
-    !/\b(?:(?!valued|restricted|hundred)[a-z]+ed|you|i|they|he|she)\b/i.test(
+    !/\b(?:(?!valued|restricted|hundred|targeted)[a-z]+ed|you|i|they|he|she)\b/i.test(
       text.slice(0, mention),
     ));
 /** Starts a part of the letter about another job. It lasts until something says "we", "will" or "offer". */
@@ -246,7 +274,7 @@ const PAID_BACK =
 
 /** Conditions every letter has, such as still working there. They don't make an amount less certain. */
 const USUAL =
-  /\b(?:if|provided|as long as|assuming|subject to|contingent (?:up)?on|conditional (?:up)?on|while|when|until)\b[^.;,]{0,40}\b(?:employ\w+|remain\w*|service|background|approv\w+|withh\w+|tax\w*|deductions)\b|\bwithin [^.;,]{0,30} (?:after|of|following)\b|\b(?:upon|when|once|after) (?:hire|joining|starting|you (?:join|start)|your (?:start|first (?:day|paycheck|payroll)))\b|\bwould (?:like|be (?:happy|pleased|delighted))\b|\bonce (?:a|per|each|every) year\b/gi;
+  /\b(?:if|provided|as long as|assuming|subject to|contingent (?:up)?on|conditional (?:up)?on|while|when|until)\b[^.;,]{0,40}\b(?:employ\w+|remain\w*|service|background|approv\w+|withh\w+|tax\w*|deductions)\b|\bwithin [^.;,]{0,30} (?:after|of|following)\b|\b(?:upon|when|once|after|following) (?:hire|joining|starting|you (?:join|start)|your (?:start|first (?:day|paycheck|payroll)))\b|\bwould (?:like|be (?:happy|pleased|delighted))\b|\bonce (?:a|per|each|every) year\b|\bfor each (?:calendar|fiscal) year\b/gi;
 const CONDITION =
   /\b(?:if|unless|provided|contingent|conditional|depend\w*|when|whenever|once|upon|after|following|should (?:you|we|the)|as long as|might|could|would|potential\w*|possib\w+|hope\w*|expect\w*|estimat\w+|project(?:ed|ion)s?|anticipat\w+|achiev\w+|hits?|hitting|meets?|meeting|reach\w*|exceed\w*|assuming|assumes|net of|after[- ]tax|take-home|grossed[- ]up|discretion\w*|opportunity|only|except|for each|for every|per (?:project|sale|deal|referral|event|shift))\b/i;
 /** A target is what's paid for meeting goals, so talk of goals is part of it. */
@@ -269,6 +297,9 @@ const NOT_CERTAIN = "It depends on something, so it may not be paid.";
 const NOT_FULL_TIME = "It may be for part of a schedule or part of a year.";
 const PART_SCHEDULE =
   /\bfte\b|full[- ]time[- ]equivalent|part[- ]time|\b\d{1,2}(?:\.\d+)? ?(?:%|percent) (?:schedule|time|appointment|position|basis|role|workload|effort)|reduced (?:schedule|hours|workload)|\b(?:[12]?\d|3[0-4])(?:\.\d+)?[- ]hours?(?: per| a| each|\/| of work)? ?(?:week|wk)|\b(?:one|two|three|four|[1-4])[- ]days?(?: per| a| each)? ?week/i;
+/** Words like the ones above that say nothing about a part of a schedule. */
+const FULL_TIME =
+  /\b1(?:\.0+)? ?fte\b|\b(?:work(?:ing)? from home|remote(?:ly)?|on-?site|in (?:the )?office)\b[^.;\n]{0,15}?\b\w+[- ]days?(?: per| a| each)? ?week\b|\b\w+[- ]days?(?: per| a| each)? ?week (?:from home|remote(?:ly)?|on-?site|in (?:the )?office)\b/gi;
 const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
@@ -356,7 +387,7 @@ export function readOffer(lines: Line[]): Reading {
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
   const whole = statements.join("\n");
-  const isPartSchedule = PART_SCHEDULE.test(whole);
+  const isPartSchedule = PART_SCHEDULE.test(whole.replace(FULL_TIME, " "));
   const isPartYear =
     SHORT_TERM.test(whole) || hasOddYear(statements.filter((s) => !VESTS.test(s)).join("\n"));
   const isRemote = REMOTE.test(whole);
@@ -396,10 +427,12 @@ export function readOffer(lines: Line[]): Reading {
       return [];
     };
 
+    const salaryKinds = all.some((a) => a.kind === "salary");
     const salaries = of("salary", "salary", ["dollars"]);
     /** Each as a year of pay, where the words say how. */
     const yearly = salaries.map((a) => {
-      if (/increase|raise/i.test(a.before)) return null;
+      if (/increase|raise|month|week|hour/i.test(a.before.slice(-30)) && !YEARLY.test(a.after))
+        return null;
       if (YEARLY.test(a.after)) return a.n;
       if (MONTHLY.test(a.after)) return a.n * 12;
       if (OTHER_PERIOD.test(a.after)) return null;
@@ -440,6 +473,20 @@ export function readOffer(lines: Line[]): Reading {
       }
     }
 
+    if (!salaries.length && !salaryKinds) {
+      const year = yearlyBeside(text, all);
+      if (year && !isConditional(text, "salary") && !CHANGES.test(text)) {
+        if (isPartSchedule || isPartYear) doubt("salary", NOT_FULL_TIME);
+        else
+          findings.push({
+            id: "salary",
+            value: dollars(year.n),
+            answers: { salary: year.n },
+            words: quote(year),
+          });
+      }
+    }
+
     const bonuses = of("bonus", "bonus", ["dollars", "percent"]);
     const hasPercent = bonuses.some((a) => a.unit === "percent");
     const isYearlyBonus = /\b(?:annual\w*|yearly|(?:per|a|each|every) year|target)\b/i.test(text);
@@ -456,6 +503,12 @@ export function readOffer(lines: Line[]): Reading {
         )
       )
         doubt("bonus", "It isn’t a share of your salary.");
+      else if (
+        /^(?:(?! (?:and|plus|with)\b)[^.;,$]){0,40}\bin (?:\w+ ){0,2}(?:stock|shares|equity|rsus?)\b/i.test(
+          a.after,
+        )
+      )
+        doubt("bonus", "It may be paid in stock.");
       else
         findings.push({
           id: "bonus",
@@ -467,6 +520,12 @@ export function readOffer(lines: Line[]): Reading {
 
     for (const a of of("signOn", "signOn", ["dollars"]))
       if (isRecurring(a)) doubt("signOn", "It isn’t clearly paid once.");
+      else if (
+        /^(?:(?! (?:and|plus|with)\b)[^.;,$]){0,40}\bin (?:\w+ ){0,2}(?:stock|shares|equity|rsus?)\b/i.test(
+          a.after,
+        )
+      )
+        doubt("signOn", "It may be paid in stock.");
       else
         findings.push({
           id: "signOn",
@@ -592,7 +651,7 @@ const REMOTE =
   /\b(?:remote(?:ly)?|telecommut\w*|telework\w*|work(?:ing)? from home|home[- ]based|home office)\b/i;
 /** Some days in the office still means that office. */
 const ON_SITE =
-  /\bfirst day\b|\b(?:\w+ )?days?(?: (?:a|per|each) week)? (?:on-?site|on site|in (?:the )?office|in person)\b/gi;
+  /\bfirst day\b|\b(?:mon|tues|wednes|thurs|fri)day,? (?=[A-Z][a-z]+ \d)|\b(?:at|from|in|out of) our (?:\w+ )?(?:headquarters|hq) in\b|(?<=, [A-Z][A-Za-z ]{1,20}) (?:headquarters|hq)\b|\b(?:\w+ )?days?(?: (?:a|per|each) week)? (?:on-?site|on site|in (?:the )?office|in person)\b/gi;
 const UNSETTLED =
   /\b(?:or|may|until|then|initial\w*|first|temporar\w*|visit\w*|travel\w*|occasional\w*|sometimes|days?|weeks?|months?|quarterly|training|orientation|onboarding|relocat\w*|mov(?:e|ing)|transfer\w*|either|before|clients?|customers?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|not|if|unless|hq|headquarters)\b/i;
 const CITY_AND_STATE = new RegExp(
@@ -600,14 +659,13 @@ const CITY_AND_STATE = new RegExp(
   "g",
 );
 const ABOUT_THEIR_JOB =
-  /\b(?:offer\w*|role|position|job|post|title|join\w*|serve|appointment|have you)\b/i;
+  /\b(?:offer\w*|join\w*|welcome|appointment|confirm\w*|hire|serve|have you|like you|want you)\b|^(?:the|this) (?:role|position|job)\b/i;
+/** Someone else, or a visit. Titles have capitals, so "Engineering Manager" isn't one. */
+const ANOTHER_REASON =
+  /\b(?:manager|partner|colleague|recruiter|mentor|predecessor|took|told|interview\w*|meet\w*|training|orientation)\b/;
 /** Where the job itself is said to be: "the Analyst role in Boise, Idaho" or "a position at our Boise, Idaho office". */
 function jobPlacesIn(text: string): string[] {
-  if (
-    !/\b(?:you\w*|employee)\b|^(?:the|this) (?:role|position|job)\b/i.test(text) ||
-    !ABOUT_THEIR_JOB.test(text)
-  )
-    return [];
+  if (!ABOUT_THEIR_JOB.test(text) || ANOTHER_REASON.test(text)) return [];
   return [...text.matchAll(CITY_AND_STATE)].flatMap(({ 0: place, index }) => {
     const before = text.slice(Math.max(0, index - 80), index);
     const after = text.slice(index + place.length, index + place.length + 20);
@@ -615,8 +673,10 @@ function jobPlacesIn(text: string): string[] {
       /\b(?:role|position|post|job) (?:(?:is|sits|based|located) ){0,2}in $/i.test(before) ||
       /\bas (?:our|an?|the) (?:[\w&-]+,? ){1,6}in $/i.test(before);
     const isOffice =
-      /\b(?:in|at|from) (?:our|the|[A-Z]\w*'s) $/.test(before) &&
-      /^ (?:office|studio|campus|branch|location|plant|site|facility)\b/i.test(after);
+      /\b(?:in|at|from|join) (?:our|the|[A-Z]\w*'s) $/.test(before) &&
+      /^ (?:office|studio|campus|branch|location|plant|site|facility|lab|laboratory|warehouse|shop)\b/i.test(
+        after,
+      );
     return isJob || isOffice ? [place] : [];
   });
 }
@@ -624,29 +684,34 @@ function jobPlacesIn(text: string): string[] {
 // visit named later in the sentence doesn't count.
 const WORKS = new RegExp(
   [
-    /\byou(?:'ll|'re| will| shall| are)?(?: \w+ly)?(?: (?:be|expected to|required to|continue to))?(?: \w+ly)? (?:work|working|based|located|stationed|employed)\b/,
-    /\b(?:your|this|the) (?:position|role|job|work|desk|(?:primary |principal |regular |main |assigned |designated )?(?:work ?place|place of work|work (?:site|location)|office))(?: \w+ly)? (?:is|will be|can be|could be)(?: \w+ly)?(?: (?:based|located|performed))?\b/,
+    /\byou(?:'ll|'re|'d| will| shall| are| would)?(?: \w+ly)?(?: (?:be|expected to|required to|continue to))?(?: \w+ly)? (?:work|working|based|located|stationed|employed)\b/,
+    /\b(?:your|this|the|employee's) (?:position|role|job|work|desk|(?:primary |principal |regular |main |assigned |designated )?(?:work ?place|place of work|work (?:site|location)|office))(?: \w+ly)? (?:is|will be|shall be|can be|could be)(?: \w+ly)?(?: (?:based|located|performed))?\b/,
     /\byou(?:'ll| will| shall) report to(?= (?:our|the) (?:[A-Z][\w.'-]*,? )+(?:office|campus)\b)/,
-    /^\W*(?:(?:primary|principal|regular|your) )*(?:(?:(?:work|job|position|office) ?)?(?:location|site|state)|work ?place|office|facility)\b:?(?! (?:of|for)\b)/,
+    /^\W*based(?= in [\w .'-]+, [\w ]+$)/,
+    /\byour (?:duties|services) (?:will|shall) be performed\b/,
+    /^\W*(?:(?:primary|principal|regular|your) )*(?:(?:(?:work|job|position|office) ?)?(?:location|site|state)|work ?place|work ?site|office|facility)\b:?(?! (?:of|for)\b)/,
   ]
     .map((r) => r.source)
     .join("|"),
   "gi",
 );
 const PLACE =
-  /^(?:\s+(?:remotely|primarily|mainly|full-time|onsite|on-site|located|based))*\s+(?:in|at|from|out of)\b(?:[\s,]+(?:(?:in|at|of|our|the|your|home|main|new|downtown|office|offices|campus|studio|lab|site|location|facility|city|located|based)\b|[A-Z][\w.'&-]*|\d[\w-]*))+(?=$|[.,;)]|\s+(?:and|or|with|as|starting|beginning|reporting|on [A-Z])\b)/;
+  /^(?:\s+(?:remotely|primarily|mainly|full-time|onsite|on-site|located|based))*\s+(?:in|at|from|out of)\b(?:[\s,]+(?:(?:in|at|of|our|the|your|home|main|new|downtown|office|offices|campus|studio|lab|site|location|facility|headquarters|city|located|based)\b|[A-Z][\w.'&-]*|\d[\w-]*))+(?=$|[.,;)]|\s+(?:and|or|with|as|starting|beginning|reporting|on [A-Z])\b)/;
 /** Each word is taken whole, so a run of capitals or digits can only be read one way. */
 const LABELLED =
   /^[\s:-]*(?:[\s,]*(?:[A-Z][\w.'&-]*(?![\w'&-])|\d[\w-]*(?![\w-])))+(?=$|[.,;]|\s\()/;
 /** The words that name the place, or null when the sentence doesn't say where they work. */
 function workplaceIn(text: string): string | null {
-  if (/\blaws?\b|govern|arbitrat|court|venue|incorporated/i.test(text)) return null;
+  if (/\blaws?\b|govern|arbitrat|court|venue|interview|incorporated/i.test(text)) return null;
   const places = [...text.matchAll(WORKS)].flatMap((m) => {
     const rest = text.slice(m.index + m[0].length);
-    const isLabel = /(?:location|site|state|place|office|facility)(?::| is| will be)?$/i.test(m[0]);
+    const isLabel =
+      /(?:location|site|worksite|state|place|office|facility)(?::| is| will be)?$/i.test(m[0]);
     const isOffice = / report to$/i.test(m[0]);
     return (
-      (isOffice ? ` in${rest}` : rest).match(PLACE)?.[0] ??
+      (isOffice || /^ (?:the|our) [^.;]*\boffice in\b/.test(rest) ? ` in${rest}` : rest).match(
+        PLACE,
+      )?.[0] ??
       (isLabel ? rest.match(LABELLED)?.[0] : null) ??
       []
     );

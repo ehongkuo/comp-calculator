@@ -27,7 +27,7 @@ const HEADINGS: [Column, RegExp][] = [
   // Not the title "Hours and Earnings".
   [
     "hours",
-    /(?:(?:current|this period) )?(?<!(?:and|&) )(?:hours|hrs|units|quantity|qty)\b(?! (?:and|&) )/y,
+    /(?:rate ?\/ ?hours|hours ?\/ ?rate)\b|(?:(?:current|this period) )?(?<!(?:and|&) )(?:hours|hrs|units|quantity|qty)\b(?! (?:and|&) )/y,
   ],
   ["rate", /(?:(?:hourly|pay|base) )?rate\b/y],
   [
@@ -105,11 +105,32 @@ function place(amounts: Cell[], { columns }: Table, hasPositions: boolean): Row[
   return isPossible || (row.current ?? 0) <= 0 ? row : null;
 }
 
+const HOURS_WORDS = /(?<=(?:^|\s)(\d{1,3}(?:\.\d{1,2})?)) ?(?:hrs?|hours)\.?(?=\s|$)/i;
+/** "80.00 hrs" beside a label. The word goes, and so does the number when no column is for hours. */
+function takeHours(line: Line, tables: Table[]): { line: Line; hours: number | null } {
+  const { text, xs } = line;
+  const without = (from: number, to: number): Line => ({
+    text: text.slice(0, from) + text.slice(to),
+    ...(xs && { xs: [...xs.slice(0, from), ...xs.slice(to)] }),
+  });
+  // "Monthly salary 1 month 5,250.00"
+  const month = tables.length ? /\b1 month\b(?=\s+[$\d])/i.exec(text) : null;
+  if (month) return { line: without(month.index, month.index + month[0].length), hours: null };
+  const unit = tables.length ? HOURS_WORDS.exec(text) : null;
+  // Only before the amounts, so "Vacation left 40 hrs" isn't taken for a line of pay.
+  if (!unit?.[1] || !/\d/.test(text.slice(unit.index + unit[0].length)))
+    return { line, hours: null };
+  const end = unit.index + unit[0].length;
+  if (tables.some((t) => t.columns.some((c) => c.kind === "hours")))
+    return { line: without(unit.index, end), hours: null };
+  return { line: without(unit.index - unit[1].length, end), hours: Number(unit[1]) };
+}
+
 const EMPLOYER =
   /\b(?:employer|company|er|us|we(?! (?:took|withheld|deducted))|our|firm|corporate|sponsor\w*|non-?elective|profit[- ]sharing|safe harbor|on your behalf|for you)\b|\bmatch/i;
 /** Headings over the person's own pay and deductions. Under any other, whose money it is isn't certain. */
 const PERSON =
-  /^(?:\W|\b(?:your|my|employee|ee|earnings?|deductions?|tax(?:es|able)?|pay|wages|income|hours|gross|net|description|type|item|code|other|statutory|voluntary|regular|pre|post|before|after|and|withh\w+|contributions|savings|retirement|elections?|details?|summary|federal|state|local)\b)*$/i;
+  /^(?:\W|\b(?:your|my|employee|ee|earnings?|deductions?|tax(?:es|able)?|pay|wages|income|hours|gross|net|description|type|item|code|other|statutory|voluntary|regular|pre|post|before|after|and|withh\w+|contributions|savings|retirement|elections?|details?|summary|to|federal|state|local)\b)*$/i;
 
 export function rowsOf(lines: Line[]): Row[] {
   const rows: Row[] = [];
@@ -117,8 +138,8 @@ export function rowsOf(lines: Line[]): Row[] {
   let tables: Table[] = [];
   let first = 0;
   let section = "";
-  for (const line of lines) {
-    const heading = headingOf(line);
+  for (const said of lines) {
+    const heading = headingOf(said);
     if (heading) {
       first += tables.length;
       tables = heading;
@@ -126,6 +147,7 @@ export function rowsOf(lines: Line[]): Row[] {
       section = EMPLOYER.test(section) ? section : "";
       continue;
     }
+    const { line, hours } = takeHours(said, tables);
     const cells = cellsOf(line);
     if (cells.length && cells.every((c) => c.amount == null && c.percent == null)) {
       section = line.text;
@@ -166,7 +188,9 @@ export function rowsOf(lines: Line[]): Row[] {
       const placed = table ? place(amounts, table, hasPositions) : null;
       rows.push({
         label,
-        amounts: placed ?? (alone != null ? { current: alone } : {}),
+        amounts:
+          (placed && hours != null ? { ...placed, hours } : placed) ??
+          (alone != null ? { current: alone } : {}),
         isSure: placed != null || alone != null,
         percent: group.cells.find((c) => c.percent != null)?.percent ?? null,
         from: [label, table?.title ?? "", section].some((t) => EMPLOYER.test(t))

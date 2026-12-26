@@ -39,9 +39,12 @@ const OFF = new RegExp(
     "\\bregret\\b(?! any)",
     "\\bhiring (?:freeze|pause)\\b",
     "\\bnull and void\\b",
-    "\\b(?:ignore|disregard) (?:this|the|my|our)\\b",
+    "\\b(?:ignore|disregard|discard) (?:this|the|my|our) (?:\\w+ )?(?:letter|offer|message|email|terms|figures|numbers|above|below|attached|attachment)\\b(?! (?:about|from|if))",
+    "\\boffer (?:\\w+ )?as (?:declined|withdrawn|closed|cancell?ed)\\b",
+    "\\bi(?:'m| am|'ve| have) (?:\\w+ )?(?:decided |going )?(?:to|not to|against) (?:pass|declin\\w+|stay|turn\\w*|accept\\w*|join\\w*|tak\\w+)\\b",
+    "\\bi (?:won't|will not|can't|cannot|must|have to) (?:be )?(?:tak\\w+ (?:you|this|the)|accept\\w*|declin\\w+|join\\w*|pass)\\b",
     "\\byou(?:'ve| have)? (?:declined|turned (?:it|this|us|down)|passed on)|\\byour? (?:decision|choice) (?:to decline|not to)\\b",
-    "\\b(?:replaces|supersedes) (?:this|the above|the one|everything here)\\b",
+    "\\b(?:replaces|supersedes) (?:this|the above|everything here)\\b",
     "\\boffered (?:the|this|your) (?:role|position|job) to\\b",
     "\\b(?:treat|consider|regard) [^.;]{0,40}\\b(?:cancell?ed|withdrawn|void|rescinded|closed)\\b",
   ].join("|"),
@@ -62,7 +65,7 @@ const OTHER_YES =
 const OF_OFFER =
   /\b(?:offer|salary|package|position|role|compensation|headcount|terms|funding|budget|finance|figures?|numbers?)\b/i;
 const UNSETTLED =
-  /\b(?:(?:until|once|if|unless|before) (?:\w+ ){1,5}?(?:approves?|signs? off|gives? (?:us |me )?(?:the|their|its) (?:green light|go-?ahead|ok|okay|approval|blessing))|(?:asked for|requested|proposed|pushing for) on your behalf|tentative|preliminary|provisional|proposed (?:terms|salary|offer|package|compensation)|verbal(?:ly)? (?:offer|only)|still (?:finali[sz]ing|working out|being (?:finali[sz]ed|decided|reviewed)))\b/i;
+  /\b(?:(?:until|once|if|unless|before) (?:\w+ ){1,5}?(?:approves?|signs? off|gives? (?:us |me )?(?:the|their|its) (?:green light|go-?ahead|ok|okay|approval|blessing))|(?:asked for|requested|proposed|pushing for) on your behalf|tentative|preliminary|provisional|proposed (?:terms|salary|offer|package|compensation)|verbal(?:ly)? (?:offer )?only|only (?:an? )?verbal|still (?:finali[sz]ing|working out|being (?:finali[sz]ed|decided|reviewed)))\b/i;
 export const isWaiting = (statements: string[]) =>
   statements.some(
     (s) =>
@@ -74,7 +77,7 @@ export const isWaiting = (statements: string[]) =>
 
 /** Written to someone about another person's pay, such as a manager. */
 const NOT_THEIRS =
-  /\byour (?:team member|direct report|new hire)\b|\b(?:his|her) (?:\w+ ){0,2}?(?:salary|pay|offer|bonus|compensation|raise)\b|\b(?:the candidate|he|she) (?:will|would|has|is) (?:\w+ )?(?:receive|get|earn|be paid|accept\w*|sign\w*)\b/i;
+  /\byour (?:team member|direct report|new hire|cost cent(?:er|re))\b|\b(?:hire|starter|joining|member) (?:on|of|for) your team\b|\b(?:she|he)(?:'ll| will) be (?:your|our)(?: \w+)? [A-Z]|\btheir (?:new |starting )?(?:salary|terms)\b|\b(?:his|her) (?:\w+ ){0,2}?(?:salary|pay|offer|bonus|compensation|raise|terms)\b|\b(?:the candidate|he|she) (?:will|would|has|is) (?:\w+ )?(?:receive|get|earn|be paid|accept\w*|sign\w*)\b/i;
 export const isAboutSomeoneElse = (statements: string[]) =>
   statements.some((s) => NOT_THEIRS.test(s));
 
@@ -89,7 +92,7 @@ const LATER = new RegExp(
     `\\b(?:this|that|the|your|new|full)(?: \\w+){0,2} (?:${PAY})(?: \\w+)? (?:applies|appl(?:y|ied)|takes? effect|begins?|starts?|kicks? in|becomes? (?:effective|payable))\\b`,
     "\\b(?:your|the) (?:first|initial) (?:\\w+ )?(?:days?|weeks?|months?) (?:is|are|will be) (?:paid|at)\\b",
     "\\bstart you (?:off )?(?:on|at)\\b|\\bmove you (?:up|to)\\b",
-    "\\b(?:until then|in the (?:meantime|interim)|before then|up to that point)\\b",
+    "\\b(?:until then|in the (?:meantime|interim)|up to that point)\\b",
   ].join("|"),
   "i",
 );

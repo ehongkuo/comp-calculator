@@ -7,7 +7,23 @@ const foundIn = (text: string) =>
   Object.fromEntries(readPay(linesOf(text)).found.map(({ id, value }) => [id, value]));
 
 const BLANK: Record<string, string[]> = {
+  "words like ones we read, that mean something else": [
+    "You will receive a sign-on bonus of $20,000 one time in stock.",
+    "You will be granted RSUs worth $80,000, vesting over four years for each year of service.",
+    "Your monthly salary of $25,000 will be paid on the 1st.",
+    "The job pays $67,500 a year in total compensation.",
+    "You will earn $90,000 a year once certified.",
+    "Employees will earn $90,000 per year.",
+    "Your target is 10% of sales.",
+    "Your target is 10% of base salary in stock.",
+    "Your manager took the role in Boise, Idaho.",
+    "You will join us as an Analyst; interviews are at our Boise, Idaho office.",
+    "Pay period 08/01/2027 - 08/31/2027\nPay date 08/31/2027\nYou have not worked a full month\nNet pay 2,000.00\nSalary 4,000.00",
+    "Pay period 08/02/2027 - 08/15/2027\nPay date 08/20/2027\nEarnings  Current  YTD\nSalary 72 hrs 3,600.00 68,000.00",
+  ],
   "someone else’s pay": [
+    "Here are the details of the new hire on your team.\nSalary: $79,500",
+    "She'll be your new Billing Supervisor, and her terms are:\nSalary: $79,500",
     "Please share the news with your team member.\nNew base salary: $120,000 per year",
     "Her new salary is below.\nNew base salary: $120,000 per year",
   ],
@@ -27,6 +43,8 @@ const BLANK: Record<string, string[]> = {
     "!Sample Pay Stub\nPay Period 08/02/2027 - 08/15/2027\nPay Date 08/20/2027\nEarnings  Hours  Current  YTD\nRegular  80.00  4,000.00  68,000.00",
   ],
   "an offer that is off, or not settled": [
+    "I've marked the offer as declined.\n> Your base salary will be $120,000 per year.",
+    "I'm going to pass on this one.\nYour base salary will be $120,000 per year.",
     "Until they give the green light I can't send a letter.\nYour base salary will be $120,000 per year.",
     "Here is what I have asked for on your behalf:\nBase salary: $120,000",
     "Your base salary will be $120,000 per year.\nUnfortunately, we are unable to move forward with this offer.",
@@ -234,6 +252,55 @@ test.each<[string, Record<string, string>]>([
   [
     "Pay period 08/02/2027 - 08/15/2027\nPay date 08/20/2027\nEarnings  Hours  Current  YTD\nRegular ......  80.00  4,000.00  68,000.00\nDeductions  Current  YTD\n401(k), employee deferral (5%)  200.00  3,400.00",
     { salary: "$104,000", k401: "5%, traditional" },
+  ],
+  [
+    "The job pays $67,500 a year, salaried, with paychecks every other Friday.",
+    { salary: "$67,500" },
+  ],
+  [
+    "base = $91K annually\ntarget bonus = 8% of base, paid each March\nsign-on = $5K, first paycheck",
+    { salary: "$91,000", bonus: "8% of salary", signOn: "$5,000" },
+  ],
+  ["Base salary   $121,300.00   per year   Pay cycle   Semi-monthly", { salary: "$121,300" }],
+  ["Status: full time (1.0 FTE)\nAnnual salary: $108,000.00", { salary: "$108,000" }],
+  [
+    "Your annual base salary   $118,000\nYour annual bonus target (12% of salary)   $14,160",
+    { salary: "$118,000", bonus: "12% of salary" },
+  ],
+  ["In addition, your target bonus is $11,000 per calendar year.", { bonus: "$11,000" }],
+  ["Your duties will be performed at our Hartford, Connecticut office.", { state: "Connecticut" }],
+  ["You will be based at our headquarters in Princeton, New Jersey.", { state: "New Jersey" }],
+  [
+    "Period: 09/14/2026 - 09/27/2026\nPay Date: 10/02/2026\n| Description | Detail | This Period | Year to Date |\n| Base Salary | 80 hrs | $3,250.00 | $65,000.00 |\n| Net Pay | | $2,247.33 | $44,946.60 |",
+    { salary: "$84,500" },
+  ],
+  [
+    "Pay Frequency: Semi-Monthly\nPeriod: 03/01/2026 - 03/15/2026\nPay Date: 03/13/2026\nEARNINGS   Rate/Hours   CURRENT   YTD\nRegular Salary   86.67 hrs   4,100.00   20,500.00\nNet pay   2,809.00   14,045.00",
+    { salary: "$98,400" },
+  ],
+  [
+    "You will be paid $3,500.00 biweekly, which is equivalent to $91,000 on an annualized basis.",
+    { salary: "$91,000" },
+  ],
+  [
+    "Base salary ............ $178,000 per year\nBonus target ........... 15% of base",
+    { salary: "$178,000", bonus: "15% of salary" },
+  ],
+  [
+    "You will be eligible to participate in the Larkwood Incentive Plan with a target award of 10% of your base salary.",
+    { bonus: "10% of salary" },
+  ],
+  [
+    "You will work from our Denver, Colorado headquarters, and we would like you to join us on Monday, October 12, 2026.",
+    { state: "Colorado" },
+  ],
+  [
+    "For each calendar year the Employee shall be eligible for a discretionary bonus with a target of seven percent (7%) of Base Salary.",
+    { bonus: "7% of salary" },
+  ],
+  [
+    "Pay cycle: Semi-monthly\nPeriod: 08/16/2026 - 08/31/2026\nBase salary: 124,800.00 per year\nEARNINGS   CURRENT   YTD\nRegular Pay   5,200.00   83,200.00\nNet Pay   3,377.68   54,042.88",
+    { salary: "$124,800" },
   ],
 ])("read: %s", (text, truth) => {
   expect(foundIn(text)).toEqual(truth);

@@ -103,7 +103,7 @@ const AFTER_TAX = /after[- ]?tax|\bat\b|mega/i;
 const isPaid = (r: Row) => !r.isSure || !!r.amounts.current;
 /** Every word has to be one we know, so "Base draw" and "Holiday premium" aren't taken for salary. */
 const isRegular = (r: Row) =>
-  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|full|period|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
+  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|full|period|weekly|bi-?weekly|semi-?monthly|monthly|month|\d+)\b)+$/i.test(
     r.label,
   );
 const isLeave = (r: Row) =>
@@ -112,7 +112,7 @@ const isLeave = (r: Row) =>
   );
 /** The same for savings, so a correction, a catch-up or a one-time amount isn't taken for the usual one. */
 const isUsual = (r: Row) =>
-  /^(?:\W|\b(?:401|k|401k|hsa|health|savings|account|roth|traditional|trad|pre|pretax|before|after|aftertax|post|tax|at|mega|employee|ee|er|elective|deferrals?|contributions?|plan|retirement|deduction|your|regular)\b)+$/i.test(
+  /^(?:\W|\b(?:401|k|401k|hsa|health|savings|account|roth|traditional|trad|pre|pretax|before|after|aftertax|post|tax|at|mega|employee|ee|er|elective|deferrals?|contributions?|plan|retirement|deduction|of|pay|your|regular)\b)+$/i.test(
     r.label,
   );
 const cents = (n: number) =>
@@ -150,10 +150,17 @@ const UNUSUAL = "It may not be your usual amount.";
 const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
 const PRINTED =
   /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
+/** "Base salary: 124,800.00 per year" and "Compensation: $104,000/year". */
+const SAID_YEARLY =
+  /(?:^|\t)(?:(?:base|pay|regular) )?(?:salary|compensation|rate)\s*:?\s*\$? ?(\d{2,3},\d{3}(?:\.\d\d)?) ?(?:per year|a year|\/ ?(?:yr|year)|annual(?:ly)?)(?=\t|$)/i;
 const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
-/** The paystub's own word that it covers a whole pay period. */
-const SAYS_FULL =
-  /(?<!\b(?:not|than|if|for|until)(?: an?| the)? )\b(?:full|complete) (?:pay ?)?(?:period|month)\b(?!s)|\b(\d{1,2}) of \1 (?:working |work |scheduled )?days\b/i;
+/** The paystub's own word that it covers a whole pay period, such as "Salary, full period" or "10 of 10 days". */
+const FULL =
+  /(?:\b(?:salary|pay|covers?|statement)\b[^.\n]{0,40}|, ?)\b(?:full|complete) (?:pay ?)?(?:period|month)\b(?!s)|\b(\d{1,2}) of \1 (?:working |work |scheduled )?days\b/i;
+const NOT_FULL =
+  /\bnot\b|n't|\b(?:less|notice|until|if|after|when|once|than|before|next|first|without)\b/i;
+const saysFull = (lines: Line[]) =>
+  lines.some(({ text }) => FULL.test(text) && !NOT_FULL.test(text));
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
@@ -182,6 +189,14 @@ export function readPaystub(lines: Line[]): Reading {
     if (!cell?.amount || !isOnly(rest.slice(0, cell.left), BEFORE_AMOUNT)) return [];
     return [{ yearly: cell.amount, words: excerpt(text.replaceAll("\t", " "), label.index) }];
   });
+  for (const { text } of lines) {
+    const said = text.match(SAID_YEARLY);
+    if (said?.[1] && !printed.length)
+      printed.push({
+        yearly: Number(said[1].replaceAll(",", "")),
+        words: excerpt(text.replaceAll("\t", " "), said.index),
+      });
+  }
   const regular = rows.filter((r) => r.from === "person" && isRegular(r) && isPaid(r));
   const base = [
     ...regular,
@@ -203,11 +218,20 @@ export function readPaystub(lines: Line[]): Reading {
   const isWhole =
     !!paychecks &&
     !isShort &&
-    (hours ? isFullPeriod(hours, paychecks, all) : isRepeated || SAYS_FULL.test(whole));
+    (hours ? isFullPeriod(hours, paychecks, all) : isRepeated || saysFull(lines));
   const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
     hours > 0 ||
+    // Nothing but salary makes up the whole of this paycheck.
+    rows.some(
+      (r) =>
+        /^(?:total )?gross(?: (?:pay|earnings|wages))?\W*$|^total (?:earnings|pay)\W*$/i.test(
+          r.label,
+        ) &&
+        r.isSure &&
+        Math.abs((r.amounts.current ?? 0) - perPaycheck) < 0.01,
+    ) ||
     rows.every(
       (r) =>
         r.table !== regular[0]?.table ||
@@ -288,7 +312,11 @@ export function readPaystub(lines: Line[]): Reading {
 
   // Savings, using the app's own paystub math for what the person chose.
   const mine = rows.filter(
-    (r) => r.from !== "employer" && !/loan|total|limit|balance|vested/i.test(r.label),
+    (r) =>
+      r.from !== "employer" &&
+      !/loan|total|limit|balance|vested|\belection\b|\byou (?:chose|elected|will|can|may)\b/i.test(
+        r.label,
+      ),
   );
   const in401k = mine.filter((r) => K401.test(r.label));
   const mega = in401k.filter((r) => AFTER_TAX.test(r.label));
