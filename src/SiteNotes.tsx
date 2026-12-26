@@ -4,16 +4,19 @@ import "./styles/site-notes.css";
 /** Opens the form in .github/ISSUE_TEMPLATE. Never add anything someone entered to this address. */
 const FEEDBACK = "https://github.com/ehongkuo/comp-calculator/issues/new?template=feedback.yml";
 
-/** Keep these true. If the app starts to send, load or save anything new, change the privacy note with it. */
+/**
+ * Keep these true. If the app starts to send, load or save anything new, change the privacy note with it. Where their
+ * answers are saved is said just above, in SavedData.
+ */
 const NOTES = {
   Privacy:
-    "What you enter is saved only in this browser and never sent to us, and we don’t use cookies or analytics. GitHub hosts this page and logs visitors’ IP addresses for security.",
-  "Not advice":
-    "These numbers are estimates, based on tax rules, your answers and some assumptions. They aren’t financial, tax or legal advice, and your real pay and taxes may differ.",
+    "What you enter is never sent to us or anyone else, and we don’t use cookies or analytics. GitHub hosts this page and logs visitors’ IP addresses for security.",
+  "Estimates, not advice":
+    "These numbers are based on tax rules, your answers and some assumptions. They aren’t financial, tax or legal advice, and your real pay and taxes may differ.",
 };
 type Note = keyof typeof NOTES;
 
-/** The small print at the end of the page. */
+/** The small print at the end of the page, after where their answers are saved. */
 export function SiteNotes() {
   const [open, setOpen] = useState<Note | null>(null);
   const text = useRef<HTMLParagraphElement>(null);
@@ -24,7 +27,7 @@ export function SiteNotes() {
   }, [open]);
 
   return (
-    <footer className="site-notes">
+    <section className="site-notes" aria-label="About this page">
       <div>
         {(Object.keys(NOTES) as Note[]).map((note) => (
           <button
@@ -45,6 +48,6 @@ export function SiteNotes() {
         {open && NOTES[open]}
       </p>
       <p id="feedback-warning">Feedback is public on GitHub, so leave out your real pay.</p>
-    </footer>
+    </section>
   );
 }
