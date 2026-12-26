@@ -10,6 +10,7 @@ import {
   bonusIn,
   chooseState,
   chooseYears,
+  forgetYears,
   GRANT_YEARS,
   has,
   NAMED,
@@ -193,16 +194,38 @@ describe("a grant that doesn't last four years", () => {
       yearly: [50, 30, 20],
     });
     expect(change(after, "stock", { yearly: [50, 30, 0] })).toEqual(after);
-    const longer = change(after, "stock", chooseYears("5", read(after)));
+    const longer = change(after, "stock", chooseYears(read(after), "5", {})[0]);
     expect(stockIn(longer)).toEqual(Array(5).fill(30000));
   });
 
   test("another length keeps only what still means something", () => {
     const a = { ...read(start), grantYears: "4" } as const;
-    expect(chooseYears("3", { ...a, vesting: "even" })).toMatchObject({ vesting: "even" });
-    expect(chooseYears("3", { ...a, vesting: "front" })).toMatchObject({ vesting: null });
-    expect(chooseYears("1", a)).toMatchObject({ vesting: "even" });
-    expect(chooseYears("4", { ...a, vesting: "later" })).toEqual({});
+    const next = (...[some, years]: [Partial<Answers>, "1" | "3"]) =>
+      chooseYears({ ...a, ...some }, years, {})[0];
+    expect(next({ vesting: "even" }, "3")).toMatchObject({ vesting: "even" });
+    expect(next({ vesting: "front" }, "3")).toMatchObject({ vesting: null });
+    expect(next({}, "1")).toMatchObject({ vesting: "even" });
+  });
+
+  test("going back to a length brings back how it arrived", () => {
+    const own = { grantYears: "3", vesting: "own" } as const;
+    const three = { ...read(start), ...own, yearly: [50, 30, 20] };
+    const [four, known] = chooseYears(three, "4", {});
+    expect(four).toEqual({ grantYears: "4", vesting: "own", yearly: null });
+    const later = { ...three, ...four, vesting: "later" } as const;
+    const [back, both] = chooseYears(later, "3", known);
+    expect(back).toEqual({ grantYears: "3", vesting: "own", yearly: [50, 30, 20] });
+    const [one, all] = chooseYears({ ...later, ...back }, "1", both);
+    expect(chooseYears({ ...later, ...one }, "4", all)[0].vesting).toBe("later");
+    // A new grant starts over, and the states' answers stay.
+    expect(forgetYears({ ...all, NJ: { rate: 6 } })).toEqual({ NJ: { rate: 6 } });
+  });
+
+  test("all of a one-year grant arrives in that year, so it's never a guess", () => {
+    const record = change(start, "stock", { stock: 60000, grantYears: "1", vesting: null });
+    const grant = record.jobs[0]?.pay.find((p) => p.kind === "stockGrant");
+    expect(grant?.vesting.source).toBe("typed");
+    expect(stockIn(record)).toEqual([60000, 0]);
   });
 
   test("each year's percent is checked against the whole", () => {
@@ -213,6 +236,7 @@ describe("a grant that doesn't last four years", () => {
     expect(checkSplit(["50", "", ""])).toMatchObject({
       isDone: false,
       isBad: [false, true, true],
+      yearly: [50, NaN, NaN],
       text: "50% left to place, so the years add up to 100%.",
     });
     expect(checkSplit(["60", "30", "20"]).text).toMatch(/10% over/);
@@ -232,8 +256,9 @@ test("schedules add up to 100%, with the yearly split they promise", () => {
   for (const grantYears of GRANT_YEARS)
     for (const vesting of ["even", "later", "front"] as const) {
       const yearly = yearlyFor({ grantYears, vesting, yearly: null });
-      // Only the even split means something for every length.
-      expect(yearly?.length ?? 0).toBe(vesting === "even" || grantYears === "4" ? +grantYears : 0);
+      // A named split means something only over four years, and one year has nothing to split.
+      const isKnown = vesting === "even" || grantYears === "4" || grantYears === "1";
+      expect(yearly?.length ?? 0).toBe(isKnown ? +grantYears : 0);
       if (yearly) expect(isWhole(yearlyIn(stepsFor(yearly)))).toBe(true);
     }
   for (const paid of ["first", "split"] as const)

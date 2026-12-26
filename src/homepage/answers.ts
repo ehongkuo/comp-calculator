@@ -122,6 +122,8 @@ type Arrives = Pick<Answers, "grantYears" | "vesting" | "yearly">;
 /** What arrives in each year. Null when they haven't said, or what they said isn't finished. */
 export function yearlyFor({ grantYears, vesting, yearly }: Arrives): Yearly | null {
   const years = Number(grantYears);
+  // All of a one-year grant arrives in that year, whatever else they said.
+  if (years === 1) return evenly(1);
   if (vesting === "even" && years) return evenly(years);
   if (isNamed(vesting) && grantYears === USUAL_YEARS) return NAMED[vesting];
   if (vesting === "own" && yearly?.length === years && isWhole(yearly)) return yearly;
@@ -153,13 +155,25 @@ function writeSchedule(old: Value<Step[]> | undefined, a: Arrives): Value<Step[]
   if (old && vesting === "own" && before.grantYears === grantYears) return old;
   return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS))));
 }
-/** Another number of years, keeping how the grant arrives where that still means something. */
-export function chooseYears(grantYears: GrantYears, a: Answers): Partial<Answers> {
-  if (grantYears === a.grantYears) return {};
-  // All of a one-year grant arrives in that year, so there's nothing to ask, and it says nothing of a longer one.
+/** Another number of years. Going back to one brings back how the grant arrived then. */
+export function chooseYears(
+  a: Answers,
+  grantYears: GrantYears,
+  before: StateAnswers,
+): [Arrives, StateAnswers] {
+  const known = a.grantYears
+    ? { ...before, [a.grantYears]: { vesting: a.vesting, yearly: a.yearly } }
+    : before;
+  // One year has nothing to ask, so it says nothing of a longer one.
   const kept = a.grantYears === "1" || isNamed(a.vesting) ? null : a.vesting;
-  return { grantYears, vesting: grantYears === "1" ? "even" : kept, yearly: null };
+  const fresh = { vesting: grantYears === "1" ? ("even" as const) : kept, yearly: null };
+  return [{ ...fresh, ...known[grantYears], grantYears }, known];
 }
+/** Lets go of how a grant arrived over each number of years, once it's removed. */
+export const forgetYears = (before: StateAnswers): StateAnswers =>
+  Object.fromEntries(
+    Object.entries(before).filter(([key]) => !GRANT_YEARS.some((years) => years === key)),
+  );
 export const paidSteps = (paid: Paid): Step[] =>
   paid === "split"
     ? [
@@ -496,8 +510,11 @@ export function stockIn(unit: Answers["stockUnit"], a: Answers): Partial<Answers
 }
 
 type ByState = Pick<Answers, "rate" | "city">;
-/** What they said about each state, so going back to a state brings its answers back. */
-export type StateAnswers = Record<string, ByState>;
+/**
+ * What they said about each state, so going back to a state brings its answers back. How a grant arrives is kept the
+ * same way, under its number of years.
+ */
+export type StateAnswers = Record<string, Partial<ByState & Arrives>>;
 /** A tax rate or a city belongs to its state, so choosing another state doesn't carry it over. */
 export function chooseState(
   a: Answers,
@@ -505,7 +522,7 @@ export function chooseState(
   before: StateAnswers,
 ): [Pick<Answers, "state"> & ByState, StateAnswers] {
   const known = a.state ? { ...before, [a.state]: { rate: a.rate, city: a.city } } : before;
-  return [{ state, ...(known[state] ?? { rate: null, city: null }) }, known];
+  return [{ rate: null, city: null, ...known[state], state }, known];
 }
 
 /** Only New York City has its own tax on pay that we count. */

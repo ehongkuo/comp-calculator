@@ -599,7 +599,7 @@
     margin-top: var(--below);
   }
 
-  .field-choice > div {
+  .field-choice > div:not([data-row]) {
     grid-template-columns: 1fr 1fr;
   }
 

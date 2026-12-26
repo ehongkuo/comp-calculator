@@ -5,7 +5,6 @@ import {
   type Answers,
   asksCity,
   bonusIn,
-  chooseYears,
   type Form,
   GRANT_YEARS,
   has,
@@ -60,12 +59,11 @@ export type ChoiceQuestion = {
   kind: "choice";
   id: ChoiceId;
   label: string;
-  /** `null` is "Not sure". `heights` draws a small picture of the years. `changes` is what else choosing it sets. */
+  /** `null` is "Not sure". `heights` draws a small picture of the years. */
   options: {
     value: string | null;
     name: string;
     heights?: number[];
-    changes?: Partial<Answers>;
   }[];
   /** Short options, side by side. */
   isRow?: boolean;
@@ -228,12 +226,12 @@ const QUESTIONS: Record<
     notZero: "Enter a share price above $0, or leave it blank.",
     hint: "Leave this blank if it’s the same as today.",
   }),
-  grantYears: (a) => ({
+  grantYears: () => ({
     kind: "choice",
     id: "grantYears",
     label: "Years it covers",
     isRow: true,
-    options: GRANT_YEARS.map((value) => ({ value, name: value, changes: chooseYears(value, a) })),
+    options: GRANT_YEARS.map((value) => ({ value, name: value })),
   }),
   vesting: (a) => {
     const years = Number(a.grantYears ?? USUAL_YEARS);
@@ -487,7 +485,10 @@ export function errorIn(q: NumberRules, text: string): string | null {
 
 /** As far off as rounding takes three thirds written as 33.3%. The last year takes the difference. */
 const ROUNDING = 0.1;
-/** Reads each year's percent, and says what's left to do. A blank year counts as 0 until the others are done. */
+/**
+ * Reads each year's percent, and says what's left to do. A blank year is NaN until the others add up to 100%, and
+ * then it counts as 0.
+ */
 export function checkSplit(texts: string[]) {
   const yearly = texts.map((text) => (text.trim() ? parseNumber(text, PERCENT_DECIMALS) : 0));
   const isUnclear = yearly.map((n) => !(n <= 100));
@@ -506,5 +507,10 @@ export function checkSplit(texts: string[]) {
   const isBlank = texts.map((typed) => !typed.trim());
   const isBad = [isUnclear, isBlank].find((some) => some.includes(true)) ?? texts.map(() => true);
   const whole = yearly.with(-1, Math.round(last * 1000) / 1000);
-  return { yearly: isDone ? whole : yearly, isDone, isBad, text };
+  return {
+    yearly: isDone ? whole : yearly.map((n, i) => (isBlank[i] ? NaN : n)),
+    isDone,
+    isBad,
+    text,
+  };
 }

@@ -332,6 +332,50 @@ test.describe("a grant that doesn't last four years", () => {
     await expect(percent(page, 2)).toHaveValue("30");
   });
 
+  test("going back to a length brings back how it arrived", async ({ page }) => {
+    const years = (n: number) => page.getByRole("radio", { name: `${n}`, exact: true });
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    // The arrow keys choose each length they pass.
+    await page.getByRole("radio", { name: "More later" }).click();
+    await years(3).click();
+    await years(4).click();
+    await expect(page.getByRole("radio", { name: "More later" })).toBeChecked();
+    await years(3).click();
+    await page.getByRole("radio", { name: "Another split" }).click();
+    await percent(page, 1).fill("50");
+    await percent(page, 2).fill("30");
+    // Even one that isn't finished.
+    await years(3).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(years(4)).toBeChecked();
+    await page.keyboard.press("ArrowLeft");
+    await expect(percent(page, 2)).toHaveValue("30");
+    await expect(percent(page, 3)).toHaveValue("");
+    await percent(page, 3).fill("20");
+    await button(page, "Done").click();
+    await page.reload();
+    await part(page, "vesting").click();
+    await years(3).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(percent(page, 4)).toHaveValue("");
+    await page.keyboard.press("ArrowLeft");
+    for (const [i, value] of ["50", "30", "20"].entries())
+      await expect(percent(page, i + 1)).toHaveValue(value);
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+  });
+
+  test("the years sit in one row", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    const row = page.getByRole("group", { name: "Years it covers" }).locator("label");
+    await expect(row).toHaveCount(6);
+    const tops = await row.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+  });
+
   test("asks nothing about the years of a one-year grant", async ({ page }) => {
     await start(page);
     await open(page, "Stock");

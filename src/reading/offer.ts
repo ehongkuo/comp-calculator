@@ -1,13 +1,13 @@
 import { dollars } from "../flow/words";
-import { GRANT_YEARS, type GrantYears, USUAL_YEARS, type Vesting } from "../homepage/answers";
+import { type Answers, USUAL_YEARS } from "../homepage/answers";
 import { overYears } from "../homepage/words";
-import { isWhole, MOST_YEARS } from "../model/schedule";
 import { STATES } from "../model/states";
 import { excerpt, type Finding, type Id, LABELS, type Reading, settle, unusable } from "./found";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
 import { statesIn } from "./places";
+import { type Plain, plainVesting } from "./vesting";
 import { hasOddYear } from "./year";
 
 // An offer letter is sentences. Each amount belongs to the kind of pay named right beside it, in the same sentence,
@@ -251,15 +251,7 @@ const PART_SCHEDULE =
 const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
-const NUMBERS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  twelve: 12,
-};
+const NUMBERS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
 const VESTS = /\bvest|\bcliff\b|\banniversar|\bone[- ]third\b|\bequal (?:parts|portions)\b/i;
 /** What the letter says about when stock arrives. A 401(k) match can vest too, and says nothing about stock. */
 const vestingOf = (statements: string[]) =>
@@ -272,53 +264,19 @@ const vestingOf = (statements: string[]) =>
   );
 const PARTS = /\b(?:25 ?%|25 percent|one[- ]fourth|one[- ]quarter|1\/4)/i;
 const EACH_YEAR = /\b(?:anniversar(?:y|ies)|(?:each|every|per|a) year|annually|yearly)\b/i;
-/** A split between years, such as "33% / 33% / 34%", and what it says each year brings. Not the parts of one year. */
-const isSplit = (percents: number[]) =>
-  percents.length > 1 && percents.length <= MOST_YEARS && isWhole(percents);
-const THIRDS = /\b(?:one|a)[- ]third\b|\b1\/3\b|\bthree equal (?:parts|portions|installments)\b/i;
-/** A length that isn't the whole grant's: a wait, or what's left after one. */
-const NOT_WHOLE =
-  /\b(?:cliff|then|thereafter|remain\w*|rest|balance|after|following|half|except|unless|accelerat\w*|or)\b/i;
-
-/**
- * How many years a grant takes, or null when that isn't certain. A letter that says nothing of when it arrives counts
- * as the usual four.
- */
-function grantYearsIn(vesting: string[]): GrantYears | null {
-  if (!vesting.length) return USUAL_YEARS;
-  if (isFourYear(vesting)) return USUAL_YEARS;
+/** Whether a grant takes four years. Only a letter that says so, or says nothing of when it arrives, counts. */
+function isFourYear(vesting: string[]): boolean {
+  if (!vesting.length) return true;
   const text = vesting.join("\n");
-  const lengths = lengthsIn(text);
-  const percents = percentsIn(text);
-  const split = isSplit(percents) ? percents.length : null;
-  const thirds = vesting.some((s) => THIRDS.test(s) && EACH_YEAR.test(s)) ? 3 : null;
-  // Every way it's said has to agree, and one of them has to be plain.
-  const said = [...new Set([...lengths, ...(thirds ? [thirds] : []), ...(split ? [split] : [])])];
-  const isPlain = lengths.length > 0 || thirds != null || (split != null && EACH_YEAR.test(text));
-  const years = GRANT_YEARS.find((y) => Number(y) === said[0]);
-  if (said.length !== 1 || !isPlain || !years || years === USUAL_YEARS) return null;
-  // Percents that aren't a split for each year describe something we don't follow.
-  if (percents.length && !split) return null;
-  if (NOT_WHOLE.test(text) || /\b(?:fourth|4th|fifth|5th|sixth|6th)\b/i.test(text)) return null;
-  // "One year" is mostly a wait, so a one-year grant has to say it's the whole of it.
-  if (years === "1" && !/\b(?:over|across) (?:a|one|1|12|twelve)\b/i.test(text)) return null;
-  return years;
-}
-/** Every length of time in the text, in years. */
-const lengthsIn = (text: string) =>
-  [
+  const years = [
     ...text.matchAll(
-      /\b(one|two|three|four|five|six|twelve|\d{1,3})(?: \(\d{1,3}\))?[- ](?:\w+ )?(year|month|quarter)(?:s|ly)?\b/gi,
+      /\b(two|three|four|five|six|\d{1,3})(?: \(\d{1,3}\))?[- ](?:\w+ )?(year|month|quarter)(?:s|ly)?\b/gi,
     ),
   ].map(
     ([, n = "", unit = ""]) =>
       (NUMBERS[n.toLowerCase()] ?? Number(n)) /
       ({ month: 12, quarter: 4 }[unit.toLowerCase()] ?? 1),
   );
-/** Whether a grant takes four years. */
-function isFourYear(vesting: string[]): boolean {
-  const text = vesting.join("\n");
-  const years = lengthsIn(text);
   const shares = percentsIn(text).join();
   const isSaid =
     years.includes(4) ||
@@ -359,7 +317,8 @@ export function readOffer(lines: Line[]): Reading {
   const findings: Finding[] = [];
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
-  const grantYears = grantYearsIn(vestingWords);
+  const plain = plainVesting(vestingWords, statements);
+  const grantYears = isFourYear(vestingWords) ? USUAL_YEARS : (plain?.years ?? null);
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -516,7 +475,11 @@ export function readOffer(lines: Line[]): Reading {
     }
 
     if (/\bvest/i.test(text)) {
-      const vesting = vestingIn(text, grantYears);
+      const vesting = vestingIn(
+        text,
+        grantYears === USUAL_YEARS,
+        plain?.text === text ? plain : null,
+      );
       if (vesting) findings.push(vesting);
     }
 
@@ -632,24 +595,26 @@ const FOUR_YEARS: Record<string, ["even" | "later" | "front", string]> = {
   "40,30,20,10": ["front", "More up front: 40%, 30%, 20% and 10%"],
 };
 const list = new Intl.ListFormat("en-US");
-function vestingIn(text: string, grantYears: GrantYears | null): Finding | null {
+function vestingIn(text: string, isFourYears: boolean, plain: Plain | null): Finding | null {
   const percents = percentsIn(text);
   const words = excerpt(text, Math.max(0, text.search(/\d ?%|\bvest/i)));
-  const found = (vesting: Vesting, value: string, yearly: number[] | null = null): Finding => ({
+  const found = (value: string, answers: Partial<Answers>): Finding => ({
     id: "vesting",
     value,
-    answers: { grantYears, vesting, ...(yearly && { yearly }) },
+    answers,
     words,
   });
-  const isFourYears = grantYears === USUAL_YEARS;
-  const known = isFourYears ? FOUR_YEARS[percents.join()] : undefined;
-  if (known) return found(...known);
-  if (grantYears && grantYears !== "1" && !isFourYears) {
-    if (isSplit(percents) && percents.length === Number(grantYears))
-      return found("own", list.format(percents.map((p) => `${p}%`)), percents);
-    if (!percents.length && (THIRDS.test(text) || /\bequal(?:ly)?\b/i.test(text)))
-      return found("even", "Same amount each year");
+  const even = "Same amount each year";
+  if (!isFourYears && plain) {
+    const { years: grantYears, yearly } = plain;
+    // All of a one-year grant arrives in that year.
+    if (!yearly || grantYears === "1") return null;
+    return yearly === "even"
+      ? found(even, { grantYears, vesting: "even" })
+      : found(list.format(yearly.map((p) => `${p}%`)), { grantYears, vesting: "own", yearly });
   }
+  const known = isFourYears ? FOUR_YEARS[percents.join()] : undefined;
+  if (known) return found(known[1], { grantYears: USUAL_YEARS, vesting: known[0] });
   const isEven =
     isFourYears &&
     percents.every((p) => [25, 75, 6.25, 2.08, 2.083, 2.0833].includes(p)) &&
@@ -657,7 +622,7 @@ function vestingIn(text: string, grantYears: GrantYears | null): Finding | null 
       /\b(?:25 ?%|one[- ]fourth|one[- ]quarter|1\/4)[^.]*\b(?:anniversary|each year|every year|per year|annually)/i.test(
         text,
       ));
-  if (isEven) return found("even", "Same amount each year");
+  if (isEven) return found(even, { grantYears: USUAL_YEARS, vesting: "even" });
   return percents.length
     ? { id: "vesting", why: "We don’t have a match for this schedule." }
     : null;

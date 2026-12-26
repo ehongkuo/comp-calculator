@@ -212,7 +212,7 @@ export function ChoiceField(props: {
               type="radio"
               name={name}
               checked={value === o.value}
-              onChange={() => onChange({ [q.id]: o.value, ...o.changes })}
+              onChange={() => onChange({ [q.id]: o.value })}
             />
             <span>
               {o.name}
@@ -238,7 +238,9 @@ export function ChoiceField(props: {
   );
 }
 
-/** The percent that arrives in each year. Saved once the years add up to 100%. */
+/** A year they left blank, or that we couldn't read, is NaN. */
+const showPercent = (n = NaN) => showNumber(Number.isNaN(n) ? null : n, 3);
+/** The percent that arrives in each year. The record takes it once the years add up to 100%. */
 function Split(props: {
   years: number;
   value: number[] | null;
@@ -248,7 +250,7 @@ function Split(props: {
   const { years, attempt } = props;
   const id = useId();
   const [texts, setTexts] = useState(() =>
-    Array.from({ length: years }, (_, i) => showNumber(props.value?.[i] ?? null, 3)),
+    Array.from({ length: years }, (_, i) => showPercent(props.value?.[i])),
   );
   const [left, setLeft] = useState(false);
   const [seen, setSeen] = useState(attempt);
@@ -288,8 +290,7 @@ function Split(props: {
                 const next = texts.with(year, e.target.value);
                 setTexts(next);
                 setLeft(false);
-                const { isDone, yearly } = checkSplit(next);
-                if (isDone) props.onChange(yearly);
+                props.onChange(checkSplit(next).yearly);
               }}
             />
             <span aria-hidden="true">%</span>
