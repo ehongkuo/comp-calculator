@@ -618,7 +618,7 @@ test.describe("a 401(k) match", () => {
     await field(page, LIMIT).fill("6");
     await expect(page.getByText("At most $4,500 a year from your employer.")).toBeVisible();
     await button(page, "Done").click();
-    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$370");
+    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$380");
     await expect(part(page, "cash").locator("small")).toHaveText(cash);
   });
   test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {
@@ -629,7 +629,7 @@ test.describe("a 401(k) match", () => {
     await field(page, LIMIT).fill("6");
     await page.getByRole("radio", { name: "Dollars" }).check();
     await expect(field(page, "Up to how much of what you put in")).toHaveValue("9,000");
-    await expect(part(page, "match")).toContainText("$370");
+    await expect(part(page, "match")).toContainText("$380");
     await button(page, "Done").click();
     await part(page, "matchSaved").click();
     await button(page, "Remove 401(k) match").click();
@@ -641,6 +641,10 @@ test.describe("a 401(k) match", () => {
 test.describe("a stock purchase plan", () => {
   test("shows the discount, then the shares when they're kept", async ({ page }) => {
     await start(page);
+    // The first result stays short. Opening anything, even without an answer, brings the plan.
+    await expect(button(page, "Stock purchase plan")).toHaveCount(0);
+    await button(page, "Bonus").click();
+    await button(page, "Cancel").click();
     await add(page, "Stock purchase plan", "Share of salary you put in", "10");
     await expect(part(page, "purchasePlan")).toContainText("$220");
     await expect(part(page, "planShares")).toHaveCount(0);

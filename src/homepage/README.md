@@ -27,6 +27,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
+- **The stock purchase plan is offered once they've opened any question,** so the first result stays short.
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
   share price holds still.
 - **A first salary stays while it's being corrected,** at the last number we could use, so the sample doesn't come back.

@@ -189,7 +189,9 @@ export function Home() {
       </ul>
     </section>
   );
-  const adds = isReady && <AddPay key="adds" answers={answers} onAdd={add} />;
+  // The first result stays short, so the least common piece waits until they've opened something.
+  const later = movedOn ? null : "stockPlan";
+  const adds = isReady && <AddPay key="adds" answers={answers} except={later} onAdd={add} />;
   const foot = (
     <footer key="foot" className="home-foot">
       <p>These are estimates, not advice.</p>
