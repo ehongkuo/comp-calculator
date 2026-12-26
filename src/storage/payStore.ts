@@ -19,6 +19,8 @@ export type PayState = {
   /** Whether there's anything to clear, saved or not. */
   hasData: boolean;
   problem: Problem | null;
+  /** Puts back everything a clear removed. Gone once it could replace something new. */
+  undo?: () => void;
 };
 
 type Options = {
@@ -41,6 +43,8 @@ export function createPayStore({
   /** The saved text this state came from, to notice when another tab has changed it. */
   let seen: string | null = null;
   let state: PayState = { record: emptyRecord(), hasData: false, problem: null };
+  /** Whether a clear can still be undone with this record on screen. */
+  let isUndoable = (_: PayRecord) => false;
 
   function set(next: PayState) {
     state = next;
@@ -114,20 +118,21 @@ export function createPayStore({
           seen = text;
           problem = null;
         } catch (error) {
-          const full = error instanceof DOMException && error.name === "QuotaExceededError";
-          problem = full ? "full" : "unavailable";
+          problem = whyNot(error);
         }
       }
-      set({ record, hasData: true, problem });
+      const { undo } = state;
+      set({ record, hasData: true, problem, ...(undo && isUndoable(record) && { undo }) });
     },
 
     /**
-     * Removes everything they entered, here and in the browser. Returns a way to put it all back, which does nothing
-     * once anything else has been entered. Until then a copy stays in this tab's memory, and nowhere else.
+     * Removes everything they entered, here and in the browser. With `undoWhile`, the new state has a way to put it all
+     * back. It's there until another tab changes the record, or this one makes it something `undoWhile` says no to.
+     * Until then a copy stays in this tab's memory, and nowhere else.
      */
-    clear() {
+    clear(undoWhile?: (record: PayRecord) => boolean) {
       refresh();
-      const before = state;
+      const { undo: _, ...before } = state;
       const text = seen;
       let problem: Problem | null = null;
       try {
@@ -138,21 +143,27 @@ export function createPayStore({
       }
       // If the browser refused, what was saved may still be there, so don't claim it's gone.
       const cleared: PayState = { record: emptyRecord(), hasData: seen !== null, problem };
-      set(cleared);
-      return function undo() {
+      if (!undoWhile) return set(cleared);
+      isUndoable = undoWhile;
+      const undo = () => {
         refresh();
-        if (state !== cleared) return;
+        if (state.undo !== undo) return;
         // What was saved can differ from what was on screen, such as data we couldn't read. Both go back as they were.
-        if (text !== null && seen === null)
+        if (seen !== text)
           try {
-            storage().setItem(KEY, text);
+            if (text === null) storage().removeItem(KEY);
+            else storage().setItem(KEY, text);
             seen = text;
-          } catch {
-            set({ ...before, problem: before.problem ?? "unavailable" });
+          } catch (error) {
+            set({ ...before, problem: before.problem ?? whyNot(error) });
             return;
           }
         set(before);
       };
+      set({ ...cleared, undo });
     },
   };
 }
+
+const whyNot = (error: unknown): Problem =>
+  error instanceof DOMException && error.name === "QuotaExceededError" ? "full" : "unavailable";

@@ -80,18 +80,125 @@ test("one press returns to the first screen, and undo brings everything back", a
   await expect(answers(page)).toHaveText(before.answers);
 });
 
-test("half a new number doesn't end the undo, and a whole one does", async ({ page }) => {
+test("undo brings back how they were looking at it", async ({ page }) => {
   await enter(page);
+  const isPhone = (page.viewportSize()?.width ?? 0) < 600;
+  const year = button(page, isPhone ? "Next year" : "Year 3");
+  for (let i = 0; i < (isPhone ? 2 : 1); i++) await year.click();
+  await button(page, "Yearly").click();
+  if (!isPhone) await button(page, "Show bars").click();
+  const how = page.locator("details", { hasText: "How we worked this out" });
+  await how.locator("summary").click();
+  await page.getByRole("button", { name: /more guesses$/ }).click();
+  // Questions stay open on phones, with the button still in reach.
+  if (isPhone) await part(page, "salary").click();
+  const look = async () => ({
+    controls: await page.locator(".money-flow-controls").innerHTML(),
+    title: await page.locator("#money-flow-title").textContent(),
+    cash: await part(page, "cash").textContent(),
+    guesses: await page.locator(".guesses li").count(),
+    open: await page.locator("details[open] summary").allTextContents(),
+    editing: await page.locator("#editor-title").allTextContents(),
+  });
+  const before = await look();
+  expect(before.open).toEqual(["How we worked this out"]);
+  expect(before.editing).toHaveLength(isPhone ? 1 : 0);
+
+  await button(page, "Start over").click();
+  await expect(sample(page)).toBeVisible();
+  await expect(page.locator("details[open]")).toHaveCount(0);
+  await button(page, "Undo").click();
+  await expect.poll(look).toEqual(before);
+  await expect(page.getByRole("slider")).toHaveValue("-30");
+  await picture(page, "4-view-undone");
+
+  // A new start doesn't take the old view with it.
+  await button(page, "Start over").click();
+  await salary(page).fill("150000");
+  await page.getByLabel("State you work in").selectOption("CA");
+  await expect(page.locator("details[open]")).toHaveCount(0);
+  expect((await look()).controls).not.toBe(before.controls);
+});
+
+/** Everything back as `enter` left it. */
+const expectUndone = async (page: Page) => {
+  await expect(answers(page).first()).toContainText("$150,000");
+  await expect(sample(page)).toHaveCount(0);
+  await expect(cleared(page)).toHaveCount(0);
+};
+
+test("half a number doesn't end the undo, by keyboard or by tap, and a whole one does", async ({
+  page,
+}) => {
+  await enter(page);
+  const before = await saved(page);
   await button(page, "Start over").click();
   await salary(page).pressSequentially("12");
   await button(page, "Undo").click();
-  await expect(answers(page).first()).toContainText("$150,000");
-  await expect(sample(page)).toHaveCount(0);
+  await expectUndone(page);
+
+  await button(page, "Start over").click();
+  await salary(page).pressSequentially("12");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("State you work in")).toBeFocused();
+  await expect(cleared(page)).toBeVisible();
+  await picture(page, "5-half-typed");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Undo")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectUndone(page);
+  expect(await saved(page)).toBe(before);
 
   await button(page, "Start over").click();
   await salary(page).fill("90000");
   await expect(button(page, "Undo")).toHaveCount(0);
+  await expect(cleared(page)).toHaveCount(0);
   await expect(page.locator("#money-flow-title")).toContainText("you’d keep");
+});
+
+test("choosing only a state doesn't end the undo", async ({ page }) => {
+  await enter(page);
+  const before = await saved(page);
+  await button(page, "Start over").click();
+  await page.getByLabel("State you work in").selectOption("TX");
+  await button(page, "Undo").click();
+  await expectUndone(page);
+  await expect(answers(page).nth(1)).toContainText("California");
+  expect(await saved(page)).toBe(before);
+});
+
+/** Adds a filing status and nothing else, which is saved without a job. */
+const pasteFiling = async (page: Page) => {
+  await button(page, "Fill in from a paystub or offer letter").click();
+  const dialog = page.getByRole("dialog");
+  // Read only from what looks like a paystub.
+  await dialog
+    .getByLabel("Or paste its text")
+    .fill("Pay period 03/01/2027 - 03/14/2027\nPay date 03/19/2027\nFederal filing status: Single");
+  await button(page, "Read this text").click();
+  await dialog.getByRole("checkbox", { name: "How you file taxes" }).check();
+  await dialog.getByRole("button", { name: /^Add 1 value$/ }).click();
+  await expect(dialog).toHaveCount(0);
+};
+
+test("undo goes when something is saved without a job", async ({ page }) => {
+  await enter(page);
+  await button(page, "Start over").click();
+  await pasteFiling(page);
+  await expect(button(page, "Undo")).toHaveCount(0);
+  await expect(cleared(page)).toHaveCount(0);
+});
+
+test("undo goes once it's used, with nothing but a filing status", async ({ page }) => {
+  await page.goto("/");
+  await pasteFiling(page);
+  const before = await saved(page);
+  await button(page, "Start over").click();
+  expect(await saved(page)).toBeNull();
+  await button(page, "Undo").click();
+  await expect(cleared(page)).toHaveCount(0);
+  await expect(button(page, "Start over")).toBeVisible();
+  expect(await saved(page)).toBe(before);
 });
 
 test("it fits on a narrow phone, and works with questions open", async ({ page }) => {
@@ -103,6 +210,9 @@ test("it fits on a narrow phone, and works with questions open", async ({ page }
   await expect(page.locator(".editor")).toHaveCount(0);
   await expect(cleared(page)).toBeFocused();
   await button(page, "Undo").click();
+  // The questions come back too, with focus in them.
+  await expect(page.locator("#editor-title")).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(answers(page).first()).toContainText("$150,000");
   await page.evaluate(() => scrollTo(0, 0));
   await expectAccessible(page);
@@ -115,6 +225,18 @@ test("it waits until they go past the first two answers", async ({ page }) => {
   await page.getByLabel("State you work in").selectOption("CA");
   await expect(button(page, "Start over")).toHaveCount(0);
   await page.reload();
+  await expect(button(page, "Start over")).toBeVisible();
+});
+
+test("a salary alone can be started over on the next visit", async ({ page }) => {
+  await page.goto("/");
+  await salary(page).fill("150000");
+  await expect(button(page, "Start over")).toHaveCount(0);
+  await page.reload();
+  await button(page, "Start over").click();
+  await expect(sample(page)).toBeVisible();
+  await button(page, "Undo").click();
+  await expect(salary(page)).toHaveValue("150,000");
   await expect(button(page, "Start over")).toBeVisible();
 });
 

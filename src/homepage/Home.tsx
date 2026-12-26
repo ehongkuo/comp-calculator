@@ -1,7 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import type { PartId } from "../flow/flow";
-import { MoneyFlow } from "../flow/MoneyFlow";
+import { MoneyFlow, type View } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
 import { ReadPay } from "../reading/ReadPay";
@@ -25,6 +33,7 @@ import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import type { Next } from "./next";
+import { hasOnlyBegun } from "./onlyBegun";
 import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
@@ -69,7 +78,7 @@ const LISTED: Form[] = [
 const DROP = -30;
 
 export function Home() {
-  const { record } = usePay();
+  const { record, undo } = usePay();
   const { person } = record;
   const [job] = record.jobs;
   const [byState, setByState] = useState<StateAnswers>({});
@@ -97,6 +106,7 @@ export function Home() {
   const isOwn = answers.salary != null;
   // The price they tried was for the stock they removed. Any they add next starts at its own.
   if (price && !has("stock", answers)) setPrice(0);
+  const isEntered = job != null || LISTED.some((form) => has(form, answers));
   /** State tax is in the numbers. */
   const hasState = answers.state != null && !(needsRate(answers.state) && answers.rate == null);
   const last = useMemo((): Last | null => {
@@ -118,17 +128,21 @@ export function Home() {
   const [hadJob, setHadJob] = useState(job != null);
   /** A new number starts the first questions over, with nothing left in them. */
   const [visit, setVisit] = useState(0);
-  /** Puts back what "Start over" cleared, until they enter something new. */
-  const [undo, setUndo] = useState<(() => void) | null>(null);
+  /** Nothing was entered when this visit began, or since they cleared it. */
+  const [beganEmpty, setBeganEmpty] = useState(!isEntered);
+  /** How they were looking at the flow, kept only so undo can bring it back. */
+  const view = useRef<View | null>(null);
+  const [startView, setStartView] = useState<View | null>(null);
   if (hadJob !== (job != null)) {
     setHadJob(job != null);
-    if (job) setUndo(null);
-    else {
+    if (!job) {
       // Cleared, here or in another tab. Nothing they typed stays behind, saved or not.
       setByState({});
       setChanged(null);
       setPrice(0);
       setTried(new Set());
+      setBeganEmpty(true);
+      setStartView(null);
       setVisit(visit + 1);
     }
   }
@@ -137,6 +151,10 @@ export function Home() {
     setMovedOn(false);
     setWasSample(true);
   }
+
+  const onView = useCallback((seen: View) => {
+    view.current = seen;
+  }, []);
 
   const editor = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -243,28 +261,39 @@ export function Home() {
     if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
   };
 
+  const putBackPage = useRef(() => {});
   const startOver = () => {
-    const putBack = payStore.clear();
+    const seen = view.current;
+    // What the page knows that isn't in the record.
+    putBackPage.current = () => {
+      setByState(byState);
+      setChanged(changed);
+      setPrice(price);
+      setPriceLatest(isPriceLatest);
+      setTried(tried);
+      setMovedOn(movedOn);
+      setBeganEmpty(beganEmpty);
+      setStartView(seen);
+      setOpen(open);
+      // Anything half typed since then goes.
+      setVisit((visit) => visit + 1);
+    };
     flushSync(() => {
+      payStore.clear(hasOnlyBegun);
       setClearing("idle");
-      setUndo(() => () => {
-        putBack();
-        flushSync(() => {
-          // What the page knew that isn't in the record.
-          setByState(byState);
-          setChanged(changed);
-          setPrice(price);
-          setPriceLatest(isPriceLatest);
-          setTried(tried);
-          setMovedOn(movedOn);
-          // Anything half typed since then goes.
-          setVisit((visit) => visit + 1);
-        });
-        focusOn(".start-over button");
-      });
+      setBeganEmpty(true);
     });
     scrollTo({ top: 0, behavior: "instant" });
     focusOn(".start-over p");
+  };
+
+  const undoStartOver = () => {
+    flushSync(() => {
+      undo?.();
+      putBackPage.current();
+    });
+    // Questions that were open take the focus themselves.
+    if (!document.querySelector(".editor")) focusOn(".start-over button");
   };
 
   const asksBasics = !movedOn || !hasState;
@@ -297,10 +326,11 @@ export function Home() {
       </ul>
     </section>
   );
-  /** Not beside a first result, which can't hold any more (first-visit.spec.ts). */
-  const canStartOver = movedOn || LISTED.some((form) => has(form, answers));
+  /** Not beside the first two answers and their result, which can't hold any more (first-visit.spec.ts). */
+  const isFirstResult = beganEmpty && !movedOn && !LISTED.some((form) => has(form, answers));
+  const canStartOver = isEntered && !isFirstResult;
   const over = (canStartOver || undo) && (
-    <StartOver key="over" onStartOver={startOver} undo={undo} />
+    <StartOver key="over" onStartOver={startOver} onUndo={undo && undoStartOver} />
   );
   const asks = isOwn && !open && (
     <NextQuestion
@@ -374,6 +404,7 @@ export function Home() {
         <div className="home-result" ref={result} data-arrived={(isOwn && wasSample) || undefined}>
           {isOwn && job ? (
             <MoneyFlow
+              key={visit}
               person={person}
               job={job}
               edit={{
@@ -405,6 +436,8 @@ export function Home() {
                 },
                 last,
                 next: !isWide && asks,
+                startView,
+                onView,
               }}
             />
           ) : (

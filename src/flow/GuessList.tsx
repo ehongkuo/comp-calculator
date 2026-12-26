@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Year } from "./flow";
 import { type Guess, rulesText, type Topic } from "./words";
 
@@ -13,11 +12,13 @@ export function GuessList(props: {
   guesses: Guess[];
   year: Year;
   isPhone: boolean;
+  showsAll: boolean;
+  onShowAll: () => void;
   onTopic: (topic: Topic) => void;
   /** Opens "How we worked this out", which explains the tax rules and anything that can't be changed. */
   onRules: () => void;
 }) {
-  const [showsAll, setShowsAll] = useState(false);
+  const { showsAll } = props;
   const asked = props.guesses.flatMap((g) => (g.asks ? [{ ...g.asks, text: g.text }] : []));
   // Hiding a single row would save nothing, since the button takes a row too.
   const isShort = !showsAll && asked.length > FIRST + 1;
@@ -47,7 +48,7 @@ export function GuessList(props: {
         ))}
         {isShort && (
           <li>
-            <button type="button" aria-expanded={false} onClick={() => setShowsAll(true)}>
+            <button type="button" aria-expanded={false} onClick={props.onShowAll}>
               <b>Show {asked.length - FIRST} more guesses</b>
             </button>
           </li>
