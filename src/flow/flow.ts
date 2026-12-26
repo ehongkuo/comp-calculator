@@ -11,7 +11,7 @@ import {
 import { monthsInto } from "../math/places";
 import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
-import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
+import type { IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
 // Every screen reads this, so the diagram, the bars and the table can't disagree.
@@ -87,6 +87,8 @@ export type Year = {
   stockArrives: "yearEnd" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
+  /** In a real year, what's behind "max" there. `hsaMonths` is null without it. */
+  most: { has401k: boolean; hsaMonths: number | null } | null;
   /** Stock plan money that comes back as cash, because of the yearly limit on what a plan can sell. */
   planRefund: number;
   /** After-tax savings that stay as cash because the employer match used up the yearly limit they share. */
@@ -137,6 +139,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
+      most: isCalendar ? mostIn(person, translated.input) : null,
       planRefund: pay.espp.refunds,
       cutByMatch: Math.min(
         pay.contributions.employer,
@@ -252,6 +255,14 @@ function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year
   return isCalendar && first.length && job.start
     ? addMonths(job.start.value, Math.min(...first))
     : null;
+}
+
+function mostIn({ choices }: Person, { hsa }: PayInput): Year["most"] {
+  const isMax = (choice: Value<OrMax>) => choice.value === "max";
+  return {
+    has401k: isMax(choices.percent401k) || isMax(choices.afterTax401kYearly),
+    hsaMonths: isMax(choices.hsaYearly) ? hsa.eligibleMonths : null,
+  };
 }
 
 /** The same job, with every guess about New York City turned the other way. */

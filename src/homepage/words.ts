@@ -84,6 +84,10 @@ export const PART_OF: Record<Form, PartId | null> = {
   shortfall: "fromSavings",
 };
 
+/** "8%", or "Max" for the most allowed. */
+export const share401k = (k401: Answers["k401"]) =>
+  k401 === "max" ? "Max" : `${showNumber(k401 ?? 0, 3)}%`;
+
 export function answerText(form: Form, a: Answers): string {
   switch (form) {
     case "salary":
@@ -103,15 +107,15 @@ export function answerText(form: Form, a: Answers): string {
     case "signOn":
       return dollars(a.signOn ?? 0);
     case "k401": {
-      const extra = a.afterTax ? ` + ${dollars(a.afterTax)}` : "";
-      return `${showNumber(a.k401 ?? 0, 3)}%${extra}`;
+      const extra = a.afterTax === "max" ? "max after-tax" : a.afterTax && dollars(a.afterTax);
+      return `${share401k(a.k401)}${extra ? ` + ${extra}` : ""}`;
     }
     case "match":
       return `${showNumber(a.match, 3)}% up to ${a.matchUnit === "percent" ? `${showNumber(a.matchLimit, 3)}%` : dollars(a.matchLimit ?? 0)}`;
     case "stockPlan":
       return `${showNumber(a.plan, 3)}%`;
     case "hsa":
-      return dollars(a.hsa ?? 0);
+      return a.hsa === "max" ? "Max" : dollars(a.hsa ?? 0);
     case "prices":
       return `$${showNumber(a.price)}`;
     case "sales":
