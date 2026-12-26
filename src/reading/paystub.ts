@@ -156,7 +156,7 @@ const PRINTED =
   /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)|\bannual base(?=\s*:)/i;
 /** "Base salary: 124,800.00 per year" and "Compensation: $104,000/year". */
 const SAID_YEARLY =
-  /(?:^|\t)(?:(?:base|pay|regular) )?(?:salary|compensation|rate)\s*:?\s*\$? ?(\d{2,3},\d{3}(?:\.\d\d)?) ?(?:per year|a year|\/ ?(?:yr|year)|annual(?:ly)?)(?=\t|$)/i;
+  /(?:^|\t)(?:(?:base|pay|regular|salary) )?(?:salary|compensation|rate)\s*:?\s*\$? ?(\d{2,3},\d{3}(?:\.\d\d)?) ?(?:per year|a year|\/ ?(?:yr|year)|annual(?:ly)?)(?=\t|$)/i;
 const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
 /** The paystub's own word that it covers a whole pay period, such as "Salary, full period" or "10 of 10 days". */
 const FULL =
@@ -232,9 +232,8 @@ export function readPaystub(lines: Line[]): Reading {
       rows.some(
         (r) => isPaid(r) && /\b(?:overtime|o\/?t|shift|differential|double ?time)\b/i.test(r.label),
       ));
-  const isPartSchedule = /\bfte\b(?!\W+1\.0+\b)|full[- ]time[- ]equivalent|part[- ]time/i.test(
-    whole,
-  );
+  const isPartSchedule =
+    /\bfte\b(?<!\b1\.0+ fte)(?!\W+1\.0+\b)|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
     hours > 0 ||
@@ -312,7 +311,7 @@ export function readPaystub(lines: Line[]): Reading {
   // Where they work, when it says. A tax line that names another state is a reason to ask.
   for (const { text } of lines) {
     const place = text.match(
-      /(?:^|\t)\s*(?:(?:work|job|primary) (?:location|site)|location|taxable state)\s*(?::|\t)\s*(.+)/i,
+      /(?:^|\t)\s*(?:(?:work|job|primary) (?:location|site)|location|taxable state|works in)\s*(?::|\t|\.{3,})\s*(.+)/i,
     )?.[1];
     for (const state of place ? statesIn(`, ${place}`) : [])
       if (!taxed.has(state)) taxed.set(state, excerpt(text.replaceAll("\t", " ")));
@@ -332,6 +331,8 @@ export function readPaystub(lines: Line[]): Reading {
     (r) =>
       r.from !== "employer" &&
       !YEARLY_CHOICE.test(r.words) &&
+      // A sentence about it, not a deduction.
+      !/\b(?:are|is|will)\b.*\.$/i.test(r.words) &&
       !/loan|total|limit|balance|vested|\belection\b|\byou (?:chose|elected|will|can|may)\b/i.test(
         r.label,
       ),

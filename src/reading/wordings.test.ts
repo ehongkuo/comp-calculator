@@ -9,6 +9,10 @@ const foundIn = (text: string) =>
 
 const BLANK: Record<string, string[]> = {
   "words like ordinary layouts, that mean something else": [
+    "NOW HIRING: Site Analyst\nBase salary: $80,000 per year\nLocation: Dayton, Ohio",
+    "Base salary: $80,000 per year\nApply online with a resume.",
+    "Pay schedule: twice a month\nPaid June 15, 2027\nWhat you earned\nCommission ........ $4,125.00   (YTD $45,375.00)\nNet pay ........ $2,883.52   (YTD $31,718.72)",
+    "Pay schedule: twice a month\nPay date 06/15/2027\nSalary ........ $4,125.00   (YTD $4,125.00)\nNet pay ........ $2,883.52   (YTD $2,883.52)",
     "You will work at our client's office in Reno, Nevada.",
     "You will work at our customer site in Reno, Nevada.",
     "You will interview at our laboratory in Rochester, New York.",
@@ -384,6 +388,23 @@ test.each<[string, Record<string, string>]>([
     "Pay schedule: Semi-monthly\nPeriod: 08/16/2026 - 08/31/2026\nEarnings  Current  YTD\nSalary  5,200.00  83,200.00\nHSA Employee  100.00  1,600.00\nNet pay  3,900.00  62,400.00\nHSA election: $3,000.00 for the year",
     { salary: "$124,800" },
   ],
+  [
+    "Pay schedule: twice a month\nPay date 06/15/2027\nWhat you earned\nSalary ........ $4,125.00   (YTD $45,375.00)\nGross pay ........ $4,125.00   (YTD $45,375.00)\nWhat was taken out\n401(k) employee, 5% ........ $206.25   (YTD $2,268.75)\nGeorgia state tax ........ $194.82   (YTD $2,143.02)\nNet pay ........ $2,883.52   (YTD $31,718.72)",
+    { salary: "$99,000", state: "Georgia", k401: "5%, traditional" },
+  ],
+  [
+    "WEEKLY PAYROLL\nPeriod 03/15/2027 - 03/21/2027\nHours and Earnings   Current   YTD\nSalary 40.00   1,450.00   18,850.00\nNet Pay   1,122.00   14,586.00",
+    { salary: "$75,400" },
+  ],
+  [
+    "Pay cycle: Monthly\nPay date 04/30/2027\nDescription | This Period | Year to Date\nBase salary (1.0 FTE) | 7,400.00 | 29,600.00\nNet pay | 5,325.78 | 21,303.12",
+    { salary: "$88,800" },
+  ],
+  ["Where you'll work: Des Moines, Iowa", { state: "Iowa" }],
+  ["You'd be working out of our Columbus, Ohio office Monday to Friday.", { state: "Ohio" }],
+  ["You will receive $3,500.00 semi-monthly, or $84,000 per year.", { salary: "$84,000" }],
+  ["The company will pay you $91,250 per year in 26 equal installments.", { salary: "$91,250" }],
+  ["Sign-on: $7,500 (first paycheck)", { signOn: "$7,500" }],
 ])("read: %s", (text, truth) => {
   expect(foundIn(text)).toEqual(truth);
 });

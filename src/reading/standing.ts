@@ -145,9 +145,13 @@ const NOT_AGREED = new RegExp(
   ].join("|"),
   "i",
 );
+/** A job anyone could apply for. */
+const ADVERT =
+  /^\W*(?:now|we're|we are) hiring\b|\bapply\b[^.;]{0,30}\b(?:resume|cover letter|application)\b|\b\d+ applicants\b|^\W*(?:about the (?:job|role)|what we're looking for|who we're looking for|job (?:posting|advert\w*))\W*$|\bposted \d+ (?:hour|day|week)s? ago\b/i;
 export const isWaiting = (statements: string[]) =>
   statements.some(
     (s) =>
+      ADVERT.test(s) ||
       (NOT_AGREED.test(s.replace(FIRST_PROPOSAL, "")) &&
         !/\b(?:rsus?|shares?|stock|grants? of|equity|board|bonus(?:es)?)\b/i.test(s)) ||
       (WAITING.test(s) &&

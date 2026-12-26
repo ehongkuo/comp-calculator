@@ -123,7 +123,19 @@ const DEDUCTED = /\b(?:tax|401|hsa|health savings|medicare|social security)\b|40
  * Pasted columns lose an empty cell, so "Salary 3,500.00 31,500.00" can sit under Rate, Hours, Current and YTD. The last
  * two are this paycheck and the year so far when one is a whole number of the other, and too big to be hours or a rate.
  */
-function placeLast(amounts: Cell[], { columns }: Table, label: string): Row["amounts"] | null {
+function placeLast(
+  amounts: Cell[],
+  { title, columns }: Table,
+  label: string,
+): Row["amounts"] | null {
+  // Under "Hours and Earnings", the number before the columns' own is the hours.
+  if (/\bhours\b/i.test(title) && amounts.length === columns.length + 1) {
+    const [hours, ...rest] = amounts;
+    const placed = place(rest, { title, columns, from: 0 }, false);
+    return placed && hours?.amount != null && hours.amount <= 200 && !("hours" in placed)
+      ? { ...placed, hours: hours.amount }
+      : null;
+  }
   const kinds = columns.map((c) => c.kind);
   if (amounts.length < 2 || amounts.length >= columns.length || kinds.includes("other"))
     return null;
@@ -144,6 +156,8 @@ function takeHours(line: Line, tables: Table[]): { line: Line; hours: number | n
     text: text.slice(0, from) + text.slice(to),
     ...(xs && { xs: [...xs.slice(0, from), ...xs.slice(to)] }),
   });
+  const whole = tables.length ? /\(?\b1\.0+ FTE\b\)?/i.exec(text) : null;
+  if (whole) return { line: without(whole.index, whole.index + whole[0].length), hours: null };
   // "Monthly salary 1 month 5,250.00"
   const month = tables.length ? /\b1 month\b(?=\s+[$\d])/i.exec(text) : null;
   if (month) return { line: without(month.index, month.index + month[0].length), hours: null };
@@ -156,6 +170,11 @@ function takeHours(line: Line, tables: Table[]): { line: Line; hours: number | n
     return { line: without(unit.index, end), hours: null };
   return { line: without(unit.index - unit[1].length, end), hours: Number(unit[1]) };
 }
+
+/** "Salary $4,125.00 (YTD $45,375.00)" says which is which by itself. */
+const SAID_YTD =
+  /^(.*?\S)[\s.]*[\s.](?:\$ ?)?(\d{1,3}(?:,\d{3})*\.\d\d)\s*\((?:ytd|year[- ]to[- ]date):? (?:\$ ?)?(\d{1,3}(?:,\d{3})*\.\d\d)\)$/i;
+const amountOf = (text = "") => Number(text.replaceAll(",", ""));
 
 const EMPLOYER =
   /\b(?:employer|company|er|us|we(?! (?:took|withheld|deducted))|our|firm|corporate|sponsor\w*|non-?elective|profit[- ]sharing|safe harbor|on your behalf|for you)\b|\bmatch/i;
@@ -176,6 +195,26 @@ export function rowsOf(lines: Line[]): Row[] {
       tables = heading;
       // A title can sit in its own line above the columns.
       section = EMPLOYER.test(section) ? section : "";
+      continue;
+    }
+    const itself = said.text.length <= MOST_IN_HEADING ? SAID_YTD.exec(said.text) : null;
+    if (itself) {
+      const [words, name = "", current, ytd] = itself;
+      const cells = cellsOf({ text: name });
+      const label = cells
+        .filter((c) => c.amount == null && c.percent == null)
+        .map((c) => c.text)
+        .join(" ");
+      const amounts = { current: amountOf(current), ytd: amountOf(ytd) };
+      rows.push({
+        label,
+        amounts,
+        isSure: amounts.current <= amounts.ytd && cells.every((c) => c.amount == null),
+        percent: cells.find((c) => c.percent != null)?.percent ?? null,
+        from: [label, section].some((t) => EMPLOYER.test(t)) ? "employer" : "person",
+        table: first - 1,
+        words,
+      });
       continue;
     }
     const { line, hours } = takeHours(said, tables);
