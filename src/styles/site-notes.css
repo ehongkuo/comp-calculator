@@ -1,0 +1,62 @@
+/* The small print at the end of the page, in line with the page above it. */
+.site-notes {
+  max-width: 85rem;
+  margin: auto;
+  padding: 0 var(--space-24) var(--space-32);
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+}
+
+.site-notes > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-24);
+}
+
+.site-notes :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.site-notes [aria-expanded="true"] {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.site-notes p {
+  max-width: 40rem;
+  margin: 0;
+}
+
+.site-notes p:not(:empty) + p {
+  margin-top: var(--space-8);
+}
+
+#site-note {
+  color: var(--color-text);
+  scroll-margin-bottom: calc(var(--space-64) + var(--space-24));
+}
+
+@media (max-width: 64.99em) {
+  .site-notes {
+    /* Closer to the saved data note, which it follows. */
+    margin-top: calc(-1 * var(--space-24));
+    padding: 0 var(--space-16) var(--space-24);
+  }
+
+  /* The questions cover the bottom of the screen, and the page leaves room for them. */
+  .home[data-editing] + .site-notes {
+    display: none;
+  }
+}
