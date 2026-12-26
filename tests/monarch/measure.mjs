@@ -1,4 +1,4 @@
-// Counts what principles.mjs asks about, on our app with a made-up job, in the window Monarch was measured in.
+// Counts what principles.mjs asks about, on our app for one of the stories in stories.mjs, in the window Monarch was measured in.
 
 export const WINDOW = { width: 1512, height: 805 };
 
@@ -64,10 +64,10 @@ const readColors = () =>
   ]);
 
 /**
- * `page` is a Playwright page. `change` runs in the page once the result is there, to try a mark on a different page.
- * It leaves the app wherever it ended, so don't reuse the page.
+ * `page` is a Playwright page, and `story` is who's using the app. `change` runs in the page once the result is there, to
+ * try a mark on a different page. It leaves the app wherever it ended, so don't reuse the page.
  */
-export async function measure(page, url = "/", change = undefined) {
+export async function measure(page, story, url = "/", change = undefined) {
   await page.setViewportSize(WINDOW);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
@@ -76,11 +76,10 @@ export async function measure(page, url = "/", change = undefined) {
     await page.getByLabel(label).first().fill(value);
     await page.getByRole("button", { name: "Done" }).click();
   };
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
-  await add("Bonus", /^Yearly bonus/, "10");
-  await add("Stock", /^Stock grant/, "200000");
-  await add("401(k)", /^Share of salary/, "10");
+  await page.getByLabel("Yearly salary").fill(story.salary);
+  await page.getByLabel("State you work in").selectOption(story.state);
+  if (story.rate) await page.getByLabel("Your state income tax rate").fill(story.rate);
+  for (const [piece, label, value] of story.adds) await add(piece, label, value);
   await page.evaluate(() => document.fonts.ready);
   if (change) await page.evaluate(change);
 
@@ -89,14 +88,15 @@ export async function measure(page, url = "/", change = undefined) {
   const byKind = new Map();
   const byColor = new Map();
   const years = page.getByRole("group", { name: "Year on the job" }).getByRole("button");
-  for (let year = 0; year < (await years.count()); year++) {
-    await years.nth(year).click();
+  // Without stock or sign-on cash there's one year, and nothing to choose.
+  for (let year = 0; year < Math.max(1, await years.count()); year++) {
+    if (await years.count()) await years.nth(year).click();
     for (const [kind, color] of await page.evaluate(readColors)) {
       byKind.set(kind, new Set(byKind.get(kind)).add(color));
       byColor.set(color, new Set(byColor.get(color)).add(kind));
     }
   }
-  await years.first().click();
+  if (await years.count()) await years.first().click();
   const isMixed = [...byKind.values(), ...byColor.values()].some((set) => set.size > 1);
   const colors = { kinds: byKind.size, colors: byColor.size, isMixed };
 

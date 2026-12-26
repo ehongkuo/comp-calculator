@@ -2,12 +2,16 @@ import { test as base, expect, type Page } from "@playwright/test";
 // @ts-expect-error: Plain JavaScript, so `npm run check:monarch` can run it without a build.
 import { measure } from "../monarch/measure.mjs";
 // @ts-expect-error: The same.
-import { MARKS as LIST, MISSED_TODAY } from "../monarch/principles.mjs";
+import { isMissedToday, MARKS as LIST } from "../monarch/principles.mjs";
+// @ts-expect-error: The same.
+import { STORIES } from "../monarch/stories.mjs";
 
 // Checks the check: every mark in tests/monarch/principles.mjs can be met and missed. `npm run check:monarch` holds the
 // app to them.
 
 type Found = Awaited<ReturnType<typeof measure>>;
+/** The story with every kind of money in it. */
+const FULL_PAY = STORIES.find((s: { id: string }) => s.id === "full-pay");
 const MARKS: { id: string; isMet: (found: Found) => boolean }[] = LIST;
 
 // Measured in one window, so once is enough.
@@ -22,7 +26,7 @@ const test = base.extend<{ once: undefined }>({
 });
 
 const missed = async (page: Page, change?: string) => {
-  const found = await measure(page, "/", change);
+  const found = await measure(page, FULL_PAY, "/", change);
   return MARKS.filter((m) => !m.isMet(found)).map((m) => m.id);
 };
 
@@ -65,7 +69,7 @@ for (const [id, change] of Object.entries(FLIPS))
   test(`a change to "${id}" is noticed`, async ({ page }) => {
     const now = await missed(page, change);
     const flipped = MARKS.map((m) => m.id).filter(
-      (m) => now.includes(m) !== MISSED_TODAY.includes(m),
+      (m) => now.includes(m) !== isMissedToday(m, FULL_PAY.id),
     );
     expect(flipped).toEqual([id]);
   });
