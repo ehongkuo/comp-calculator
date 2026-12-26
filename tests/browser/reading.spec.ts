@@ -127,9 +127,7 @@ test("reads a paystub with the network off, and saves only what’s ticked", asy
   await expect(result(page)).toBeInViewport();
   await expect(result(page)).toHaveText(/^You’d keep/);
   // The first thing the document didn't answer.
-  await expect(next(page).getByRole("heading")).toHaveText(
-    "What happens to my stock when it arrives?",
-  );
+  await expect(next(page).getByRole("heading")).toHaveText("What happens when stock arrives?");
   await expect(page.getByText("Added 3 values to your pay.")).toBeAttached();
   await picture(page, "4-added");
 
@@ -210,7 +208,7 @@ test("reads an offer letter, asks for a share price, and leaves what’s unclear
   await price.fill("40");
   await button(page, "Add 5 values").click();
   await expect(result(page)).toHaveText(/^You’d keep/);
-  await expect(next(page).getByRole("heading")).toHaveText("What if the share price drops?");
+  await expect(next(page).getByRole("heading")).toHaveText("What if shares drop?");
   const { jobs } = JSON.parse((await saved(page)) ?? "");
   expect(jobs[0].sharePrice).toEqual({ value: 40, source: "typed" });
   expect(jobs[0].pay.map((p: { kind: string }) => p.kind)).toEqual([
@@ -247,9 +245,7 @@ test("a document with no state shows a result before state tax, and asks for the
   await picture(page, "6-no-state");
   await state.selectOption("CA");
   await expect(result(page)).toHaveText(/^You’d keep/);
-  await expect(next(page).getByRole("heading")).toHaveText(
-    "What happens to my stock when it arrives?",
-  );
+  await expect(next(page).getByRole("heading")).toHaveText("What happens when stock arrives?");
 });
 
 test("a document with no salary keeps the sample, with what it did say filled in", async ({
@@ -318,7 +314,7 @@ test("adding from a document puts the headline back to all their pay", async ({ 
   await page.getByLabel("State you work in").selectOption("CA");
   const before = await result(page).textContent();
   await paste(page, "RSUs: $90,000\nThe RSUs vest over four years.", "Stock grant");
-  await button(page, "Drop it 30%").click();
+  await button(page, "Try 30% lower").click();
   await expect(page.locator("#money-flow-title")).toHaveText(/30%/);
   await paste(page, "Base salary: $170,000", "Yearly salary");
   await expect(result(page)).toHaveText(/^You’d keep/);

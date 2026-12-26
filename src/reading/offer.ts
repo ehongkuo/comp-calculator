@@ -249,7 +249,7 @@ const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
 const NUMBERS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
-const VESTS = /\bvest|\bcliff\b|\banniversar|\bone[- ]third\b/i;
+const VESTS = /\bvest|\bcliff\b|\banniversar|\bone[- ]third\b|\bequal (?:parts|portions)\b/i;
 /** What the letter says about when stock arrives. A 401(k) match can vest too, and says nothing about stock. */
 const vestingOf = (statements: string[]) =>
   statements.filter(
@@ -283,7 +283,11 @@ function isFourYear(vesting: string[]): boolean {
   // Up to a year is the wait for the first of it. Three is the rest of four.
   const isOther = years.some((n) => n > 1 && n !== 4 && !(n === 3 && years.includes(4)));
   return (
-    isSaid && !isOther && !/\b33(?:\.\d+)? ?%|\bthirds?\b(?! (?:year|anniversary))/i.test(text)
+    isSaid &&
+    !isOther &&
+    !/\b33(?:\.\d+)? ?%|\bthirds?\b(?! (?:year|anniversary))|\b(?:two|three|five|six) equal (?:parts|portions)\b/i.test(
+      text,
+    )
   );
 }
 
@@ -292,10 +296,10 @@ const NOT_FINAL =
   /\b(?:typo|should (?:read|say)|supersede[sd]?|corrected|correction|disregard|in error|draft|not final|error in)\b/i;
 
 const WITHDRAWN =
-  /\b(?:been|is|was|were|are|now|we|hereby) (?:\w+ )?(?:withdr[ae]w\w*|rescind\w*|revok\w*|cancell?ed|void)\b|\bno longer (?:valid|available|stands?|offering|able to offer)\b/i;
+  /\b(?:been|is|was|were|are|now|we|hereby) (?:\w+ )?(?:withdr[ae]w\w*|rescind\w*|revok\w*|cancell?ed|void)\b|\bno longer (?:valid|available|stands?|offering|able to offer)\b|\b(?:decided|writing) to (?:withdraw|rescind)\b|\boffer (?:has |is )?expired\b/i;
 /** Said of pay in this sentence, or of what came just before when it names none. */
 const NOT_ELIGIBLE =
-  /\b(?:not|n't|never)(?: \w+){0,2} eligible\b(?! for (?:overtime|benefits|health|medical|paid))|\bineligible\b(?! for overtime)|\b(?:not|n't) (?:\w+ )?(?:receive|get|be paid|start|begin)\b[^.;]*\b(?:until|before)\b/i;
+  /\b(?:not|n't|never)(?: \w+){0,2} eligible\b(?! for (?:overtime|benefits|health|medical|paid))|\bineligible\b(?! for overtime)|\bfirst be(?:come)? eligible\b|\bno bonus (?:in|for|during) (?:your|the) first year\b|\b(?:not|n't) (?:\w+ )?(?:receive|get|be paid|start|begin)\b[^.;]*\b(?:until|before)\b/i;
 
 export function readOffer(lines: Line[]): Reading {
   if (lines.some((l) => NOT_FINAL.test(l.text)))
@@ -303,7 +307,7 @@ export function readOffer(lines: Line[]): Reading {
   const statements = statementsOf(lines);
   if (
     statements.some(
-      (s) => WITHDRAWN.test(s) && !/\b(?:if|unless|may|will|until|reserves?)\b/i.test(s),
+      (s) => WITHDRAWN.test(s) && !/\b(?:if|unless|may(?! \d)|will|until|reserves?)\b/i.test(s),
     )
   )
     return unusable("It says the offer was withdrawn.");
@@ -498,11 +502,12 @@ export function readOffer(lines: Line[]): Reading {
 }
 
 const OF_STOCK = /\b(?:rsus?|shares?|stock|grants?|equity|units?|vest\w*)\b/i;
-/** Whether some number about stock isn't the grant we found, or the words say there's another. */
+/** Whether stock has a number that isn't the grant we found, or the same one twice, or words saying there's another. */
 function hasAnotherGrant(about: { text: string; amounts: Amount[] }[]): boolean {
   const known = new Set(
     about.flatMap(({ amounts }) => amounts.filter((a) => a.kind === "stock").map((a) => a.n)),
   );
+  const seen = new Set<string>();
   return about.some(({ text, amounts }) => {
     if (
       /\b(?:another|second|additional|further|separate|two|both|refresh\w*|extra|more)(?: [\w$,.-]+){0,3} (?:grants?|awards?|rsus?|shares?|equity|stock|units?)\b/i.test(
@@ -514,9 +519,19 @@ function hasAnotherGrant(about: { text: string; amounts: Amount[] }[]): boolean 
       const n = Number(m[0].replace(/[$,]/g, ""));
       const isYear = /^(?:19|20)\d\d$/.test(m[0]);
       const isOther = amounts.some(
-        (a) => m.index >= a.from && m.index < a.to && a.kind !== "stock",
+        (a) =>
+          m.index >= a.from &&
+          m.index < a.to &&
+          // A count of shares is stock, whatever pay is named near it.
+          a.unit !== "shares" &&
+          a.kind &&
+          a.kind !== "stock",
       );
-      return n >= 100 && !isYear && !isOther && !known.has(n);
+      if (n < 100 || isYear || isOther) return false;
+      // Two grants can be the same size. The same one said twice looks no different.
+      const isAgain = seen.has(m[0]);
+      seen.add(m[0]);
+      return isAgain || !known.has(n);
     });
   });
 }

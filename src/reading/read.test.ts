@@ -565,6 +565,7 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "The RSUs follow a 3-year vesting schedule.",
     "Vesting: 33% / 33% / 34%",
     "The RSUs have a two-year cliff.",
+    "They arrive in three equal parts, one each year.",
     "Vesting is described in the plan.",
   ])
     expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
@@ -582,6 +583,9 @@ test("a sign of a second grant leaves stock blank", () => {
     "You will also get another 1,500 shares after your first review.",
     "RSUs for relocating: 1,500",
     "A further grant is planned.",
+    "You will be granted 1,500 shares.",
+    "In June you will be granted 4,000 RSUs.",
+    "RSUs for joining: 4,000",
   ])
     expect(why(`You will be granted 4,000 RSUs.\n${more}`, "stock"), more).toMatch(/more than one/);
 });
@@ -589,6 +593,18 @@ test("a sign of a second grant leaves stock blank", () => {
 test("a withdrawn offer, other money and pay that isn't theirs yet are left blank", () => {
   const pay = "Your annual salary is $120,000.\nYour annual target bonus is 10%.";
   expect(get(`${pay}\nThis offer has been withdrawn.`)).toEqual({ blank: ["salary"] });
+  for (const gone of [
+    "We have decided to withdraw this offer.",
+    "I am writing to withdraw our offer.",
+    "This offer expired on May 1.",
+  ])
+    expect(get(`${pay}\n${gone}`), gone).toEqual({ blank: ["salary"] });
+  for (const later of [
+    "You will first be eligible in 2029.",
+    "There is no bonus in your first year.",
+  ])
+    expect(why(`${pay}\n${later}`, "bonus"), later).toMatch(/eligible/);
+  expect(why(`${pay}\nAll amounts are in Canadian funds.`, "salary")).toMatch(/US dollars/);
   expect(get(`${pay}\nThis offer will be withdrawn if you do not sign by Friday.`)).toMatchObject({
     salary: "$120,000",
   });
@@ -622,5 +638,6 @@ test("a printed salary has to match the paycheck, and be a salary", () => {
   expect(why(stub("Salary 3,653.85 69,423.15"), "salary")).toMatch(/agree/);
   expect(why(stub("Salary 3,653.85 3,653.85"), "salary")).toMatch(/agree/);
   expect(get(stub("Salary 3,461.54 65,769.26"))).toMatchObject({ salary: "$90,000" });
+  expect(get(`${STUB}\nMaximum annual pay: $360,000`)).not.toHaveProperty("salary");
   expect(get(`${STUB}\nAnnual pay limit for 401(k): $360,000`)).not.toHaveProperty("salary");
 });

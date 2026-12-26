@@ -148,7 +148,8 @@ const NOT_SURE_WHOSE = "We can’t tell whether it’s your money or your employ
 const UNUSUAL = "It may not be your usual amount.";
 /** Whether a year so far is several paychecks just like this one. */
 const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
-const PRINTED = /\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
+const PRINTED =
+  /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
 const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
