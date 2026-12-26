@@ -38,8 +38,12 @@ export const per = (period: Period) => (period === "month" ? "a month" : "a year
 export const amount = (value: number, period: Period) =>
   value === 0 ? `Under ${period === "month" ? "$10" : "$100"}` : dollars(value);
 /** With spending entered, what's left is no longer all of the take-home cash. */
-export const label = (id: PartId, flow: Flow) =>
-  id === "cash" && isShown(flow.parts.spending) ? "Cash left over" : PARTS[id].label;
+export function label(id: PartId, flow: Flow) {
+  if (id === "cash" && isShown(flow.parts.spending)) return "Cash left over";
+  // Beside shares bought through a stock plan, "stock you keep" could mean either.
+  if (id === "stock" && isShown(flow.parts.planShares)) return "Vested stock kept";
+  return PARTS[id].label;
+}
 export const percent = (value: number, flow: Flow) =>
   `${Math.round((value / Math.max(1, income(flow))) * 100)}%`;
 
@@ -191,6 +195,9 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       "hsa",
     );
 
+  // Shares sold right away turn the discount into taxed cash. Shares kept are neither until they're sold.
+  const soldPlan: PartId[] = has("planShares") ? [] : ["cash", "federal", "state", "city"];
+  const fromPlan: PartId[] = ["purchasePlan", "planShares", ...soldPlan];
   for (const p of job.pay)
     if (
       p.kind === "stockPurchasePlan" &&
@@ -202,8 +209,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
         "Stock plan discount",
         `${p.discountPercent.value}%`,
         `a ${p.discountPercent.value}% stock plan discount`,
-        "purchasePlan",
-        "planShares",
+        ...fromPlan,
       );
 
   const rates = typedRates(year);
@@ -238,14 +244,10 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
         "Stock plan shares",
         "Sold right away",
         "stock plan shares are sold right away",
-        "cash",
+        ...soldPlan,
       ),
     planPriceHolds: () =>
-      guess(
-        "the share price is the same when a stock plan period starts and ends",
-        "purchasePlan",
-        "planShares",
-      ),
+      guess("the share price is the same when a stock plan period starts and ends", ...fromPlan),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
     splitBetweenStates: () =>
       moves &&
@@ -320,11 +322,16 @@ export function otherGuesses(list: Guess[]): string {
 }
 
 /** Says so when someone asked to save more than the rules allow. */
-export function limitText({ limited, flow, planRefund }: Year): string | null {
+export function limitText({ limited, flow, planRefund, cutByMatch }: Year): string | null {
   const stops = limited.map((id) => `${label(id, flow)} stops at ${dollars(flow.parts[id])}`);
   const texts = [
     ...(stops.length
       ? [`${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`]
+      : []),
+    ...(isShown(cutByMatch)
+      ? [
+          `The employer match uses up part of the after-tax limit, so ${dollars(cutByMatch)} meant for those savings stays as cash.`,
+        ]
       : []),
     ...(isShown(planRefund)
       ? [

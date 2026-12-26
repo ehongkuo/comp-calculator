@@ -34,7 +34,7 @@ export const PARTS = {
   city: { label: "New York City tax", kind: "taxes", side: "out" },
   payroll: { label: "Payroll taxes", kind: "taxes", side: "out" },
   waiting: { label: "Set aside to buy stock", kind: "stock", side: "out" },
-  planShares: { label: "Stock plan shares", kind: "stock", side: "out" },
+  planShares: { label: "Shares you bought", kind: "stock", side: "out" },
   stock: { label: "Stock you keep", kind: "stock", side: "out" },
 } as const satisfies Record<string, { label: string; kind: Kind; side: Side }>;
 
@@ -67,6 +67,8 @@ export type Year = {
   limited: PartId[];
   /** Stock plan money that comes back as cash, because of the yearly limit on what a plan can sell. */
   planRefund: number;
+  /** After-tax savings that stay as cash because the employer match used up the yearly limit they share. */
+  cutByMatch: number;
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
   prices: number[];
   /** What would change if they turn out to live outside New York City. Empty once they've said. */
@@ -99,6 +101,10 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
       planRefund: pay.espp.refunds,
+      cutByMatch: Math.min(
+        pay.contributions.employer,
+        Math.max(0, translated.input.retirement.mega - pay.contributions.mega),
+      ),
       prices: sharePrices(job, translated.input),
       cityChanges: [...TAXES, "stock" as const].filter((id) =>
         isShown(Math.abs(flow.parts[id] - without[id])),
@@ -237,7 +243,8 @@ export function toFlow(
     fromSavings: Math.max(0, -left),
     // What the shares are worth beyond what was paid for them. When they're sold, the payments come straight back.
     purchasePlan: espp.proceeds + planShares + espp.refunds + waiting - espp.contributions,
-    // Goes straight into the 401(k). It never passes through cash pay, so it can't raise take-home cash.
+    // Goes straight into the 401(k), never through cash pay. It can still leave more cash, by using up the yearly
+    // limit it shares with after-tax savings. `cutByMatch` says how much.
     match: contributions.employer,
     vesting: pay.rsuGross,
     cashPay: 0,

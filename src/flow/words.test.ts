@@ -4,7 +4,7 @@ import { limits } from "../math/taxEngine";
 import type { Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { explain, guesses, limitText, notes, otherGuesses, priceText } from "./words";
+import { explain, guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -337,6 +337,46 @@ describe("a stock purchase plan and an employer match", () => {
     expect(limitText(year)).toBe(
       "A stock plan can sell you up to $25,000 of shares a year, so $5,750 comes back as cash.",
     );
+  });
+  test("a guessed discount marks take-home and income tax only when shares are sold right away", () => {
+    const what = job({ pay: [salary, plan(assumed(15))] });
+    const marksWhen = (whenPlanBuys: "sellAll" | "keepAll") => {
+      const who = choosing({ stockPurchasePercent: typed(10), whenPlanBuys: typed(whenPlanBuys) });
+      const list = guesses(who, what, yearsOf(who, what)[0] as Year);
+      return list.find((g) => g.text === "a 15% stock plan discount")?.marks;
+    };
+    expect(marksWhen("sellAll")).toEqual(
+      expect.arrayContaining(["purchasePlan", "cash", "federal", "state", "taxes"]),
+    );
+    expect(marksWhen("keepAll")).toEqual(["purchasePlan", "planShares"]);
+  });
+  test("a match that cuts after-tax savings is named as the reason", () => {
+    const rich = { ...salary, yearly: typed(400000) } as Piece;
+    const full = {
+      ...match,
+      match401k: { ratePercent: typed(100), limit: typed({ unit: "percent", amount: 6 }) },
+    } as Piece;
+    const said = (pay: Piece[], afterTax: number) =>
+      limitText(
+        view(job({ pay }), choosing({ percent401k: typed(6), afterTax401kYearly: typed(afterTax) }))
+          .year,
+      );
+    // 24,000 of their own and a 22,500 match leave 28,500 of the 75,000.
+    expect(said([rich, full], 49500)).toBe(
+      "After-tax 401(k) stops at $28,500 a year, the most allowed. The employer match uses up part of the after-tax limit, so $21,000 meant for those savings stays as cash.",
+    );
+    expect(said([rich, full], 10000)).toBeNull();
+    expect(said([rich], 60000)).not.toContain("match");
+  });
+  test("shares bought and vested stock kept have names that tell them apart", () => {
+    const what = job({ pay: [salary, plan(typed(15)), grant("a", 40)] });
+    const names = (whenPlanBuys: "sellAll" | "keepAll") => {
+      const who = choosing({ stockPurchasePercent: typed(10), whenPlanBuys: typed(whenPlanBuys) });
+      const { flow } = yearsOf(who, what)[0] as Year;
+      return [label("planShares", flow), label("stock", flow)];
+    };
+    expect(names("keepAll")).toEqual(["Shares you bought", "Vested stock kept"]);
+    expect(names("sellAll")[1]).toBe("Stock you keep");
   });
   test("a match says it can't be spent now, and nothing says it's left out", () => {
     const who = choosing({ percent401k: typed(10) });

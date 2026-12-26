@@ -19,6 +19,7 @@ import {
   TAXES,
   toFlow,
   trace,
+  type Year,
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
@@ -298,7 +299,7 @@ test("salary only, Texas, worked by hand", () => {
 
 describe("an employer match", () => {
   const p = { salary: 150000, state: "TX", choices: { percent401k: typed(10) } };
-  test("is its own branch, worked by hand, and leaves take-home cash and taxes alone", () => {
+  test("within the yearly limit is its own branch, worked by hand, and leaves take-home cash and taxes alone", () => {
     const [without, flow] = [first(p), first({ ...p, extras: [match(50, 6)] })];
     // Half of 6% of 150,000.
     expect(flow.parts.match).toBeCloseTo(4500, 2);
@@ -311,6 +312,25 @@ describe("an employer match", () => {
       expect(value, id).toBeCloseTo(without.parts[id as PartId], 2);
     for (const period of ["month", "year"] as const)
       expect(amounts(flow, period).cash).toBe(amounts(without, period).cash);
+  });
+  test("that uses up the yearly limit cuts after-tax savings, and the cut stays as cash", () => {
+    const large = {
+      salary: 400000,
+      state: "WA",
+      choices: { percent401k: typed(10), afterTax401kYearly: typed(49500) },
+    };
+    const [without, year] = [large, { ...large, extras: [match(100, 6)] }].map((x) => {
+      const result = flowYears(...build(x));
+      if (!result.ok) throw new Error("no flow");
+      return result.years[0] as Year;
+    }) as [Year, Year];
+    // 6% of the $375,000 that counts is 22,500. With 25,500 of their own, 27,000 of the 75,000 is left.
+    expect(without.flow.parts.afterTax401k).toBeCloseTo(49500, 2);
+    expect(without.cutByMatch).toBe(0);
+    expect(year.flow.parts.afterTax401k).toBeCloseTo(27000, 2);
+    expect(year.cutByMatch).toBeCloseTo(22500, 2);
+    expect(year.flow.parts.cash - without.flow.parts.cash).toBeCloseTo(22500, 2);
+    expect(year.flow.parts.taxes).toBeCloseTo(without.flow.parts.taxes, 2);
   });
   test("adds nothing when they put nothing in", () => {
     const flow = first({ salary: 150000, extras: [match(50, 6)] });
