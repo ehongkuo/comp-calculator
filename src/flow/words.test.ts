@@ -355,14 +355,14 @@ describe("New York and Massachusetts", () => {
     const kept = choosing({ whenSharesVest: typed("keepAll") });
     expect(marks([salary, grant("a", 40)], kept)).not.toContain("stock");
   });
-  test("only a first place in New York can be asked about", () => {
+  test("a move to New York asks about the city in its own questions", () => {
     const what = job({
       start: typed("2026-01-01"),
       places: [place("CA", null, null), place("NY", null, "2026-07-01")],
     });
     const guess = guesses(person, what, first(what)).find((g) => g.text.includes("City"));
     expect(guess?.marks).toContain("city");
-    expect(guess?.asks).toBeUndefined();
+    expect(guess?.asks?.topic).toBe("move");
   });
   test("what no source settles is said where it can change the numbers", () => {
     const said = (yearly: number, places: Place[]) => {
@@ -403,6 +403,56 @@ describe("New York and Massachusetts", () => {
   });
 });
 
+describe("payroll taxes name only the states that take some that year", () => {
+  const start = typed("2026-01-01");
+  const said = (from: string, to: string, pay: Piece[] = [salary, grant("a", 40, 2)]) => {
+    const places = [place(from, null, null), place(to, 6, "2026-07-01")];
+    return yearsOf(person, job({ start, places, pay })).map((y) => say("payroll", y));
+  };
+  const NONE = "Social Security and Medicare.";
+  test.each([
+    ["NY", "New York’s family leave and disability insurance"],
+    ["MA", "Massachusetts’ family and medical leave"],
+    ["CA", "California’s disability insurance"],
+  ])("%s, until the year after they leave", (state, name) => {
+    const [first, second] = said(state, "TX");
+    expect(first).toContain(`Medicare, and ${name}.`);
+    // It still taxes stock earned there, but takes nothing from paychecks.
+    expect(second).toContain(NONE);
+    expect(said("TX", state)[1]).toContain(name);
+  });
+  test("both, in the year of a move between two of them", () => {
+    const [first, second] = said("CA", "NY");
+    expect(first).toContain("Medicare, and payroll taxes in California and New York.");
+    expect(second).toContain("New York’s family leave");
+    expect(second).not.toContain("California");
+    expect(said("WA", "TX")[0]).toContain(NONE);
+  });
+  test("and New York's contribution from stock is only noted while it takes one", () => {
+    const pay = [{ ...salary, yearly: typed(80000) } as Piece, grant("a", 40, 2)];
+    const places = [place("NY", null, null), place("TX", null, "2026-07-01")];
+    const what = job({ start, places, pay });
+    const second = yearsOf(person, what)[1] as Year;
+    expect(second.earnedBefore[0]?.state).toBe("NY");
+    expect(notes(what, second).join()).not.toContain("family leave contribution");
+  });
+});
+
+test("a calendar year uses its own year's rules and words", () => {
+  const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) });
+  const what = job({ start: typed("2026-09-01"), places: [place("MA", null, null)] });
+  const [calendar, first] = yearsOf(who, what) as [Year, Year];
+  expect(say("federal", calendar)).toContain("Based on 2026 tax brackets.");
+  expect(say("state", calendar)).toContain("Based on Massachusetts’ 2026 tax rates.");
+  expect(say("earlierJob", calendar)).toContain("What an earlier job paid in 2026, before taxes.");
+  expect(assumedIn(calendar, what, who)).toMatch(
+    /your earlier job was in the same state.*2026 taxes$/,
+  );
+  expect(notes(what, calendar).join()).toContain("January to December 2026");
+  expect(say("federal", first)).toContain("2027 tax brackets");
+  expect(assumedIn(first, what, who)).toContain("no pay from your earlier job");
+});
+
 test("a guess about when sign-on cash is paid names the time, and opens its question", () => {
   const cash: Piece = {
     kind: "oneTimeCash",
@@ -431,8 +481,8 @@ test("every guess about moves and real tax years is explained on the home page",
     splitBetweenStates: "your other income moves with you",
     earnedBeforeMove: "pay earned in two states built up evenly",
     leftStateStopsTaxing: "a state with a flat rate taxes nothing after a move away",
-    payElsewhereSameState: "the other job was where you lived on January 1",
-    noSavingsElsewhere: "nothing was saved at the other job",
+    payElsewhereSameState: "your earlier job was in the same state",
+    noSavingsElsewhere: "nothing was saved at your earlier job",
     bonusForMonthsWorked: "a first bonus covers only the months worked",
     federalTaxEstimated: "federal tax brackets rise with inflation",
   };

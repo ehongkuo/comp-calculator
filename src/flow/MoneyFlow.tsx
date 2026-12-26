@@ -3,7 +3,7 @@ import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
 import { Bars } from "./Bars";
-import { PeriodSwitch, SharePrice, YearSwitch } from "./Controls";
+import { PeriodSwitch, SharePrice, YearSwitch, yearName } from "./Controls";
 import { Diagram } from "./Diagram";
 import {
   amounts,
@@ -40,6 +40,7 @@ import {
   sampleTitle,
   type Topic,
 } from "./words";
+import { YearDates } from "./YearDates";
 
 /** Narrower than this, bars replace the diagram. */
 const DIAGRAM_WIDTH = 560;
@@ -73,7 +74,15 @@ export function MoneyFlow({ person, job, edit }: Props) {
 }
 
 function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
-  const [chosenYear, setYear] = useState(0);
+  /** 1 is the first year of the job, and 0 is the calendar year before it in the list, when there is one. */
+  const [chosenYear, setYear] = useState(1);
+  const first = base[0]?.isCalendar ? 0 : 1;
+  const [wasFirst, setWasFirst] = useState(first);
+  if (wasFirst !== first) {
+    // Pay from an earlier job shows only in its calendar year, so go there when it's added.
+    setWasFirst(first);
+    if (first === 0 || chosenYear === 0) setYear(first);
+  }
   const [period, setPeriod] = useState<Period>("month");
   const [chosenPrice, setPrice] = useState(0);
   const [highest, setHighest] = useState(0);
@@ -94,7 +103,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
     const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
     return [at(price), scaleFor(all)];
   }, [person, job, base, hasStock, price, highest]);
-  const at = Math.min(chosenYear, years.length - 1);
+  const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
   const [year, before] = [years[at] as Year, base[at] as Year];
   const { flow } = year;
 
@@ -176,12 +185,12 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
         <div className="money-flow-controls">
           {years.length > 1 && (
             <YearSwitch
-              count={years.length}
+              years={years}
               at={at}
               compact={isPhone}
               onChange={(next) => {
                 animate();
-                setYear(next);
+                setYear(next + first);
               }}
             />
           )}
@@ -194,6 +203,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
           />
         </div>
       )}
+      {!isSample && <YearDates job={job} year={year} number={at + first} />}
       <div ref={ref}>
         {/* The slider sits below the bars and above the diagram. The picture is what moves, so the slider
             keeps keyboard focus when a turned or resized screen switches between them. */}
@@ -215,6 +225,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
       {edit ? (
         <GuessList
           guesses={guessed}
+          year={year}
           isPhone={isPhone}
           onTopic={edit.onTopic}
           onRules={() => {
@@ -249,7 +260,7 @@ function Picture({ person, job, edit, base }: Props & { base: Year[] }) {
         text={
           selected
             ? `${label(selected, flow)}: ${about}`
-            : `Year ${at + 1}. ${label("cash", flow)} ${dollars(shown.cash)}, taxes ${dollars(shown.taxes)}, ${per(period)}.`
+            : `${yearName(years, at)}. ${label("cash", flow)} ${dollars(shown.cash)}, taxes ${dollars(shown.taxes)}, ${per(period)}.`
         }
       />
     </section>

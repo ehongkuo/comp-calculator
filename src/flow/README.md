@@ -19,6 +19,7 @@ explaining it.
 | `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |
+| `YearDates.tsx`                           | The real dates a year covers, and any move in it                                       |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
@@ -29,6 +30,10 @@ explaining it.
   made-up packages.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
+- **A calendar year** comes first in the list when someone earned pay at another job in the year this one starts. It's a
+  real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
+- **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes
+  nothing from paychecks.
 - **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still

@@ -1,5 +1,12 @@
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
-import { type Assumption, type EarnedBefore, fromPay, type Problem } from "../math/fromPay";
+import {
+  type Assumption,
+  type EarnedBefore,
+  fromPay,
+  fromPayTaxYear,
+  type Problem,
+  TAX_YEAR,
+} from "../math/fromPay";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
@@ -15,6 +22,7 @@ export const PARTS = {
   salary: { label: "Salary", kind: "cash", side: "in" },
   bonus: { label: "Bonus", kind: "cash", side: "in" },
   oneTimeCash: { label: "Sign-on cash", kind: "cash", side: "in" },
+  earlierJob: { label: "Earlier job", kind: "cash", side: "in" },
   otherIncome: { label: "Other income", kind: "cash", side: "in" },
   purchasePlan: { label: "Stock discount", kind: "cash", side: "in" },
   fromSavings: { label: "From savings", kind: "cash", side: "in" },
@@ -55,11 +63,17 @@ export const income = (flow: Flow) =>
 
 export type Year = {
   flow: Flow;
+  /** Whose tax rules it uses. */
+  taxYear: number;
+  /** A real year, from January to December, with pay from an earlier job. The others are years of this job. */
+  isCalendar: boolean;
   assumptions: Assumption[];
   /** The states that tax this year's pay, in order. More than one after a move. */
   places: Place[];
   /** What was partly earned in a state and paid after leaving it. */
   earnedBefore: EarnedBefore[];
+  /** The states whose own payroll tax comes out of this year's pay. */
+  payrollStates: string[];
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** Share prices behind this year's stock, before any "what if". Empty when no one entered one. */
@@ -69,24 +83,36 @@ export type Year = {
 };
 export type Years = { ok: true; years: Year[] } | { ok: false; problems: Problem[] };
 
-/** Every year of the job worth showing. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
+/** The calendar year this job starts in, when they earned pay at another job in it. Null when there's none to show. */
+export function calendarYear(person: Person, job: Job): number | null {
+  const { taxYear, amount } = person.earnedElsewhere?.value ?? {};
+  const isShared = amount && taxYear === Number(job.start?.value.slice(0, 4));
+  return isShared && fromPayTaxYear(person, job, taxYear).ok ? taxYear : null;
+}
+
+/** Every year of the job worth showing, after the calendar year it shares with an earlier job, if there is one. `priceChange` is a "what if": -0.2 means shares are worth 20% less. */
 export function flowYears(person: Person, job: Job, priceChange = 0): Years {
   const years: Year[] = [];
   const outside = outsideTheCity(job);
-  for (let year = 1; year <= yearCount(job); year++) {
-    const translated = fromPay(person, job, year);
+  const calendar = calendarYear(person, job);
+  for (let year = calendar ? 0 : 1; year <= yearCount(job); year++) {
+    const isCalendar = calendar != null && year === 0;
+    const translate = (what: Job) =>
+      isCalendar ? fromPayTaxYear(person, what, calendar) : fromPay(person, what, year);
+    const translated = translate(job);
     if (!translated.ok) return translated;
     const flowOf = ({ input, cash, yearlySpending }: typeof translated) => {
       const pay = calculatePay(atPrice(input, 1 + priceChange));
       return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
     };
     const { pay, flow } = flowOf(translated);
-    const other = translated.assumptions.includes("livesInNewYorkCity")
-      ? fromPay(person, outside, year)
-      : null;
+    const other = translated.assumptions.includes("livesInNewYorkCity") ? translate(outside) : null;
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
+      taxYear: isCalendar ? calendar : TAX_YEAR,
+      isCalendar,
+      payrollStates: pay.taxes.audit.payrollStates,
       assumptions: translated.assumptions,
       places: translated.places,
       earnedBefore: translated.earnedBefore,
@@ -221,7 +247,8 @@ export function toFlow(
     salary: pay.salary,
     bonus: pay.bonus * bonusShare,
     oneTimeCash: pay.bonus * (1 - bonusShare),
-    otherIncome: pay.income.spouse + pay.otherIncome + pay.earnedElsewhere,
+    earlierJob: pay.earnedElsewhere,
+    otherIncome: pay.income.spouse + pay.otherIncome,
     // What the shares sold for beyond what was paid for them. The payments themselves come straight back.
     purchasePlan: espp.proceeds + espp.refunds + waiting - espp.contributions,
     fromSavings: Math.max(0, -left),

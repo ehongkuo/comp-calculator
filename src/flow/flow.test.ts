@@ -245,7 +245,35 @@ describe("every flow balances", () => {
     const flow = toFlow(calculatePay(translated.input), translated.cash, 0);
     expectBalanced(flow, "from September");
     expect(flow.parts.salary).toBeCloseTo(60000, 1);
-    expect(flow.parts.otherIncome).toBeCloseTo(90000, 1);
+    expect(flow.parts.earlierJob).toBeCloseTo(90000, 1);
+    expect(flow.parts.otherIncome).toBe(0);
+  });
+  test("with that calendar year first, whatever the earlier job's state", () => {
+    const [who, job] = build({ salary: 180000, bonus: 10, stock: 200000, signOn: 20000 });
+    const at = (state: string, start: string | null) => ({
+      state: typed(state),
+      taxRatePercent: typed(6),
+      livesInNewYorkCity: null,
+      start: start ? typed(start) : null,
+    });
+    const start = typed("2026-09-01");
+    const earned = { ...who, earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) };
+    for (const earlier of ["WA", "NY", "MA", "NJ"]) {
+      const places = [at("CA", null), at(earlier, "2025-09-01"), at("NY", "2027-03-15")];
+      for (const change of [-0.8, 0, 1]) {
+        const result = flowYears(earned, { ...job, start, places }, change);
+        if (!result.ok) throw new Error(JSON.stringify(result.problems));
+        expect(result.years.map((y) => y.isCalendar)).toEqual([true, false, false, false, false]);
+        expect(result.years[0]?.taxYear).toBe(2026);
+        result.years.forEach((y, i) => {
+          expectBalanced(y.flow, `${earlier} earlier, ${change}, ${i}`);
+        });
+      }
+    }
+    // Pay from a year the job doesn't start in belongs to none of these.
+    const other = { ...who, earnedElsewhere: typed({ taxYear: 2025, amount: 90000 }) };
+    const result = flowYears(other, { ...job, start });
+    expect(result.ok && result.years.some((y) => y.isCalendar)).toBe(false);
   });
   test("and every step of the motion between two years", () => {
     const [a, b] = flows({ salary: 180000, bonus: 10, stock: 300000, steps: yearly(70, 30) });

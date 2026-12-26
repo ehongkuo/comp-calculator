@@ -48,6 +48,8 @@ export type NumberQuestion = {
     }[];
   };
 };
+/** What it takes to read and check a typed number, for questions that aren't one of the answers here. */
+export type NumberRules = Omit<NumberQuestion, "id">;
 export type ChoiceQuestion = {
   kind: "choice";
   id: ChoiceId;
@@ -410,10 +412,10 @@ export function parseNumber(text: string, decimals = 2): number {
   return Math.round(Number(`${whole.replaceAll(",", "")}.${part}0`) * times * 1000) / 1000;
 }
 const PERCENT_DECIMALS = 3;
-const isPercent = (q: NumberQuestion) => (q.units ? q.units.chosen === "percent" : q.after === "%");
+const isPercent = (q: NumberRules) => (q.units ? q.units.chosen === "percent" : q.after === "%");
 
 /** What they typed, and the unit when they typed a $ or % that isn't the one chosen. */
-export function readTyped(q: NumberQuestion, text: string): { n: number; unit?: string } {
+export function readTyped(q: NumberRules, text: string): { n: number; unit?: string } {
   const symbols = [...new Set(text.match(/[$%]/g))];
   if (!symbols.length) return { n: parseNumber(text, isPercent(q) ? PERCENT_DECIMALS : 2) };
   const option = q.units?.options.find((o) => o.short === symbols[0]);
@@ -423,13 +425,13 @@ export function readTyped(q: NumberQuestion, text: string): { n: number; unit?: 
   return option && option.value !== q.units?.chosen ? { n, unit: option.value } : { n };
 }
 /** How an answer looks in its field. */
-export const showIn = (q: NumberQuestion, n: number | null) =>
+export const showIn = (q: NumberRules, n: number | null) =>
   showNumber(n, isPercent(q) ? PERCENT_DECIMALS : 2);
 export const showNumber = (n: number | null, decimals = 2) =>
   n == null ? "" : n.toLocaleString("en-US", { maximumFractionDigits: decimals });
 
 /** How to fix what's in the field, or null when it's fine. */
-export function errorIn(q: NumberQuestion, text: string): string | null {
+export function errorIn(q: NumberRules, text: string): string | null {
   if (!text.trim()) return q.required ?? null;
   const { n, unit } = readTyped(q, text);
   if (Number.isNaN(n)) return `Enter a number, like ${q.example}.`;

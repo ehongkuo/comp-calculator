@@ -238,9 +238,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           : null,
         start: job.places[0]?.start ?? null,
       };
-      // Another state is where they work for the whole job, so it replaces any move saved before.
-      if (a.state !== job.places[0]?.state.value)
-        return withJob({ places: [{ ...place, start: null }] });
+      // Moves are their own answers, so they stay.
       return withJob({ places: [place, ...job.places.slice(1)] });
     }
     case "bonus": {

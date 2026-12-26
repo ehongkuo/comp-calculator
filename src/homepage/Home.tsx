@@ -9,6 +9,9 @@ import { usePay } from "../storage/usePay";
 import "../styles/home.css";
 import { AddPay } from "./AddPay";
 import { type Form, has, PIECES, type StateAnswers } from "./answers";
+import { DatesAndMoves, DatesRows, MovesAfter } from "./DatesAndMoves";
+import { DatesEditor } from "./DatesEditor";
+import { type DatesForm, formFor, isNew } from "./dates";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { useAnswers } from "./useAnswers";
@@ -26,7 +29,14 @@ const useIsWide = () =>
   );
 
 /** What's being changed, and where they came from, so focus can go back there. */
-type Open = { form: Form | null; part: PartId | null; isAdding: boolean; from: string };
+type Open = {
+  form: Form | null;
+  /** Set instead of `form` for dates and moves, which have their own questions. */
+  dates?: DatesForm;
+  part: PartId | null;
+  isAdding: boolean;
+  from: string;
+};
 
 const LISTED: Form[] = [
   "bonus",
@@ -85,11 +95,13 @@ export function Home() {
     const before = last.current;
     last.current = open;
     if (open && open !== before) {
-      const field = editor.current?.querySelector<HTMLInputElement>("input[type=text]");
+      const field = editor.current?.querySelector<HTMLInputElement>(
+        "[data-first], input[type=text]",
+      );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
       (first ?? heading.current)?.focus({ preventScroll: true });
-      first?.select();
+      first?.select?.();
     } else if (!open && before) {
       const places = [before.from, `[data-edit="${before.form}"]`, "[data-edit]", ".basics input"];
       for (const place of places) {
@@ -156,6 +168,8 @@ export function Home() {
     const isAdding = PIECES.some((p) => p === form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
+  const openDates = (dates: DatesForm, from: string, part: PartId | null = null) =>
+    show({ form: null, dates, part, isAdding: isNew(record, dates), from });
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
   const asksBasics = !movedOn || !isReady;
@@ -184,9 +198,11 @@ export function Home() {
             </button>
           </li>
         ))}
+        <DatesRows record={record} onOpen={openDates} />
       </ul>
     </section>
   );
+  const dates = isReady && <DatesAndMoves key="dates" record={record} onOpen={openDates} />;
   const adds = isReady && <AddPay key="adds" answers={answers} onAdd={add} />;
   const foot = (
     <footer key="foot" className="home-foot">
@@ -196,17 +212,28 @@ export function Home() {
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      <Editor
-        key={`${open.form} ${open.part}`}
-        form={open.form}
-        isAdding={open.isAdding}
-        about={about}
-        heading={heading}
-        byState={byState}
-        setByState={setByState}
-        onAdd={(form) => edit(form, "[data-add]")}
-        onClose={() => setOpen(null)}
-      />
+      {open.dates ? (
+        <DatesEditor
+          key={open.from}
+          form={open.dates}
+          about={open.part && about}
+          heading={heading}
+          onClose={() => setOpen(null)}
+        />
+      ) : (
+        <Editor
+          key={`${open.form} ${open.part}`}
+          form={open.form}
+          isAdding={open.isAdding}
+          about={about}
+          heading={heading}
+          byState={byState}
+          setByState={setByState}
+          onAdd={(form) => edit(form, "[data-add]")}
+          after={open.form === "state" && <MovesAfter record={record} onOpen={openDates} />}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 
@@ -232,25 +259,34 @@ export function Home() {
               edit={{
                 part: open?.part ?? null,
                 onPart: (part) =>
-                  part
-                    ? show({
-                        form: BEHIND[part],
-                        part,
-                        isAdding: false,
-                        from: `[data-part="${part}"]`,
-                      })
-                    : setOpen(null),
-                onTopic: (topic) => edit(topic, `[data-topic="${topic}"]`),
+                  part === "earlierJob"
+                    ? openDates({ kind: "earlier" }, `[data-part="${part}"]`, part)
+                    : part
+                      ? show({
+                          form: BEHIND[part],
+                          part,
+                          isAdding: false,
+                          from: `[data-part="${part}"]`,
+                        })
+                      : setOpen(null),
+                onTopic: (topic) => {
+                  const from = `[data-topic="${topic}"]`;
+                  if (topic === "move" || topic === "earlier")
+                    openDates(formFor(topic, record), from);
+                  else edit(topic, from);
+                },
                 onAbout: setAbout,
               }}
             />
           ) : (
             <MoneyFlow person={samplePerson} job={sampleJob} />
           )}
+          {isWide && dates}
         </div>
         {!isWide && (
           <div className="home-after">
             {listed}
+            {dates}
             {foot}
           </div>
         )}

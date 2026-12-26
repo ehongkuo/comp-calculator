@@ -507,6 +507,10 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     ? income.states.map((p) => contributions(p.state, p.work, year, l.ssBase))
     : [contributions(t.state, wholeYearWork(income), year, l.ssBase)];
   const statePayrollTax = insured * caSdiRate(t, year) + add(taken, (c) => c.total);
+  /** The states that take a payroll tax this year. One someone has left can still tax their stock, but not this way. */
+  const payrollStates = (income.states ?? [{ state: t.state, payrollWages: insured }]).flatMap(
+    (p, i) => ((p.state === "CA" ? p.payrollWages : (taken[i]?.total ?? 0)) > 0 ? [p.state] : []),
+  );
   const deductiblePayrollTax = insured * caSdiRate(t, year) + add(taken, (c) => c.deductible);
   const itemized =
     positive(income.mortgageInterest) +
@@ -593,6 +597,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     localTax: local,
     /** What a spouse pays in New York or Massachusetts for family leave and disability insurance. */
     spouseContributions: add(taken, (c) => c.spouse),
+    payrollStates,
     payrollWages: w,
     spousePayrollWages: spouse,
     amtIncome,

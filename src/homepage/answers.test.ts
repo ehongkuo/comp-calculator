@@ -287,7 +287,7 @@ describe("questions", () => {
   });
 });
 
-test("changing the state leaves no other state behind", () => {
+test("changing the first state keeps any moves", () => {
   const record = full();
   const [job] = record.jobs;
   if (!job) throw new Error("A full record has a job");
@@ -303,6 +303,7 @@ test("changing the state leaves no other state behind", () => {
   expect(change(moved, "state", { state: "CA" }).jobs[0]?.places).toEqual(places);
   expect(change(moved, "state", { state: "TX", rate: null }).jobs[0]?.places).toEqual([
     at("TX", null),
+    places[1],
   ]);
 });
 

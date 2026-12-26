@@ -13,6 +13,15 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `answers.ts`    | Turns the saved record into answers, and answers back into the record              |
 | `words.ts`      | Names, and which questions sit behind each part of the flow                        |
 
+Dates and moves have their own files, since their answers depend on each other:
+
+| File                | Does                                                                         |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `DatesAndMoves.tsx` | The buttons below the flow, and the rows in the list of answers              |
+| `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job         |
+| `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it          |
+| `dates.ts`          | Reads and writes them in the saved record, and says what's wrong with a date |
+
 ## Rules
 
 - **The sample stays separate.** It shows until salary and state are answered, and none of it is ever saved.
@@ -29,6 +38,13 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **The page asks for one state.** Choosing another replaces every saved state, so an old one never stays behind.
 - **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.
 - **A state adds one question at most:** its rate, or in New York whether they live in the city.
+
+**Dates and moves:**
+
+- **The first place is where the job starts.** One dated before the job is where the earlier job was. Any other is a move.
+- **A move needs the job's start date,** so its questions ask for both.
+- **A group is saved once every field in it is right.** A mistake puts the record back to how it was when it opened.
+- **Changing the first state keeps the moves.**
 
 ## Adding a kind of pay
 

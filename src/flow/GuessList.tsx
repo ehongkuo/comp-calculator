@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { TAX_YEAR } from "../math/fromPay";
-import type { Guess, Topic } from "./words";
+import type { Year } from "./flow";
+import { type Guess, rulesText, type Topic } from "./words";
 
 /** The rest wait behind a button so the list stays short. */
 const FIRST = 3;
@@ -8,6 +8,7 @@ const FIRST = 3;
 /** What we assumed. Tapping one opens the question that replaces it, and then it leaves the list. */
 export function GuessList(props: {
   guesses: Guess[];
+  year: Year;
   isPhone: boolean;
   onTopic: (topic: Topic) => void;
   /** Opens "How we worked this out", which explains the tax rules and anything that can't be changed. */
@@ -52,10 +53,14 @@ export function GuessList(props: {
           <button type="button" onClick={props.onRules}>
             {props.isPhone ? (
               <>
-                <span>Tax rules</span> <b>{TAX_YEAR}, full years</b>
+                <span>Tax rules</span>{" "}
+                <b>
+                  {props.year.taxYear}
+                  {!props.year.isCalendar && ", full years"}
+                </b>
               </>
             ) : (
-              <b>{TAX_YEAR} taxes for a full year</b>
+              <b>{rulesText(props.year)}</b>
             )}
           </button>
         </li>

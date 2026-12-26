@@ -1,0 +1,367 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { calculatePay } from "../../src/math/compensation";
+import { fromPay, fromPayTaxYear } from "../../src/math/fromPay";
+import type { PayRecord } from "../../src/model/pay";
+
+// Start dates, moves and pay from an earlier job, entered the way a person would. Every number is made up.
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const editor = (page: Page) => page.locator(".editor");
+const START = "Date this job starts";
+const MOVE = "A move to another state";
+const EARLIER = "Pay from an earlier job";
+
+const saved = (page: Page): Promise<PayRecord> =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("comp-calculator") ?? "null"));
+const picture = (page: Page, name: string, fullPage = false) =>
+  page.screenshot({
+    path: `screenshots/dates-${name}-${page.viewportSize()?.width}px.png`,
+    fullPage,
+  });
+
+const enterJob = async (page: Page, state = "CA", rate?: string) => {
+  await page.goto("/");
+  await field(page, "Yearly salary").fill("180000");
+  await field(page, "State you work in").selectOption(state);
+  if (rate) await field(page, "Your state income tax rate").fill(rate);
+  await button(page, "Stock").click();
+  await field(page, "Stock grant, total over 4 years").fill("200000");
+  await button(page, "Done").click();
+};
+const enterMove = async (page: Page, state: string, start: string, date: string, rate?: string) => {
+  await button(page, MOVE).click();
+  await field(page, START).fill(start);
+  await field(page, "State you move to").selectOption(state);
+  if (rate) await field(page, "Your state income tax rate").fill(rate);
+  await field(page, "Date you move").fill(date);
+  await button(page, "Done").click();
+  await expect(editor(page)).toHaveCount(0);
+};
+
+const amounts = async (page: Page): Promise<Record<string, number>> =>
+  Object.fromEntries(
+    await page.locator("[data-part]").evaluateAll((parts) =>
+      parts.map((e) => [
+        (e as HTMLElement).dataset.part,
+        Number(
+          e
+            .querySelector("small")
+            ?.textContent?.match(/\$([\d,]+)/)?.[1]
+            ?.replace(/,/g, ""),
+        ),
+      ]),
+    ),
+  );
+const IN = [
+  "salary",
+  "bonus",
+  "oneTimeCash",
+  "earlierJob",
+  "otherIncome",
+  "fromSavings",
+  "vesting",
+];
+const OUT =
+  "spending cash deductions k401 afterTax401k hsa federal state city payroll waiting stock".split(
+    " ",
+  );
+/** Every year on screen has the state taxes the math gives for what was saved, and every dollar in goes out. */
+async function expectYearsMatch(page: Page, count: number, calendar?: number) {
+  const record = await saved(page);
+  const [job] = record.jobs;
+  if (!job) throw new Error("Nothing was saved");
+  await button(page, "Yearly").click();
+  const all = [...(calendar ? [0] : []), ...Array.from({ length: count }, (_, i) => i + 1)];
+  const states: number[] = [];
+  if (isPhone(page))
+    while ((await button(page, "Previous year").getAttribute("aria-disabled")) !== "true")
+      await button(page, "Previous year").click();
+  for (const year of all) {
+    const name = year ? `Year ${year}` : `All of ${calendar}`;
+    if (!isPhone(page)) await button(page, name).click();
+    else if (year !== all[0]) await button(page, "Next year").click();
+    if (isPhone(page))
+      await expect(page.locator(".flow-stepper")).toContainText(
+        year ? `${name} of ${count}` : name,
+      );
+    const translated =
+      year || !calendar
+        ? fromPay(record.person, job, year)
+        : fromPayTaxYear(record.person, job, calendar);
+    if (!translated.ok) throw new Error(JSON.stringify(translated.problems));
+    const { taxes } = calculatePay(translated.input);
+    const shown = await amounts(page);
+    const sum = (ids: string[]) => ids.reduce((n, id) => n + (shown[id] ?? 0), 0);
+    expect(sum(IN), `${name} in and out`).toBe(sum(OUT));
+    expect(shown.taxes, `${name} taxes`).toBe(sum(["federal", "state", "city", "payroll"]));
+    // Amounts are rounded to $100 a year.
+    expect(Math.abs((shown.state ?? 0) - (taxes.state - taxes.city)), `${name} state`).toBeLessThan(
+      100,
+    );
+    expect(Math.abs((shown.city ?? 0) - taxes.city), `${name} city`).toBeLessThan(100);
+    states.push(shown.state ?? 0);
+  }
+  return states;
+}
+
+async function expectSound(page: Page) {
+  const found = await page.evaluate(() => {
+    const seen = (e: Element) => e.checkVisibility() && e.getClientRects().length > 0;
+    const all = (selector: string) => [...document.querySelectorAll(selector)].filter(seen);
+    const box = (e: Element) => (e.closest("label:has(> input)") ?? e).getBoundingClientRect();
+    return {
+      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      small: all("button, input, select, summary")
+        .filter((e) => box(e).width < 43.9 || box(e).height < 43.9)
+        .map((e) => e.outerHTML.slice(0, 80)),
+      cutOff: all("button, h1, h2, h3, p, label, legend")
+        .filter((e) => !e.closest(".visually-hidden") && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.textContent),
+      questions: all(".field").length > 4,
+    };
+  });
+  expect(found).toEqual({ sideways: 0, small: [], cutOff: [], questions: false });
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+}
+
+test("nothing about dates is on the first screen, and no one has to answer", async ({ page }) => {
+  await page.goto("/");
+  await expect(button(page, MOVE)).toHaveCount(0);
+  await enterJob(page);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(button(page, MOVE)).toBeVisible();
+  await expect(button(page, MOVE)).not.toBeInViewport();
+  await expect(page.getByText("How we worked this out")).toBeVisible();
+  expect((await saved(page)).jobs[0]?.start).toBeNull();
+});
+
+test.describe("a move halfway through year 1 shows each year's own state taxes", () => {
+  const cases: [from: string, to: string, fromRate?: string | undefined, toRate?: string][] = [
+    ["CA", "WA"],
+    ["WA", "CA"],
+    ["CA", "NY"],
+    ["NY", "MA"],
+    ["MA", "TX"],
+    ["TX", "NY"],
+    ["CA", "NJ", undefined, "6"],
+    ["OR", "MA", "9"],
+    ["NJ", "OR", "6", "9"],
+  ];
+  for (const [from, to, fromRate, toRate] of cases)
+    test(`${from} to ${to}`, async ({ page }) => {
+      await enterJob(page, from, fromRate);
+      await enterMove(page, to, "2026-01-01", "2026-07-01", toRate);
+      const states = await expectYearsMatch(page, 4);
+      if (from === "NJ") {
+        // By hand: 6% of 90,000, then 9% of 90,000 and the 50,000 of stock. After that, 9% of 230,000.
+        expect(states).toEqual([18000, 20700, 20700, 20700]);
+      }
+      // By hand in stateMoves.test.ts: half of a full California year on 230,000, 16,891.13.
+      if (from === "CA" && to === "WA") expect(states[0]).toBe(8400);
+      await expect(page.locator(".answers")).toContainText("Jul 1, 2026");
+      await page.reload();
+      await expect(page.locator(".answers")).toContainText("Jul 1, 2026");
+      expect(await expectYearsMatch(page, 4)).toEqual(states);
+    });
+});
+
+test("payroll taxes stop naming a state the year after leaving it", async ({ page }) => {
+  await enterJob(page, "NY");
+  await enterMove(page, "TX", "2026-01-01", "2026-07-01");
+  await part(page, "payroll").click();
+  await expect(editor(page)).toContainText("New York’s family leave and disability insurance.");
+  await button(page, "Done").click();
+  await button(page, isPhone(page) ? "Next year" : "Year 2").click();
+  // New York still taxes the stock earned there.
+  await expect(part(page, "state")).toBeVisible();
+  await part(page, "payroll").click();
+  await expect(editor(page)).toContainText("Social Security and Medicare.");
+  await expect(editor(page)).not.toContainText("New York");
+});
+
+test("pay from an earlier job has its own view of that calendar year", async ({ page }) => {
+  await enterJob(page);
+  await enterMove(page, "NY", "2026-09-01", "2027-03-15");
+  const yearOne = await amounts(page);
+  await button(page, EARLIER).click();
+  await expect(field(page, START)).toHaveValue("2026-09-01");
+  await field(page, "What it paid in 2026").fill("90k");
+  // It's shown as soon as it's saved.
+  await expect(part(page, "earlierJob")).toContainText("$7,500");
+  await field(page, "State you worked in").focus();
+  await field(page, "State you worked in").selectOption("WA");
+  await expect(field(page, "What it paid in 2026")).toHaveValue("90,000");
+  await picture(page, "earlier-job");
+  await expectSound(page);
+  await button(page, "Done").click();
+  await expect(
+    page.getByText("January to December 2026: your earlier job, then this one"),
+  ).toBeVisible();
+  // Four months of the salary.
+  await expect(part(page, "salary")).toContainText("$5,000");
+  await page.evaluate(() => scrollTo(0, 0));
+  await picture(page, "calendar-year", true);
+  await expectSound(page);
+  await expectYearsMatch(page, 4, 2026);
+
+  // The years of the job are as they were, and it opens on the first of them.
+  await page.reload();
+  expect(await amounts(page)).toEqual(yearOne);
+  await button(page, isPhone(page) ? "Previous year" : "All of 2026").click();
+  await part(page, "earlierJob").click();
+  await expect(editor(page)).toContainText("$7,500 a month");
+  await button(page, "Remove pay").click();
+  await expect(page.getByText("All of 2026")).toHaveCount(0);
+  expect(await amounts(page)).toEqual(yearOne);
+  expect((await saved(page)).person.earnedElsewhere).toBeNull();
+});
+
+test("a wrong date is explained beside it, and changes nothing", async ({ page }) => {
+  await enterJob(page);
+  const before = await amounts(page);
+  await button(page, MOVE).click();
+  await expect(field(page, START)).toBeFocused();
+  // Nothing is wrong until they've finished.
+  await expect(page.locator(".field-error")).toHaveCount(0);
+  await button(page, "Done").click();
+  await expect(page.getByText("Enter the date this job starts.")).toBeVisible();
+  await expect(page.getByText("Choose a state.")).toBeVisible();
+  await expect(field(page, START)).toBeFocused();
+
+  // February 30, one key at a time.
+  await field(page, START).pressSequentially("02302026");
+  await field(page, "State you move to").focus();
+  await expect(page.getByText("Enter a full date that exists, like 09/01/2026.")).toBeVisible();
+  await field(page, START).fill("2026-09-01");
+  await expect(page.getByText("Enter a full date that exists")).toHaveCount(0);
+
+  await field(page, "State you move to").selectOption("CA");
+  await field(page, "Date you move").fill("2026-08-01");
+  await button(page, "Done").click();
+  await expect(
+    page.getByText("Choose another state. You’re already in California then."),
+  ).toBeVisible();
+  await field(page, "State you move to").selectOption("WA");
+  await button(page, "Done").click();
+  const error = page.getByText("Enter a date after this job starts on Sep 1, 2026.");
+  await expect(error).toBeInViewport();
+  await expect(field(page, "Date you move")).toHaveAttribute("aria-invalid", "true");
+  // On phones, the row of buttons doesn't cover it.
+  const [message, done] = [await error.boundingBox(), await button(page, "Done").boundingBox()];
+  expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThanOrEqual(done?.y ?? 0);
+  await picture(page, "mistake");
+  await expectSound(page);
+  expect(await amounts(page)).toEqual(before);
+  expect((await saved(page)).jobs[0]?.start).toBeNull();
+  await button(page, "Cancel").click();
+  await expect(button(page, MOVE)).toBeFocused();
+});
+
+test("a saved move goes back to how it was when a change to it can't be used", async ({ page }) => {
+  await enterJob(page);
+  await enterMove(page, "WA", "2026-09-01", "2027-03-15");
+  const before = await saved(page);
+  await page.getByRole("button", { name: "Move Washington, Mar 15, 2027" }).click();
+  await field(page, "Date you move").fill("2027-06-01");
+  expect((await saved(page)).jobs[0]?.places[1]?.start?.value).toBe("2027-06-01");
+  await field(page, "Date you move").fill("2026-06-01");
+  expect(await saved(page)).toEqual(before);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Move Washington, Mar 15, 2027" }).click();
+  await button(page, "Remove move").click();
+  await expect(page.getByRole("button", { name: /^Move Washington/ })).toHaveCount(0);
+  expect((await saved(page)).jobs[0]?.places).toHaveLength(1);
+});
+
+test("a move can be added from the state's own questions, and a second one after it", async ({
+  page,
+}) => {
+  await enterJob(page);
+  await part(page, "state").click();
+  await editor(page).getByRole("button", { name: MOVE }).click();
+  await field(page, START).fill("2026-09-01");
+  await field(page, "State you move to").selectOption("NY");
+  await expect(editor(page).getByText("Will you live in New York City?")).toBeVisible();
+  await field(page, "Date you move").fill("2027-03-15");
+  await picture(page, "move");
+  await expectSound(page);
+  await button(page, "Done").click();
+  await expect(part(page, "state")).toBeFocused();
+  await page.evaluate(() => scrollTo(0, 0));
+  await picture(page, "moved", true);
+  await expectSound(page);
+
+  await part(page, "state").click();
+  await expectSound(page);
+  await editor(page).getByRole("button", { name: "Another move" }).click();
+  await field(page, "State you move to").selectOption("TX");
+  await field(page, "Date you move").fill("2028-10-01");
+  await button(page, "Done").click();
+  await expectYearsMatch(page, 4);
+
+  // Living in the city is a guess until they say, and the guess opens the right move.
+  await button(page, isPhone(page) ? "Previous year" : "Year 1").click();
+  if (isPhone(page)) for (const _ of [1, 2]) await button(page, "Previous year").click();
+  const more = page.getByRole("button", { name: /^Show \d+ more/ });
+  if (await more.count()) await more.click();
+  await page.locator('[data-topic="move"]').click();
+  await page.getByRole("radio", { name: "No", exact: true }).click();
+  await button(page, "Done").click();
+  await expect(part(page, "city")).toHaveCount(0);
+});
+
+test("pay saved before these questions still opens", async ({ page }) => {
+  await enterJob(page);
+  const before = await amounts(page);
+  for (const version of [1, 2]) {
+    await page.evaluate((from) => {
+      const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "");
+      record.version = from;
+      const [place] = record.jobs[0].places;
+      if (from === 1) delete place.livesInNewYorkCity;
+      else place.livesInNewYorkCity = null;
+      localStorage.setItem("comp-calculator", JSON.stringify(record));
+    }, version);
+    await page.reload();
+    expect(await amounts(page)).toEqual(before);
+    await expect(button(page, "Start date")).toBeVisible();
+  }
+});
+
+test("a start date alone says what each year covers", async ({ page }) => {
+  await enterJob(page);
+  await button(page, "Start date").click();
+  await field(page, START).fill("2026-09-01");
+  await button(page, "Done").click();
+  await expect(page.getByText("Sep 1, 2026 to Aug 31, 2027.")).toBeVisible();
+  await button(page, isPhone(page) ? "Next year" : "Year 2").click();
+  await expect(page.getByText("Sep 1, 2027 to Aug 31, 2028.")).toBeVisible();
+  await page.getByRole("button", { name: "Start date Sep 1, 2026" }).click();
+  await button(page, "Remove start date").click();
+  await expect(page.getByText("Sep 1, 2027")).toHaveCount(0);
+});
+
+test("earlier pay follows a start date into another year only when they say so", async ({
+  page,
+}) => {
+  await enterJob(page);
+  await button(page, EARLIER).click();
+  await field(page, START).fill("2026-09-01");
+  await field(page, "What it paid in 2026").fill("90000");
+  await button(page, "Done").click();
+  await expect(part(page, "earlierJob")).toBeVisible();
+  await page.getByRole("button", { name: "Start date Sep 1, 2026" }).click();
+  await field(page, START).fill("2027-02-01");
+  await expect(page.getByText(/^Your earlier pay was in 2026, so it isn’t shown/)).toBeVisible();
+  await button(page, "Done").click();
+  await expect(part(page, "earlierJob")).toHaveCount(0);
+  await page.getByRole("button", { name: "Earlier job $90,000 in 2026" }).click();
+  await button(page, "Done").click();
+  await expect(page.getByText("January to December 2027")).toBeVisible();
+  await expectYearsMatch(page, 4, 2027);
+});

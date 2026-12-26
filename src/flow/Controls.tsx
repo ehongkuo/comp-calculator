@@ -1,18 +1,30 @@
-import { type Period, PRICE_RANGE } from "./flow";
+import { type Period, PRICE_RANGE, type Year } from "./flow";
 import { priceText } from "./words";
 
 /** More years than this don't fit side by side. */
 const MOST_SIDE_BY_SIDE = 5;
 
-type YearProps = { count: number; at: number; compact: boolean; onChange: (at: number) => void };
+type YearProps = {
+  years: Pick<Year, "isCalendar" | "taxYear">[];
+  at: number;
+  compact: boolean;
+  onChange: (at: number) => void;
+};
 
-export function YearSwitch({ count, at, compact, onChange }: YearProps) {
+/** "Year 1", or "All of 2026" for a calendar year. That one comes first. */
+export function yearName(years: YearProps["years"], at: number) {
+  if (years[at]?.isCalendar) return `All of ${years[at].taxYear}`;
+  return `Year ${years[0]?.isCalendar ? at : at + 1}`;
+}
+
+export function YearSwitch({ years, at, compact, onChange }: YearProps) {
+  const count = years.length;
   if (!compact && count <= MOST_SIDE_BY_SIDE)
     return (
       <fieldset className="flow-switch" aria-label="Year on the job">
         {Array.from({ length: count }, (_, i) => i).map((i) => (
           <button key={i} type="button" aria-pressed={i === at} onClick={() => onChange(i)}>
-            Year {i + 1}
+            {yearName(years, i)}
           </button>
         ))}
       </fieldset>
@@ -37,7 +49,8 @@ export function YearSwitch({ count, at, compact, onChange }: YearProps) {
     <fieldset className="flow-switch flow-stepper" aria-label="Year on the job">
       {step(-1, "Previous year")}
       <span>
-        Year {at + 1} of {count}
+        {yearName(years, at)}
+        {!years[at]?.isCalendar && ` of ${years.filter((y) => !y.isCalendar).length}`}
       </span>
       {step(1, "Next year")}
     </fieldset>
