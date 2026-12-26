@@ -26,6 +26,7 @@ npm run dev                                          # opens the app at the addr
 | Lint and formatting | `npm run check:lint` (`npm run fix` repairs most of it) |
 | Unit tests | `npm run check:unit` |
 | Build | `npm run build` |
+| As easy to use as Monarch Money, on the built site | `npm run check:monarch` |
 | Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
 
 The browser tests include hard limits on a first visit. To test one with AI visitors, run `/first-visit` in Claude Code.
@@ -44,6 +45,7 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
+| `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
 
 The typeface, Hanken Grotesk, is in `src/fonts/` under the [SIL Open Font License](src/fonts/OFL.txt).
