@@ -14,6 +14,7 @@ const P5 = "Period Beginning: 02/07/2028\nPeriod Ending: 02/20/2028\nPay Date: 0
 const P6 =
   "Pay Begin Date: 05/08/2028\nPay End Date: 05/21/2028\nCheck Date: 05/26/2028\nPay Frequency: Biweekly\n";
 const P7 = "Pay Period: 07/10/2028 - 07/23/2028\nPay Date: 07/28/2028\n";
+const P8 = "Period Start 09/04/2028\nPeriod End 09/17/2028\nPay Date 09/22/2028\n";
 const SAMPLES: [string, Truth][] = [
   [
     "Hi Sam,\nWe'd love for you to join Pebble Orchard as a Data Analyst at $103,500 a year.\nYour desk will be in Madison, Wisconsin.",
@@ -834,6 +835,110 @@ const SAMPLES: [string, Truth][] = [
     "Pay Period: 07/01/2028 - 07/31/2028\nPay Date: 07/31/2028\nEarnings Current YTD\nSalary 9,250.00 64,750.00\nSabbatical at 50% through 08/31/2028",
     {},
   ],
+  [
+    "Dear Corin,\n\nThank you for your time with us. Thistle & Crane would love for you to join as a Product Designer in our Minneapolis, Minnesota office.\n\n• Base salary: $127,000 per year\n• Annual bonus: target of 10% of base salary\n• Equity: RSUs valued at $96,000, vesting quarterly over four years\n• Signing bonus: $12,500, paid with your first paycheck",
+    {
+      salary: "$127,000",
+      bonus: "10% of salary",
+      stock: "$96,000",
+      signOn: "$12,500",
+      state: "Minnesota",
+    },
+  ],
+  [
+    "We are happy to offer you a full-time position with an annual base salary of $69,500. You will be based in Lincoln, Nebraska.",
+    { salary: "$69,500", state: "Nebraska" },
+  ],
+  [
+    "Job title: Field Engineer\nWork state: Montana\nAnnual pay: $88,400\nTarget bonus: $6,000 per year",
+    { salary: "$88,400", state: "Montana", bonus: "$6,000" },
+  ],
+  [
+    "Your compensation includes a base salary of $158,000 and a discretionary annual bonus of 15%.",
+    { salary: "$158,000", bonus: "15% of salary" },
+  ],
+  [
+    "Base salary: $158,000\nBonus: see the plan document\nEquity: to be discussed",
+    { salary: "$158,000" },
+  ],
+  ["Your base salary would have been $158,000 had you started in May.", {}],
+  ["Your base salary is $158,000, frozen at half until the audit ends.", {}],
+  ["Your base salary equals 80% of $158,000.", {}],
+  ["Your base salary is $158,000. Correction: the figure above is for a level 6.", {}],
+  ["Base salary (Denver pay zone): $158,000\nBase salary (all other zones): $141,000", {}],
+  ["Base salary, first year: $83,000\nBase salary, second year: $87,000", {}],
+  ["Budgeted base salary for the opening: $158,000", {}],
+  ["Base salary of your manager: $158,000", {}],
+  ["As a contractor you invoice us; the equivalent base salary is $158,000.", {}],
+  ["Your base salary is $158,000 per year for a job share of two people.", {}],
+  ["Base salary $158,000 per year\nSchedule: 0.6 FTE", {}],
+  [
+    "Congratulations on your promotion! Your salary goes from $96,000 to $109,000 on October 1.",
+    { salary: "$109,000" },
+  ],
+  ["Your new annual salary will be $109,000, effective October 1, 2028.", { salary: "$109,000" }],
+  ["Your salary will be paid at the rate of $2,115.38 per week.", { salary: "$110,000" }],
+  ["You will be paid $5,000 every month as a draw on your salary.", {}],
+  ["Your annual bonus will be 10% of base salary, minus any commissions.", {}],
+  ["Your annual bonus will be the greater of 10% of base salary and $15,000.", {}],
+  [
+    "Your annual bonus is 10% of base salary. The bonus plan ends in December.",
+    { bonus: "10% of salary" },
+  ],
+  ["Executives receive an annual bonus of 40% of base salary.", {}],
+  ["Bonus: 10% annual target\nBonus: 3% annual safety award", { bonus: "10% of salary" }],
+  ["Your sign-on bonus of $24,000 will be paid in two equal installments.", { signOn: "$24,000" }],
+  [
+    "Your sign-on bonus is $24,000. You will also receive a sign-on bonus of $6,000 after the training.",
+    {},
+  ],
+  ["The sign-on bonus of $24,000 is only for night staff.", {}],
+  ["You waive the sign-on bonus of $24,000.", {}],
+  ["RSU award: $180,000 converted to shares at the 30-day average price", { stock: "$180,000" }],
+  ["RSU award: $45,000 vests each year for four years", {}],
+  [
+    "RSU award: $180,000 with a one-year cliff, then monthly for three years",
+    { stock: "$180,000" },
+  ],
+  ["The plan holds 500,000 shares of common stock for grants to staff.", {}],
+  ["Your RSU award of $180,000 replaces the cash bonus.", { stock: "$180,000" }],
+  [
+    "You will be based in Louisville, Kentucky, though payroll is run from Indiana.",
+    { state: "Kentucky" },
+  ],
+  ["This is a field role covering Kansas, Missouri and Iowa.", {}],
+  ["Your office is in Trenton, New Jersey.", { state: "New Jersey" }],
+  ["You will work from our Oklahoma office.", { state: "Oklahoma" }],
+  [
+    `${P8}Description Rate Hours Amount YTD Amount\nRegular 41.25 80.00 3,300.00 62,700.00\nTotal 3,300.00 62,700.00\nTaxes Amount YTD Amount\nMN State Withholding 175.00 3,325.00\nPre-tax Amount YTD Amount\nHSA 80.00 1,520.00\n401(k) 330.00 6,270.00`,
+    { salary: "$85,800", state: "Minnesota", hsa: "$2,080", k401: "10%, traditional" },
+  ],
+  [
+    `${P8}Earnings Hours Current YTD\nRegular 80.00 3,300.00 62,700.00\nDouble time 4.00 330.00 330.00\nDeductions Current YTD\n401(k) 363.00 6,303.00`,
+    { salary: "$85,800" },
+  ],
+  [
+    `${P8}Earnings Hours Current YTD\nRegular 80.00 3,300.00 62,700.00\nDeductions Current YTD\nRoth IRA 200.00 3,800.00\n403(b) 330.00 6,270.00`,
+    { salary: "$85,800" },
+  ],
+  [`${P8}Earnings Current YTD\nTraining pay 3,300.00 6,600.00`, {}],
+  [`${P8}Earnings Current YTD\nSalary 3,300.00 62,700.00\nTransition pay 1,650.00 1,650.00`, {}],
+  [
+    `${P8}Earnings Current YTD\nSalary 3,300.00 62,700.00\nThis rate ends with your assignment on 09/30/2028`,
+    {},
+  ],
+  [
+    `${P8}Earnings Current YTD\nSalary 3,300.00 62,700.00\nDeductions Current YTD\n401(k) 330.00 5,000.00\n401(k) refund -330.00 -330.00`,
+    { salary: "$85,800" },
+  ],
+  [
+    `${P8}Earnings Current YTD\nSalary 3,300.00 62,700.00\nTaxes Current YTD\nState Income Tax (IL) 160.00 3,040.00\nFiling status: Married, withhold at single rate`,
+    { salary: "$85,800", state: "Illinois" },
+  ],
+  [
+    "Period 09/01/2028 - 09/30/2028\nPay Date 09/30/2028\nEarnings Current YTD\nBase Salary 11,000.00 99,000.00\nEmployer Benefits Current YTD\n401(k) Safe Harbor 330.00 2,970.00\nDeductions Current YTD\n401(k) 660.00 5,940.00",
+    { salary: "$132,000", k401: "6%, traditional" },
+  ],
 ];
 
 test("nothing wrong is ever offered", () => {
@@ -844,5 +949,5 @@ test("nothing wrong is ever offered", () => {
       right++;
     }
   // Leaving everything blank would pass the check above.
-  expect(right).toBeGreaterThanOrEqual(195);
+  expect(right).toBeGreaterThanOrEqual(215);
 });

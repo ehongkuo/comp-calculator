@@ -22,7 +22,7 @@ const HEADINGS: [Column, RegExp][] = [
   ["other", /(?:ytd|year[- ]to[- ]date) (?:hours|hrs|units)/y],
   [
     "ytd",
-    /(?:(?:ytd|year[- ]to[- ]date)(?: (?:amount|earnings|total))?|(?:amount|earnings) ytd)\b/y,
+    /(?:(?:ytd|year[- ]to[- ]date)(?: (?:amount|earnings|total))?|(?:amount|earnings) ytd(?! (?:amount|earnings|total)))\b/y,
   ],
   // Not the title "Hours and Earnings".
   [
@@ -97,7 +97,12 @@ function place(amounts: Cell[], { columns }: Table, hasPositions: boolean): Row[
     return near && (!next || next.gap > near.gap * 2 + 4) ? near.c : undefined;
   });
   if (chosen.includes(undefined) || new Set(chosen).size !== chosen.length) return null;
-  return Object.fromEntries(chosen.map((c, i) => [c?.kind, amounts[i]?.amount]));
+  const row: Row["amounts"] = Object.fromEntries(
+    chosen.map((c, i) => [c?.kind, amounts[i]?.amount]),
+  );
+  // The year so far includes this paycheck, so less than it means we have the columns wrong.
+  const isPossible = row.current == null || row.ytd == null || row.current <= row.ytd + 0.01;
+  return isPossible || (row.current ?? 0) <= 0 ? row : null;
 }
 
 const EMPLOYER =

@@ -40,7 +40,7 @@ function datesIn(text: string): Date[] {
 
 type Dates = { start?: Date; end?: Date; paid?: Date };
 const DATE_LABEL =
-  /(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay ?period/gi;
+  /(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay ?period|\bperiod(?=:? \d)/gi;
 /** Labels and dates pair up in order, in one line or with the dates in the line below. */
 function datesOf(lines: Line[]): Dates[] {
   return lines.flatMap(({ text }, i) => {
@@ -184,7 +184,7 @@ export function readPaystub(lines: Line[]): Reading {
   const soFar = perPaycheck ? sum(base, "ytd") / perPaycheck : 0;
   const isRepeated = isRepeating(soFar);
   const isShort =
-    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence|sabbatical|on leave|\braise\b|\bmerit\b|(?:rate|pay|salary) (?:change|increase)|new (?:rate|salary|pay)\b/i.test(
+    /unpaid|without pay|\blwop\b|partial|pro-?rat|final (?:pay|check)|terminat|first (?:pay|check)|severance|separation|furlough|leave of absence|sabbatical|on leave|\b(?:rate|salary)\b[^\t\n]{0,30}\b(?:ends?|until|through|effective)\b|\braise\b|\bmerit\b|(?:rate|pay|salary) (?:change|increase)|new (?:rate|salary|pay)\b/i.test(
       whole,
     );
   const isWhole =

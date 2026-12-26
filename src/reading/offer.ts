@@ -101,14 +101,14 @@ const LINK = new RegExp(
 );
 /** What can come after it: nothing, a pause, or how it's paid. Not "per certification" or "for the period". */
 const AFTER =
-  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:paid|payable|gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
+  /^[)\]"']*\s*(?:$|[.,;:)•|/-]|\((?:paid|payable|gross|usd|us|annual\w*|yearly|before|less|subject|the|which|\$|\d|[a-z -]*(?:hundred|thousand))\b|\(\$|(?:gross|usd|us|dollars|annual\w*|yearly|(?:per|a|an|each|every) (?:year|annum|month|hour|week|two weeks|pay ?period|pay ?check)|\/ ?(?:yr|year|mo|month|hr|hour)|semi|bi-?weekly|weekly|monthly|hourly|paid|payable|will be paid|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+))|subject|which|that|vest\w*|and(?! (?:under|over|below|above|less|more|up))|plus|with|effective|in (?:rsus?|restricted|stock|equity|cash|gross|base|annual)|of (?:your|base|annual|the|salary|eligible|gross|restricted|common|rsus?|company|target)|on (?:hire|joining|your)|upon|if|over|shares?|rsus?|units?|restricted|common|target|base|salary|bonus|based)\b)/i;
 
 /**
  * The rest of the sentence after an amount. A word we don't know could take some of it away or put it off, as in "offset
  * by your notice pay" or "from your third year".
  */
 const REST = new Set(
-  "yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
+  "effective yr mo hr annualized twice sixteen forty-eight being met meeting a an the and or but of to in on at by for from with as per plus also both each every all any this that these which it its is are be will shall have has been you your you'll we our us company company's employer year years yearly annual annually annum month months monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly quarter quarters quarterly day days hour hourly period periods paycheck paychecks payroll first one two three four twelve anniversary once equal equally installments instalments payable paid pay payment payments made regular normal standard customary schedule practices practice policy policies accordance pursuant subject less before gross applicable required usual tax taxes withholding withholdings deductions deduction law laws employment employed remain remaining continued continuing active service start starting starts begin beginning commencing commencement hire date join joining within after upon following when if leave repay must back rest over vest vests vesting vested thereafter base salary bonus bonuses signing sign-on sign one-time lump sum cash target targeted performance individual goals objectives results metrics based eligible participate receive earn get granted grant grants award awards awarded equity stock restricted unit units rsu rsus share shares common value valued worth total approximately approval approved board directors committee terms conditions plan program agreement agreements set forth described below above discretionary discretion guaranteed compensation package benefits benefit including include includes health medical dental vision insurance retirement 401 k match matching contributions paid-time-off vacation pto holiday holidays days' location office remote remotely role position title reporting report reports full-time exempt non-exempt usd dollars percent current so here's what".split(
     " ",
   ),
 );
@@ -184,6 +184,7 @@ function amountsIn(text: string): Amount[] {
 
 /** Paid again and again, so it isn't a total. How often it vests doesn't count. */
 const isRecurring = ({ before, after }: Amount) =>
+  /^ (?:\w+ )?vests? (?:each|every|per|annually|yearly)\b/i.test(after) ||
   /\b(?:annual\w*|yearly|every|each|per (?!share)|a (?:year|month|quarter)|refresh\w*|recurring)\b/i.test(
     `${before.replace(/.*[,;(]/, "").slice(-25)} ${after.replace(/\bvest.*/i, "")}`,
   );
@@ -202,8 +203,13 @@ const ELSEWHERE =
 /** A promise, said or as a heading. "You asked for a salary of" isn't one. */
 const PROMISE =
   /\b(?:will|shall|can|offer\w*|is|are|includes?|including|receive|get|granted|pay|paid|be|we|we're|plus|with|you'll)\b|'ll\b/i;
+/** Said of a group, as in "Executives receive". */
+const OTHERS =
+  /^(?:all |our |most |some |each |every )?(?!rsus|shares|units)[\w-]+(?:s|one|body|staff|people) (?:receives?|gets?|earns?|have|has|makes?|can|may|are (?:paid|eligible))\b/i;
 const isPromise = (text: string, mention: number) =>
-  PROMISE.test(text) || !/\b(?:[a-z]+ed|you|i|they|he|she)\b/i.test(text.slice(0, mention));
+  !OTHERS.test(text) &&
+  (PROMISE.test(text) ||
+    !/\b(?:(?!valued|restricted)[a-z]+ed|you|i|they|he|she)\b/i.test(text.slice(0, mention)));
 /** Starts a part of the letter about another job. It lasts until something says "we", "will" or "offer". */
 const OTHER_JOB =
   /\b(?:current|previous|prior|former|old|existing|present|last) (?:\w+ ){0,2}?(?:employer|job|role|company|position|package|pay|compensation|salary|firm)\b/i;
@@ -223,6 +229,7 @@ const OF_TARGETS =
 function isConditional(text: string, kind: Kind): boolean {
   let rest = text.replace(USUAL, " ");
   if (kind === "bonus" && /\btargets?\b/i.test(text)) rest = rest.replace(OF_TARGETS, " ");
+  if (kind === "salary") rest = rest.replace(/\bdiscretion\w*/gi, " ");
   // Stock always waits for something.
   if (kind === "stock") rest = rest.replace(/\b(?:after|upon|following|once|when)\b/gi, " ");
   return CONDITION.test(rest) || /\bmay\b/.test(rest);
@@ -259,7 +266,8 @@ function vestingYears(statements: string[]): number[] {
 }
 
 /** Words saying the numbers aren't the ones to go by. */
-const NOT_FINAL = /\b(?:typo|should (?:read|say)|superseded|corrected|draft|not final|error in)\b/i;
+const NOT_FINAL =
+  /\b(?:typo|should (?:read|say)|supersede[sd]?|corrected|correction|disregard|in error|draft|not final|error in)\b/i;
 
 export function readOffer(lines: Line[]): Reading {
   if (lines.some((l) => NOT_FINAL.test(l.text))) return { found: [], blank: [] };

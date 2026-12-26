@@ -526,3 +526,11 @@ test("pay we don't know leaves salary blank unless the hours show a full paychec
   expect(why(stub(""), "salary")).toMatch(/kind of pay/);
   expect(get(stub("80.00 "))).toMatchObject({ salary: "$104,000" });
 });
+
+test('under "Amount" and "YTD Amount", this paycheck is never the year so far', () => {
+  const stub = (heading: string) =>
+    `Pay period 09/04/2028 - 09/17/2028\nDescription ${heading}\nRegular 3,300.00 62,700.00\nNet pay 2,400.00 45,600.00`;
+  expect(get(stub("Amount YTD Amount"))).toMatchObject({ salary: "$85,800" });
+  // With the columns the wrong way round, neither amount can be trusted.
+  expect(why(stub("YTD Current"), "salary")).toMatch(/year so far/);
+});
