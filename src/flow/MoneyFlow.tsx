@@ -1,4 +1,12 @@
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type ToggleEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Problem } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
@@ -70,6 +78,30 @@ export type Editing = {
   last: Last | null;
   /** The next question, when there's no room for it beside the flow. */
   next: ReactNode;
+  /** How they were looking at it before, to start from. */
+  startView: View | null;
+  onView: (view: View) => void;
+};
+/** How they're looking at the numbers. None of it is saved. */
+export type View = {
+  /** 1 is the first year of the job, and 0 is the calendar year before it in the list, when there is one. */
+  year: number;
+  period: Period;
+  choseBars: boolean;
+  /** The highest share price they tried, in percent, which the picture has room for. */
+  highest: number;
+  showsAllGuesses: boolean;
+  /** The sections they opened below the picture. */
+  sections: readonly Section[];
+};
+type Section = "rates" | "table" | "how";
+const START: View = {
+  year: 1,
+  period: "month",
+  choseBars: false,
+  highest: 0,
+  showsAllGuesses: false,
+  sections: [],
 };
 type Props = { person: Person; job: Job; edit?: Editing | undefined };
 
@@ -112,20 +144,20 @@ const problemsIn = (person: Person, job: Job) => {
 /** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
 function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
   const { person, job, named, edit, base, missing } = props;
-  /** 1 is the first year of the job, and 0 is the calendar year before it in the list, when there is one. */
-  const [chosenYear, setYear] = useState(1);
+  const [view, setView] = useState(edit?.startView ?? START);
+  const { year: chosenYear, period, choseBars, highest } = view;
+  const look = (changes: Partial<View>) => setView((view) => ({ ...view, ...changes }));
+  const onView = edit?.onView;
+  useLayoutEffect(() => onView?.(view), [onView, view]);
   const first = base[0]?.isCalendar ? 0 : 1;
   const [wasFirst, setWasFirst] = useState(first);
   if (wasFirst !== first) {
     // Pay from an earlier job shows only in its calendar year, so go there when it's added.
     setWasFirst(first);
-    if (first === 0 || chosenYear === 0) setYear(first);
+    if (first === 0 || chosenYear === 0) look({ year: first });
   }
-  const [period, setPeriod] = useState<Period>("month");
   const [movedPrice, movePrice] = useState(0);
   const [chosenPrice, setPrice] = edit ? [edit.price, edit.onPrice] : [movedPrice, movePrice];
-  const [choseBars, setChoseBars] = useState(false);
-  const [highest, setHighest] = useState(0);
   const [tapped, setTapped] = useState<PartId | null>(null);
   const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
   const how = useRef<HTMLDetailsElement>(null);
@@ -231,6 +263,17 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       `Tap any part to ${isBars ? "see what it is" : "follow it"}.`
     );
 
+  const section = (name: Section) => ({
+    open: view.sections.includes(name),
+    onToggle: (e: ToggleEvent<HTMLDetailsElement>) => {
+      const { open } = e.currentTarget;
+      setView((view) => {
+        const others = view.sections.filter((s) => s !== name);
+        return { ...view, sections: open ? [...others, name] : others };
+      });
+    },
+  });
+
   const drawing = size && (
     <div className="money-flow-picture">
       {isBars ? (
@@ -272,16 +315,18 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
               compact={isPhone}
               onChange={(next) => {
                 animate();
-                setYear(next + first);
+                look({ year: next + first });
               }}
             />
           )}
-          {size && !isPhone && <ChartSwitch isBars={isBars} onChange={setChoseBars} />}
+          {size && !isPhone && (
+            <ChartSwitch isBars={isBars} onChange={(choseBars) => look({ choseBars })} />
+          )}
           <PeriodSwitch
             period={period}
             onChange={(next) => {
               stop();
-              setPeriod(next);
+              look({ period: next });
             }}
           />
         </div>
@@ -299,7 +344,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             onChange={(next) => {
               stop();
               setPrice(next);
-              setHighest((highest) => Math.max(highest, next));
+              look({ highest: Math.max(highest, next) });
             }}
           />
         )}
@@ -312,6 +357,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           guesses={guessed}
           year={year}
           isPhone={isPhone}
+          showsAll={view.showsAllGuesses}
+          onShowAll={() => look({ showsAllGuesses: true })}
           onTopic={edit.onTopic}
           onRules={() => {
             if (!how.current) return;
@@ -328,12 +375,12 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         )
       )}
       {limit && <p className="money-flow-quiet">{limit}</p>}
-      <RatesSection year={year} />
-      <details>
+      <RatesSection year={year} {...section("rates")} />
+      <details {...section("table")}>
         <summary>See these numbers as a table</summary>
         <Table flow={flow} period={period} />
       </details>
-      <details ref={how}>
+      <details ref={how} {...section("how")}>
         <summary>How we worked this out</summary>
         <ul>
           {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}

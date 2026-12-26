@@ -1,21 +1,25 @@
-import { type ComponentType, useState } from "react";
+import { type ComponentType, type ToggleEventHandler, useEffect, useState } from "react";
 import type { Year } from "./flow";
 
 /** The rates behind the taxes, and their sources. They load when it's opened, so the first load stays small. */
-export function RatesSection({ year }: { year: Year }) {
+export function RatesSection(props: {
+  year: Year;
+  open: boolean;
+  onToggle: ToggleEventHandler<HTMLDetailsElement>;
+}) {
+  const { year, open, onToggle } = props;
   const [Rates, setRates] = useState<ComponentType<{ year: Year }>>();
   const [hasFailed, setHasFailed] = useState(false);
-  const load = async () => {
+  useEffect(() => {
+    if (!open || Rates) return;
     setHasFailed(false);
-    try {
-      const { Rates } = await import("./Rates");
-      setRates(() => Rates);
-    } catch {
-      setHasFailed(true);
-    }
-  };
+    import("./Rates").then(
+      (loaded) => setRates(() => loaded.Rates),
+      () => setHasFailed(true),
+    );
+  }, [open, Rates]);
   return (
-    <details onToggle={(e) => e.currentTarget.open && !Rates && load()}>
+    <details open={open} onToggle={onToggle}>
       <summary>Tax rates and official sources</summary>
       {Rates && <Rates year={year} />}
       <p role="status" className="money-flow-quiet">
