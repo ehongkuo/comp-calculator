@@ -53,7 +53,9 @@ export function Questions({ form, asking, attempt = 0 }: Props) {
       );
     // A tax rate's field starts over with each state, along with anything half typed in it.
     const key = q.id === "rate" ? `rate ${answers.state}` : q.id;
-    return <NumberField key={key} q={q} value={answers[q.id]} attempt={attempt} asking={asking} />;
+    const answer = answers[q.id];
+    const value = answer === "max" ? (q.max?.fills ?? null) : answer;
+    return <NumberField key={key} q={q} value={value} attempt={attempt} asking={asking} />;
   });
 }
 
@@ -134,11 +136,14 @@ function NumberField(props: {
               {shownError}
             </p>
           )}
-          {q.hint && (
-            <p className="field-hint" id={`${id}-hint`}>
-              {q.hint}
-            </p>
-          )}
+          {/* "Max" changes the hint, and focus stays on the button, so it's read out. */}
+          <div aria-live={q.max && "polite"}>
+            {q.hint && (
+              <p className="field-hint" id={`${id}-hint`}>
+                {q.hint}
+              </p>
+            )}
+          </div>
         </>
       }
     >
@@ -170,6 +175,21 @@ function NumberField(props: {
         }}
       />
       {q.after && <span aria-hidden="true">{q.after}</span>}
+      {q.max && (
+        <button
+          type="button"
+          className="field-max"
+          data-on={q.max.isOn || undefined}
+          aria-label={`Max ${q.max.name}`}
+          onClick={() => {
+            setLeft(false);
+            setTyped(null);
+            change({ [q.id]: "max" });
+          }}
+        >
+          Max
+        </button>
+      )}
       {q.units && (
         <div className="field-units" role="radiogroup" aria-label={`${q.label}, unit`}>
           {q.units.options.map((o) => (
