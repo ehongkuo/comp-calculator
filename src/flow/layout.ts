@@ -15,6 +15,7 @@ const LEVEL = 84;
 /** Closer than this, there's no room for the level part and the curve. */
 const NEAREST = 176;
 const GAP = 8;
+const PASSING: PartId[] = ["matchSaved", "waiting", "planShares"];
 const GROUP = 20;
 /** How tall the largest total is drawn. */
 const TALLEST = 300;
@@ -80,13 +81,19 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
     used.out.set(a.id, left + height);
     used.in.set(b.id, right + height);
     const kind = PARTS[b.id].kind;
-    const rises = PARTS[a.id].side === "in" && b.y + right < a.y + left;
+    const passes = PASSING.includes(b.id);
+    // Rising through its own label, or falling through the one below it.
+    const isLevel = PARTS[a.id].side === "in" && (passes || b.y + right < a.y + left);
     return [
       {
         from: a.id,
         to: b.id,
         kind: kind === "taxes" || kind === "savings" ? kind : PARTS[a.id].kind,
-        path: ribbon(a.x + BAR, a.y + left, b.x, b.y + right, height, rises ? LEVEL * text : 0),
+        path: ribbon(a.x + BAR, a.y + left, b.x, b.y + right, height, {
+          level: isLevel ? LEVEL * text : 0,
+          // These pass the taxes on their way across, so they get clear above or below first, then run straight.
+          settled: first && passes ? x.taxes - GAP * text : b.x,
+        }),
       },
     ];
   });
@@ -94,11 +101,19 @@ export function layout(flow: Flow, width: number, most: number, text = 1): Layou
   return { boxes: [...boxes.values()], ribbons, height };
 }
 
-function ribbon(x1: number, y1: number, x2: number, y2: number, height: number, level: number) {
+/** Runs level first, curves, and is at its final height by `settled`. */
+function ribbon(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  height: number,
+  { level, settled }: { level: number; settled: number },
+) {
   const from = x1 + level;
-  const middle = (from + x2) / 2;
+  const middle = (from + settled) / 2;
   const n = (v: number) => v.toFixed(2);
   const curve = (a: number, b: number, end: number) =>
     `C${n(middle)},${n(a)} ${n(middle)},${n(b)} ${n(end)},${n(b)}`;
-  return `M${n(x1)},${n(y1)}H${n(from)}${curve(y1, y2, x2)}V${n(y2 + height)}${curve(y2 + height, y1 + height, from)}H${n(x1)}Z`;
+  return `M${n(x1)},${n(y1)}H${n(from)}${curve(y1, y2, settled)}H${n(x2)}V${n(y2 + height)}H${n(settled)}${curve(y2 + height, y1 + height, from)}H${n(x1)}Z`;
 }

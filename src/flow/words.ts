@@ -1,6 +1,7 @@
 import { type Assumption, type EarnedPay, type Problem, TAX_YEAR } from "../math/fromPay";
 import { surtaxStart } from "../math/massachusetts";
 import { paidFamilyLeave } from "../math/newYork";
+import { limits } from "../math/taxEngine";
 import type { Job, Person, Place, Step, Value } from "../model/pay";
 import { STATES } from "../model/states";
 import {
@@ -92,7 +93,16 @@ const isUnsure = (value: Value<unknown> | null) => !value || value.source === "a
 
 /** What someone can change when they tap a guess. */
 export type Topic =
-  "state" | "filing" | "stock" | "prices" | "sales" | "signOn" | "k401" | "hsa" | "age";
+  | "state"
+  | "filing"
+  | "stock"
+  | "prices"
+  | "sales"
+  | "signOn"
+  | "k401"
+  | "stockPlan"
+  | "hsa"
+  | "age";
 /** One thing we assumed: how to say it after "We assumed", and the amounts it makes a guess. */
 export type Guess = {
   text: string;
@@ -181,13 +191,28 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       "hsa",
     );
 
+  for (const p of job.pay)
+    if (
+      p.kind === "stockPurchasePlan" &&
+      p.discountPercent.source === "assumed" &&
+      has("purchasePlan")
+    )
+      ask(
+        "stockPlan",
+        "Stock plan discount",
+        `${p.discountPercent.value}%`,
+        `a ${p.discountPercent.value}% stock plan discount`,
+        "purchasePlan",
+        "planShares",
+      );
+
   const rates = typedRates(year);
   /** Other income is split between states, by when they moved. */
   const moves = changesState(year) && has("otherIncome") && has("state");
   const fromMath: Record<Assumption, () => void> = {
     // Age only changes how much someone is allowed to save.
     age30: () => {
-      if (year.limited.length) ask("age", "Your age", "30", "you’re 30");
+      if (year.limited.some((id) => id !== "matchSaved")) ask("age", "Your age", "30", "you’re 30");
       else if (has("k401") || has("afterTax401k") || has("hsa")) guess("you’re 30");
     },
     vestsAtGrantPrice: () =>
@@ -206,7 +231,21 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
       moves
         ? guess("your other income is from a spouse who moves too", "state", "payroll")
         : guess("your other income is a spouse’s pay", "payroll"),
-    purchasedSharesSoldRightAway: () => guess("stock plan shares are sold right away"),
+    purchasedSharesSoldRightAway: () =>
+      choices.whenPlanBuys.source === "assumed" &&
+      ask(
+        "stockPlan",
+        "Stock plan shares",
+        "Sold right away",
+        "stock plan shares are sold right away",
+        "cash",
+      ),
+    planPriceHolds: () =>
+      guess(
+        "the share price is the same when a stock plan period starts and ends",
+        "purchasePlan",
+        "planShares",
+      ),
     onePurchaseAYear: () => guess("one stock plan purchase a year", "purchasePlan"),
     splitBetweenStates: () =>
       moves &&
@@ -281,10 +320,19 @@ export function otherGuesses(list: Guess[]): string {
 }
 
 /** Says so when someone asked to save more than the rules allow. */
-export function limitText({ limited, flow }: Year): string | null {
-  if (!limited.length) return null;
+export function limitText({ limited, flow, planRefund }: Year): string | null {
   const stops = limited.map((id) => `${label(id, flow)} stops at ${dollars(flow.parts[id])}`);
-  return `${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`;
+  const texts = [
+    ...(stops.length
+      ? [`${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`]
+      : []),
+    ...(isShown(planRefund)
+      ? [
+          `A stock plan can sell you up to ${dollars(limits(TAX_YEAR).espp)} of shares a year, so ${dollars(planRefund)} comes back as cash.`,
+        ]
+      : []),
+  ];
+  return texts.join(" ") || null;
 }
 
 const stateEstimates: Assumption[] = [
@@ -312,7 +360,9 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
     bonus: "Paid in cash.",
     oneTimeCash: "Paid once, not every year.",
     otherIncome: "Income from outside this job, which changes how much tax is due.",
-    purchasePlan: "What shares sold for beyond the discounted price paid for them.",
+    purchasePlan: "What stock plan shares are worth beyond the discounted price paid for them.",
+    match: "Added by the employer for money put into the 401(k).",
+    matchSaved: "It goes straight into the 401(k), so it can’t be spent now.",
     fromSavings:
       "More goes out than comes in this year, so the rest has to come from somewhere else.",
     vesting: "Shares are taxed as pay on the day they arrive.",
@@ -347,6 +397,7 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
       ? "Social Security, Medicare, and the state’s family leave and insurance."
       : "Social Security, Medicare and any state insurance.",
     waiting: "Taken from paychecks for a stock purchase that happens next year.",
+    planShares: "Their full value on the day they’re bought, with tax due once they’re sold.",
     stock: isShown(parts.vesting - parts.stock)
       ? "What’s left after some shares are sold, worth more or less as the share price moves."
       : "Its value moves with the share price.",
@@ -452,9 +503,23 @@ export function notes(job: Job, year: Year): string[] {
     );
   if (year.assumptions.includes("age30"))
     list.push("Savings limits are the ones for a 30-year-old, since no age was entered.");
-  const employer = job.pay.some((p) => p.kind === "employerSavings");
+  if (has("match"))
+    list.push(
+      "The match is money for retirement, taxed when it’s taken out. Some employers take part of it back if someone leaves in the first few years.",
+    );
+  if (has("purchasePlan") || has("planShares"))
+    list.push(
+      has("planShares")
+        ? "Shares kept from a stock plan aren’t taxed until they’re sold, so that tax isn’t counted here."
+        : "The discount on stock plan shares sold right away owes income tax, but not Social Security or Medicare.",
+      "We assume a standard stock plan, which tax law calls a Section 423 plan. Others tax the discount like pay.",
+    );
+  const savings = job.pay.filter((p) => p.kind === "employerSavings");
+  const missing = joined([...(savings.some((p) => p.match401k) ? [] : ["401(k)"]), "HSA"]);
   list.push(
-    `Money an employer puts straight into a 401(k) or HSA ${employer ? "is left out here, but any tax on it is counted" : "isn’t included"}.`,
+    savings.some((p) => p.hsaYearly)
+      ? "Money an employer puts straight into an HSA is left out here, but any tax on it is counted."
+      : `Money an employer puts straight into ${missing === "HSA" ? "an HSA" : "a 401(k) or HSA"} isn’t included.`,
   );
   return list;
 }

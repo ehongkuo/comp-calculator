@@ -91,6 +91,32 @@ describe("savings limits, 2027 (Notice 2026-66, Rev. Proc. 2026-24)", () => {
     });
     expect(c.contributions.mega).toBeCloseTo(39500, 2);
   });
+  test("employer match stops at its limit, counts pay up to $375,000 and is never paid out", () => {
+    const match = { matchRate: 0.5, matchPercent: 0.06 };
+    const matched = (salary: number, traditional: number) =>
+      next({ salary, retirement: { traditional, ...match } });
+    // Half of the 9,000 that 6% of 150,000 allows, whether they put in 15,000 or 9,000. Half of 3,000 below that.
+    expect(matched(150000, 15000).contributions.employer).toBeCloseTo(4500, 2);
+    expect(matched(150000, 9000).contributions.employer).toBeCloseTo(4500, 2);
+    expect(matched(150000, 3000).contributions.employer).toBeCloseTo(1500, 2);
+    expect(matched(150000, 0).contributions.employer).toBe(0);
+    // Half of 6% of 375,000, not of 500,000.
+    expect(matched(500000, 25500).contributions.employer).toBeCloseTo(11250, 2);
+    // Not income, and not in the bank (26 USC 402(a), 3121(a)(5)).
+    const without = next({ salary: 150000, retirement: { traditional: 15000 } });
+    const withMatch = matched(150000, 15000);
+    expect(withMatch.taxes.total).toBeCloseTo(without.taxes.total, 2);
+    expect(withMatch.afterTaxCash).toBeCloseTo(without.afterTaxCash, 2);
+  });
+  test("a match can't take the plan past $75,000", () => {
+    const c = next({
+      salary: 375000,
+      retirement: { traditional: 25500, matchRate: 5, matchPercent: 0.06 },
+    });
+    // 5 times 22,500 is 112,500. 75,000 less their own 25,500 leaves 49,500.
+    expect(c.contributions.employer).toBeCloseTo(49500, 2);
+    expect(c.warnings).toContain("Employer contribution capped at 49,500.");
+  });
   test("employer HSA money uses up the $9,000 family limit", () => {
     const c = next({ hsa: { coverage: "family", employee: 9500, employer: 1500 } });
     expect(c.contributions.hsa).toBeCloseTo(7500, 2);
@@ -176,6 +202,34 @@ describe("stock purchase plan (Section 423, Publication 525)", () => {
     });
     expect(c.espp.lots[0]?.cost).toBeCloseTo(10000, 0);
     expect(c.espp.lots[0]?.shares).toBeCloseTo(10000 / 68, 1);
+  });
+  test("in 2027, when the price falls before the purchase: a lower price, and the same $25,000 limit", () => {
+    const fell = (salary: number) =>
+      pay(
+        {
+          taxYear: 2027,
+          salary,
+          espp: {
+            ...plan,
+            start: "2027-01-01",
+            periodMonths: 12,
+            offerPrice: 100,
+            purchasePrice: 60,
+            salePrice: 60,
+          },
+        },
+        2027,
+      );
+    // 10,000 buys at 85% of 60, which is 51 a share. The discount is 9 a share, and that's what is taxed.
+    const small = fell(100000);
+    expect(small.espp.lots[0]?.shares).toBeCloseTo(10000 / 51, 1);
+    expect(small.espp.ordinary).toBeCloseTo((10000 / 51) * 9, 0);
+    expect(small.espp.refunds).toBeCloseTo(0, 2);
+    // The limit counts shares at the 100 they started at: 250 shares cost 12,750, and the rest of 40,000 comes back.
+    const large = fell(400000);
+    expect(large.espp.lots[0]?.shares).toBeCloseTo(250, 6);
+    expect(large.espp.proceeds).toBeCloseTo(15000, 2);
+    expect(large.espp.refunds).toBeCloseTo(27250, 0);
   });
   test("a sale qualifies after 2 years from the offering and 1 from the purchase", () => {
     const lot = {

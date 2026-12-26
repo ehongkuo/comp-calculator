@@ -29,6 +29,11 @@ explaining it.
   made-up packages.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
+- **An employer match** goes straight from what comes in to the 401(k). It never touches cash pay, so it can't raise
+  take-home cash.
+- **Stock plan shares** are paid for from cash pay and the discount. Sold right away, only the discount comes in, and it
+  joins cash pay. The share price holds still during each purchase period, so a lower price buys more shares with the same
+  money.
 - **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still

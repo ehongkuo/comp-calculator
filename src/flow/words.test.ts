@@ -293,6 +293,62 @@ test("a guessed schedule marks the taxes it drives, and their total", () => {
   expect(marked(yearsOf(who, known)[0] as Year, known, who)).not.toContain("federal");
 });
 
+describe("a stock purchase plan and an employer match", () => {
+  const plan = (percent: Value<number>): Piece => ({
+    kind: "stockPurchasePlan",
+    id: "plan",
+    discountPercent: percent,
+    looksBack: assumed(true),
+    purchaseMonths: assumed([6, 12]),
+  });
+  const match: Piece = {
+    kind: "employerSavings",
+    id: "savings",
+    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+    hsaYearly: null,
+  };
+  const view = (what: Job, who: Person) => {
+    const year = yearsOf(who, what)[0] as Year;
+    return { year, assumed: assumedIn(year, what, who), notes: notes(what, year).join(" ") };
+  };
+  test("what's assumed about a plan is a guess until they say", () => {
+    const what = job({ pay: [salary, plan(assumed(15))] });
+    const who = choosing({ stockPurchasePercent: typed(10) });
+    const { year, assumed: said, notes: text } = view(what, who);
+    expect(said).toContain("a 15% stock plan discount");
+    expect(said).toContain("stock plan shares are sold right away");
+    expect(marked(year, what, who)).toEqual(
+      new Set(["federal", "state", "city", "taxes", "purchasePlan", "planShares", "cash"]),
+    );
+    expect(text).toContain("owes income tax, but not Social Security or Medicare");
+
+    const told = view(
+      job({ pay: [salary, plan(typed(10))] }),
+      choosing({ stockPurchasePercent: typed(10), whenPlanBuys: typed("keepAll") }),
+    );
+    expect(told.assumed).not.toMatch(/stock plan discount|sold right away/);
+    expect(told.assumed).toContain("the share price is the same when a stock plan period");
+    expect(told.notes).toContain("aren’t taxed until they’re sold");
+  });
+  test("money past the plan's yearly limit is said to come back", () => {
+    const who = choosing({ stockPurchasePercent: typed(15) });
+    const { year } = view(job({ pay: [salary, plan(typed(15))] }), who);
+    // 15% of 180,000 is 27,000, and 25,000 of shares cost 21,250.
+    expect(limitText(year)).toBe(
+      "A stock plan can sell you up to $25,000 of shares a year, so $5,750 comes back as cash.",
+    );
+  });
+  test("a match says it can't be spent now, and nothing says it's left out", () => {
+    const who = choosing({ percent401k: typed(10) });
+    const { year, notes: text } = view(job({ pay: [salary, match] }), who);
+    expect(say("matchSaved", year, who)).toContain("can’t be spent now");
+    expect(text).toContain("Some employers take part of it back");
+    expect(text).toContain("puts straight into an HSA isn’t included");
+    expect(text).not.toContain("401(k) or HSA isn’t");
+    expect(view(job(), who).notes).toContain("401(k) or HSA isn’t included");
+  });
+});
+
 test("explanations are two sentences at most", () => {
   const sentences = (text: string) => text.match(/[.!?](?=\s|$)/g)?.length ?? 0;
   const people = [

@@ -419,6 +419,16 @@ test.describe("hard cases", () => {
     await add(page, "Stock", STOCK, "200000");
     await add(page, "Sign-on cash", "Sign-on or relocation cash", "30000");
     await add(page, "401(k)", "Share of salary you put in", "30");
+    await button(page, "401(k) match").click();
+    await page.getByLabel("How much your employer adds").fill("50");
+    await page.getByLabel("Up to how much of your salary").fill("6");
+    await expectSound(page);
+    await button(page, "Done").click();
+    await button(page, "Stock purchase plan").click();
+    await page.getByLabel("Share of salary you put in").fill("10");
+    await page.getByRole("radio", { name: "Kept" }).check();
+    await expectSound(page);
+    await button(page, "Done").click();
     await add(page, "HSA", "What you put in, per year", "4000");
     await part(page, "Take-home cash").click();
     await page.getByLabel("Monthly spending").fill("5000");

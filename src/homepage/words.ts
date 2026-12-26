@@ -11,6 +11,14 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
   stock: { name: "Stock", intro: "Shares your employer gives you over time, also called RSUs." },
   signOn: { name: "Sign-on cash", intro: "One-time cash for joining or moving." },
   k401: { name: "401(k)", intro: "Retirement savings that come out of your paycheck." },
+  match: {
+    name: "401(k) match",
+    intro: "Money your employer adds to your 401(k) when you put in your own.",
+  },
+  stockPlan: {
+    name: "Stock purchase plan",
+    intro: "Company stock bought from your paycheck at a discount, also called an ESPP.",
+  },
   hsa: {
     name: "HSA",
     title: "Health savings account (HSA)",
@@ -26,7 +34,7 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
 
 /** What "Remove" takes away. */
 export const removeText = (form: Form) =>
-  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", spending: "spending" }[form as string] ?? NAMES[form].name}`;
+  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", stockPlan: "stock purchase plan", spending: "spending" }[form as string] ?? NAMES[form].name}`;
 
 /** The questions behind each part of the flow. Null when nothing there can be changed. */
 export const BEHIND: Record<PartId, Form | null> = {
@@ -34,7 +42,8 @@ export const BEHIND: Record<PartId, Form | null> = {
   bonus: "bonus",
   oneTimeCash: "signOn",
   otherIncome: null,
-  purchasePlan: null,
+  purchasePlan: "stockPlan",
+  match: "match",
   fromSavings: "shortfall",
   vesting: "stock",
   cashPay: null,
@@ -43,13 +52,15 @@ export const BEHIND: Record<PartId, Form | null> = {
   cash: "spending",
   deductions: null,
   k401: "k401",
+  matchSaved: "match",
   afterTax401k: "k401",
   hsa: "hsa",
   federal: "filing",
   state: "state",
   city: "state",
   payroll: null,
-  waiting: null,
+  waiting: "stockPlan",
+  planShares: "stockPlan",
   stock: "sales",
 };
 
@@ -61,6 +72,8 @@ export const PART_OF: Record<Form, PartId | null> = {
   stock: "vesting",
   signOn: "oneTimeCash",
   k401: "k401",
+  match: "match",
+  stockPlan: "purchasePlan",
   hsa: "hsa",
   prices: "vesting",
   sales: "stock",
@@ -92,6 +105,10 @@ export function answerText(form: Form, a: Answers): string {
       const extra = a.afterTax ? ` + ${dollars(a.afterTax)}` : "";
       return `${showNumber(a.k401 ?? 0, 3)}%${extra}`;
     }
+    case "match":
+      return `${showNumber(a.match, 3)}% up to ${a.matchUnit === "percent" ? `${showNumber(a.matchLimit, 3)}%` : dollars(a.matchLimit ?? 0)}`;
+    case "stockPlan":
+      return `${showNumber(a.plan, 3)}%`;
     case "hsa":
       return dollars(a.hsa ?? 0);
     case "prices":

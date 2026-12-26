@@ -39,7 +39,7 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 
 - **Tax situation:** filing status, age, other household income, and pay already earned elsewhere this year.
 - **Choices:** 401(k) percent and type, after-tax 401(k), HSA, stock purchase percent, and what happens to shares when
-  they vest. The job sets the limits, and the choice belongs to the person.
+  they vest or are bought through the plan. The job sets the limits, and the choice belongs to the person.
 - **Monthly spending**, if they want to see what's left over.
 
 ## Every value knows where it came from
