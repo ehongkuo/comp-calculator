@@ -1,4 +1,4 @@
-import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
+import type { IsoDate, Job, OrMax, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
 import { savingsFor } from "./mostSaved";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
@@ -346,22 +346,25 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       ? matchLimit.amount / 100
       : matchLimit.amount / matchedPay
     : 0;
-  const employerHsa = add(savings.map((s) => s.hsaYearly?.value ?? 0));
+  const employerHsa = add(savings.map((s) => s.hsaYearly?.value ?? 0)) * worked;
   const isFamily = choices.hsaCoverage.value === "family";
   const age = person.age?.value ?? 30;
-  // Yearly amounts, cut below to the months worked.
+  /** Typed amounts are for a full year, so they're cut to the months worked. */
+  const part = (yearly: OrMax) => (yearly === "max" ? yearly : yearly * worked);
+  const hsaMonths = 12 - Math.ceil(overlap(0, start, 0, 12));
   const saves = savingsFor({
     limits: l,
     age,
-    salary: salary / worked,
+    salary,
     percent401k: choices.percent401k.value,
-    afterTax: choices.afterTax401kYearly.value,
-    hsa: choices.hsaYearly.value,
+    afterTax: part(choices.afterTax401kYearly.value),
+    hsa: part(choices.hsaYearly.value),
     isFamily,
-    matchOn: (own) => Math.min(own, (matchedPay / worked) * matchPercent) * matchRate,
+    matchOn: (own) => Math.min(own, matchedPay * matchPercent) * matchRate,
     employerHsa,
+    hsaMonths,
   });
-  const ownContribution = saves.own401k * worked;
+  const ownContribution = saves.own401k;
   const deductions = (beforeTax: boolean) =>
     pieces("deduction")
       .filter((d) => d.beforeTax.value === beforeTax)
@@ -410,7 +413,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       traditional: choices.type401k.value === "traditional" ? ownContribution : 0,
       roth: choices.type401k.value === "roth" ? ownContribution : 0,
       megaEnabled: saves.afterTax > 0,
-      mega: saves.afterTax * worked,
+      mega: saves.afterTax,
       matchRate,
       matchPercent,
       // The person's 401(k) percent is of salary.
@@ -419,8 +422,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     },
     hsa: {
       coverage: isFamily ? "family" : "single",
-      employee: saves.hsa * worked,
-      employer: employerHsa * worked,
+      employee: saves.hsa,
+      employer: employerHsa,
+      eligibleMonths: choices.hsaYearly.value === "max" ? hsaMonths : 12,
     },
     benefits: { health: deductions(true), otherPosttax: deductions(false) },
     espp: plan,

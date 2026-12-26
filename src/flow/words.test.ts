@@ -277,6 +277,22 @@ describe("a yearly limit that cuts savings is named", () => {
     expect(text).toContain(`After-tax 401(k) stops at ${money(limit.total401k)}`);
     expect(text).toContain(`HSA stops at ${money(limit.hsaSingle)}`);
   });
+  test("Max in a year with an earlier job says what it counts", () => {
+    const years = (choices: Partial<Person["choices"]>, start = "2027-07-01") =>
+      yearsOf(
+        choosing(choices, { earnedElsewhere: typed({ taxYear: 2027, amount: 60000 }) }),
+        job({ start: typed(start) }),
+      ).map(limitText);
+    const max = typed("max" as const);
+    const [first, second] = years({ percent401k: max, hsaYearly: max });
+    expect(first).toBe(
+      "We used the full 2027 401(k) limits, up to what this job pays, as if nothing was saved at your earlier job. The HSA limit goes by the month, so it’s for 6 of 12 months.",
+    );
+    // The next year is a whole one.
+    expect(second).toBeNull();
+    expect(years({ hsaYearly: max }, "2027-11-15")[0]).toContain("1 of 12 months");
+    expect(years({ percent401k: typed(5), hsaYearly: typed(1000) })[0]).toBeNull();
+  });
   test("and nothing is said when nothing was cut", () => {
     expect(said({ percent401k: typed(5), hsaYearly: typed(1000) })).toBeNull();
   });

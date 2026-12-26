@@ -57,6 +57,9 @@ the same in both years.
 | Taxable part of a Roth conversion                                                    | [Form 8606 instructions](https://www.irs.gov/instructions/i8606)                                                                                                                                                                            |
 | HSA limits                                                                           | 2026: [Rev. Proc. 2025-19](https://www.irs.gov/pub/irs-drop/rp-25-19.pdf). 2027: [Rev. Proc. 2026-24](https://www.irs.gov/irb/2026-25_irb)                                                                                                  |
 | $1,000 more in an HSA from age 55, less what an employer puts in                     | [Publication 969](https://www.irs.gov/publications/p969)                                                                                                                                                                                    |
+| HSA limit by the month, for a plan held on the first of each                         | [26 USC 223(b)](https://www.law.cornell.edu/uscode/text/26/223)                                                                                                                                                                             |
+| No cut in 401(k) limits for joining partway through a plan's year                    | [26 CFR 1.415(j)-1(d)](https://www.law.cornell.edu/cfr/text/26/1.415(j)-1), [1.401(a)(17)-1(b)(3)(iii)(B)](https://www.law.cornell.edu/cfr/text/26/1.401(a)(17)-1)                                                                          |
+| All money going in can't pass pay from this job. Catch-up money isn't counted        | [26 CFR 1.415(c)-1](https://www.law.cornell.edu/cfr/text/26/1.415(c)-1)                                                                                                                                                                     |
 | Dependent care                                                                       | [26 USC 129](https://www.law.cornell.edu/uscode/text/26/129), [FTB conformity summary](https://www.ftb.ca.gov/about-ftb/data-reports-plans/Summary-of-Federal-Income-Tax-Changes/index.html)                                                |
 | Social Security wage limit                                                           | [SSA](https://www.ssa.gov/oact/cola/cbb.html). 2027: [Federal Register notice](https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt)                                                                          |
 | Medicare, extra Medicare                                                             | [Topic 751](https://www.irs.gov/taxtopics/tc751), [Topic 560](https://www.irs.gov/taxtopics/tc560)                                                                                                                                          |
@@ -185,6 +188,9 @@ In a **real tax year**:
   We don't know what that employer withheld, so `taxBalance` includes the tax on that pay.
 - **The first bonus** covers only the months worked before it.
 - **Yearly amounts,** such as HSA savings and deductions, are cut to the months worked.
+- **"Max" isn't cut the same way.** For a 401(k) it's the full limit, up to what this job pays that year. For an HSA it's
+  one twelfth of the limit for each month that begins at this job. We leave out the last-month rule, which allows the full
+  amount to someone who then keeps the health plan for a year.
 
 **Adding a state's rules:** its yearly tax goes in `stateYear` and its withholding in `supplementalStateRate`
 (`taxEngine.ts`), its paychecks in `withholdIncomeTax` (`payrollCalendar.ts`), and whether it taxes pay after someone

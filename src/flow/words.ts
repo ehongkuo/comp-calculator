@@ -388,11 +388,20 @@ export function otherGuesses(list: Guess[]): string {
 }
 
 /** Says so when someone asked to save more than the rules allow. */
-export function limitText({ limited, flow, planRefund, cutByMatch }: Year): string | null {
+export function limitText(year: Year): string | null {
+  const { limited, flow, planRefund, cutByMatch, most, taxYear } = year;
   const stops = limited.map((id) => `${label(id, flow)} stops at ${dollars(flow.parts[id])}`);
   const texts = [
     ...(stops.length
       ? [`${new Intl.ListFormat("en-US").format(stops)} a year, the most allowed.`]
+      : []),
+    ...(most?.has401k
+      ? [
+          `We used the full ${taxYear} 401(k) limits, up to what this job pays, as if nothing was saved at your earlier job.`,
+        ]
+      : []),
+    ...(most?.hsaMonths != null && most.hsaMonths < 12
+      ? [`The HSA limit goes by the month, so it’s for ${most.hsaMonths} of 12 months.`]
       : []),
     ...(isShown(cutByMatch)
       ? [

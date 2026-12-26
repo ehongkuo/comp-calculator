@@ -37,6 +37,7 @@ export function maxOf(id: CanMax, a: Answers): Max {
     isFamily,
     matchOn: (own) => (Math.min(own, matchLimit, pay) * (a.match ?? 0)) / 100,
     employerHsa: 0,
+    hsaMonths: 12,
   });
 
   if (id === "k401") {
@@ -59,15 +60,25 @@ export function maxOf(id: CanMax, a: Answers): Max {
   }
   if (id === "afterTax") {
     const whole = mostInPlan(l, salary);
+    const share = a.k401 === "max" ? 100 : (a.k401 ?? 0);
+    const own = Math.min((share * salary) / 100, most401k(l, age, salary));
+    // Their pay runs out before the limit does, so the match has nothing to do with it.
+    const isPay = saves.afterTax >= salary - own;
     const limit =
-      whole < l.total401k
-        ? `your ${dollars(whole)} salary, the most the IRS allows you,`
+      isPay || whole < l.total401k
+        ? `your ${dollars(salary)} salary`
         : `the ${TAX_YEAR} IRS limit of ${dollars(whole)}`;
+    const hasMatch = !isPay && !!a.match && !!a.matchLimit;
+    // Without this, the amounts don't seem to add up from age 50.
+    const extra =
+      !isPay && own > l.deferral
+        ? `, not counting the ${dollars(own - l.deferral)} extra from age 50`
+        : "";
     return {
       name: "after-tax 401(k)",
       isOn,
       fills: Math.floor(saves.afterTax),
-      says: `What’s left of ${limit} after your 401(k)${a.match && a.matchLimit ? " and its match" : ""}. Your plan may allow less.`,
+      says: `What’s left of ${limit} after your 401(k)${hasMatch ? " and its match" : ""}${extra}. Your plan may allow less.`,
     };
   }
   return {
