@@ -577,6 +577,96 @@ test("the headline and the flow agree on the stock they keep", async ({ page }) 
   await expect(page.locator("#money-flow-title")).toContainText(`You keep ${amount} of $1,670`);
 });
 
+test("a typed share price replaces one they tried, with the slider or the button", async ({
+  page,
+}) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "192000");
+  const slider = page.getByRole("slider", { name: "Share price" });
+  const edit = page.getByRole("button", { name: /Edit share price$/ });
+  await button(page, "Try 30% lower").click();
+  await expect(part(page, "vesting")).toContainText("$2,800");
+  // Looking without typing keeps it.
+  await edit.click();
+  await button(page, "Done").click();
+  await expect(part(page, "vesting")).toContainText("$2,800");
+  await edit.click();
+  await field(page, "Share price today").fill("45");
+  await field(page, "Share price when it was granted").fill("80");
+  await button(page, "Done").click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "$45");
+  await expect(part(page, "vesting")).toContainText("$2,250");
+  await slider.focus();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", "$40.50, 10% lower");
+  await edit.click();
+  await field(page, "Share price today").fill("60");
+  await button(page, "Done").click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "$60");
+  await expect(part(page, "vesting")).toContainText("$3,000");
+});
+
+test("a new grant starts at its own price", async ({ page }) => {
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await button(page, "Try 30% lower").click();
+  await part(page, "vesting").click();
+  await button(page, "Remove stock").click();
+  await expect(part(page, "vesting")).toHaveCount(0);
+  await add(page, "Stock", STOCK, "200000");
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "At grant");
+  await expect(part(page, "vesting")).toContainText("$4,170");
+});
+
+test("every group of questions keeps Done on screen beside the flow", async ({ page }) => {
+  test.skip(isPhone(page), "Phones have them over the bottom of the screen");
+  test.slow();
+  await fullJob(page);
+  await open(page, "401(k) match");
+  await field(page, "How much your employer adds").fill("50");
+  await field(page, "Up to how much of your salary").fill("6");
+  await button(page, "Done").click();
+  await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  const done = button(page, "Done");
+  const ways = await page
+    .locator(".answers [data-edit], [data-part], [data-topic], [data-type-price]")
+    .evaluateAll((all) =>
+      (all as HTMLElement[]).flatMap(({ dataset }) =>
+        dataset.edit
+          ? `.answers [data-edit="${dataset.edit}"]`
+          : dataset.part
+            ? `[data-part="${dataset.part}"]`
+            : dataset.topic
+              ? `[data-topic="${dataset.topic}"]`
+              : "[data-type-price]",
+      ),
+    );
+  expect(ways.length).toBeGreaterThan(20);
+  const opened = new Set<string>();
+  for (const [width, height] of [
+    [1280, 720],
+    [1440, 740],
+    [1280, 440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const way of ways) {
+      const where = `${way} at ${width} by ${height}`;
+      await page.locator(way).click();
+      if (!(await done.count())) {
+        // Some parts only explain themselves.
+        await page.keyboard.press("Escape");
+        continue;
+      }
+      opened.add((await editor(page).getByRole("heading").first().textContent()) ?? "");
+      await expect(done, where).toBeInViewport({ ratio: 1 });
+      await done.focus();
+      await expect(done, where).toBeInViewport({ ratio: 1 });
+      await done.click();
+    }
+  }
+  expect(opened.size).toBeGreaterThan(8);
+});
+
 test("a share price can be typed from beside the slider", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "192000");

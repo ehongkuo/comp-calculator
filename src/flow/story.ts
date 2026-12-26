@@ -85,10 +85,12 @@ function tellPay({ job, year, next, missing }: Told): Said {
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
   const by = (id: PartId) => now[id] - price.was[id];
   const moved = `${Math.abs(price.change)}% ${price.change < 0 ? "lower" : "higher"}`;
-  const compare = (id: PartId) => (by(id) === 0 ? "about the same" : less(by(id)));
+  // The two amounts the title adds up, so neither "Stock you keep" nor take-home seems to disagree with it.
+  const [stock, cash] = [by("stock"), takeHome(now) - takeHome(price.was)];
+  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
   return {
-    title: `With shares ${moved}, you keep ${less(by("vesting") - by("taxes"))} ${per(period)}`,
-    text: `Stock is worth ${compare("vesting")} and taxes are ${compare("taxes")}.`,
+    title: `With shares ${moved}, you keep ${less(stock + cash)} ${per(period)}`,
+    text: `That’s ${parts.filter(Boolean).join(" and ") || "too little to show"}.`,
   };
 }
 

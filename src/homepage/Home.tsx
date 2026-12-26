@@ -8,7 +8,15 @@ import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { SiteNotes } from "../SiteNotes";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
-import { type Form, has, needsRate, PIECES, remove, type StateAnswers } from "./answers";
+import {
+  type Answers,
+  type Form,
+  has,
+  needsRate,
+  PIECES,
+  remove,
+  type StateAnswers,
+} from "./answers";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
@@ -64,10 +72,10 @@ export function Home() {
     setPriceLatest(true);
     setPrice(change);
   };
-  const onChange = (form: Form) => {
+  const onChange = (form: Form, typed: (keyof Answers)[]) => {
     setPriceLatest(false);
     // A price they typed replaces one they tried. Other answers leave it where it is.
-    if (form === "prices") setPrice(0);
+    if (typed.includes("price") || typed.includes("grantPrice")) setPrice(0);
     setChanged(form);
   };
   const asking = useAnswers(byState, setByState, onChange);
@@ -75,6 +83,8 @@ export function Home() {
   const isWide = useIsWide();
   /** A salary alone replaces the sample. */
   const isOwn = answers.salary != null;
+  // The price they tried was for the stock they removed. Any they add next starts at its own.
+  if (price && !has("stock", answers)) setPrice(0);
   /** State tax is in the numbers. */
   const hasState = answers.state != null && !(needsRate(answers.state) && answers.rate == null);
   const last = useMemo((): Last | null => {
@@ -120,6 +130,8 @@ export function Home() {
     const before = lastOpen.current;
     lastOpen.current = open;
     if (open && open !== before) {
+      // The answers may have been scrolled.
+      editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>("input[type=text]");
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
@@ -131,6 +143,8 @@ export function Home() {
         const element = document.querySelector<HTMLElement>(place);
         if (!element) continue;
         element.focus({ preventScroll: true });
+        if (element.closest(".home-side") && wide.matches)
+          element.scrollIntoView({ block: "nearest" });
         break;
       }
     }

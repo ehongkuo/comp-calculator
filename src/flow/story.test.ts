@@ -170,9 +170,16 @@ describe("what the last answer did", () => {
   test("a lower share price comes first, and is compared with today's", () => {
     const what = job("CA", salary(150000), stock);
     const last: [Added, Person, Job] = ["stock", person, job("CA", salary(150000))];
-    const { story } = told(person, what, { last, price: -30 });
+    const { story, now } = told(person, what, { last, price: -30 });
+    const before = told(person, what, { last }).now;
     expect(story.title).toMatch(/^With shares 30% lower, you keep \$[\d,]+ less a month$/);
-    expect(story.text).toContain("Stock is worth $1,250 less");
+    // The title's amount is what the flow's stock and cash changed by, together.
+    const stockLess = before.stock - now.stock;
+    const cashLess = takeHome(before) - takeHome(now);
+    expect(stockLess).toBeGreaterThan(0);
+    expect(story.title).toContain(`${money(stockLess + cashLess)} less`);
+    expect(story.text).toContain(`${money(stockLess)} less in stock`);
+    expect(story.text).toMatch(/ and \$[\d,]+ (less|more) in cash\.$/);
     // The title is the one comparison. A second one beside take-home could point the other way.
     expect(story.note).toBeNull();
   });

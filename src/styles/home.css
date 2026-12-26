@@ -57,11 +57,36 @@
   }
 }
 
-/* The questions stay beside the flow only when all of them fit, so Tab never reaches one below the screen. */
-@media (min-width: 65em) and (min-height: 45em) {
+/* The questions stay beside the flow, and scroll on their own when they're taller than the space for them. */
+@media (min-width: 65em) {
   .home .home-side {
+    /* Space for focus outlines, which scrolling would cut off. */
+    --edge: var(--space-8);
     position: sticky;
-    top: calc(var(--bar) + var(--space-16));
+    top: calc(var(--bar, 0px) + var(--space-16) - var(--edge));
+    /* Its place on the page before anything scrolls. */
+    max-height: calc(100vh - 6.5rem);
+    margin: calc(-1 * var(--edge));
+    padding: var(--edge);
+    overflow: auto;
+    /* Tab stops above the row of buttons that stays at the bottom. */
+    scroll-padding: var(--edge) 0 5rem;
+  }
+
+  .home .editor-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--edge));
+    margin-bottom: calc(-1 * var(--edge));
+    padding: var(--space-8) 0 var(--edge);
+    background: var(--color-page);
+  }
+
+  .home .field + .editor-actions {
+    margin-top: var(--space-16);
+  }
+
+  .home .editor .add-pay {
+    margin-top: calc(var(--space-24) + var(--edge));
   }
 }
 

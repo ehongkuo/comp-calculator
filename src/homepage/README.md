@@ -21,7 +21,8 @@ The questions, beside the [money flow](../flow/README.md) they change.
 
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
-- **A share price they tried stays** until they type one. The headline is about whichever came last, that or an answer.
+- **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
+- **Beside the flow, tall questions scroll on their own,** and "Done" stays on screen.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.
