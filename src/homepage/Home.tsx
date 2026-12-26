@@ -4,6 +4,7 @@ import type { PartId } from "../flow/flow";
 import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
+import { ReadPay } from "../reading/ReadPay";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { SiteNotes } from "../SiteNotes";
 import { usePay } from "../storage/usePay";
@@ -330,6 +331,13 @@ export function Home() {
           ) : (
             <MoneyFlow person={samplePerson} job={sampleJob} />
           )}
+          <ReadPay
+            onAdded={() => {
+              // Several answers at once, so the headline is about all their pay, at the price it has now.
+              setPrice(0);
+              setChanged(null);
+            }}
+          />
         </div>
         {!isWide && <div className="home-after">{listed}</div>}
       </div>

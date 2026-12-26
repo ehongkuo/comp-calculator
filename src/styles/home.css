@@ -366,9 +366,14 @@
   background-color: color-mix(in srgb, var(--color-control) 8%, var(--color-surface));
 }
 
-.home-foot {
+.home-foot,
+.read-pay {
   color: var(--color-text-quiet);
   font-size: var(--text-14);
+}
+
+.read-pay {
+  margin-top: var(--space-16);
 }
 
 .home-link {
