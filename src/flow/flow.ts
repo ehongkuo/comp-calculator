@@ -7,6 +7,7 @@ import {
   type Problem,
   TAX_YEAR,
 } from "../math/fromPay";
+import { monthsInto } from "../math/places";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
 import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
@@ -126,6 +127,61 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     });
   }
   return { ok: true, years };
+}
+
+/** Why state tax isn't in the numbers yet: no state, or one that needs their own rate. */
+export type NoStateTax = "state" | "rate";
+/**
+ * The years of a job that may not have a state yet, or its rate. Until it does, they leave state tax out, and
+ * `missing` says why. `shown` is the job behind the numbers.
+ */
+export function yearsSoFar(
+  person: Person,
+  job: Job,
+  priceChange = 0,
+): Years & { missing: NoStateTax | null; shown: Job } {
+  const years = flowYears(person, job, priceChange);
+  const isAboutState = (p: Problem) =>
+    p.kind === "unsupportedState" || (p.kind === "missing" && p.what === "state");
+  if (years.ok || !years.problems.every(isAboutState))
+    return { ...years, missing: null, shown: job };
+  const shown = { ...job, places: [NO_STATE_TAX] };
+  const missing = years.problems.some((p) => p.kind === "unsupportedState") ? "rate" : "state";
+  return { ...flowYears(person, shown, priceChange), missing, shown };
+}
+/** Texas taxes no pay and takes nothing from paychecks, which leaves federal tax only. It's never named or saved. */
+const NO_STATE_TAX: Place = {
+  state: { value: "TX", source: "assumed" },
+  taxRatePercent: null,
+  livesInNewYorkCity: null,
+  start: null,
+};
+
+/**
+ * What they keep of $1,000 more in cash that year, as cash, savings or stock. `at` is 0 for year 1. Null when it can't be
+ * worked out, or when they move partway through, since it would depend on which side of the move it's paid.
+ */
+export function keepOfNext(
+  person: Person,
+  job: Job,
+  at: number,
+  priceChange = 0,
+  isCalendar = false,
+): number | null {
+  const start = job.start?.value ?? "";
+  const year = isCalendar ? Number(start.slice(0, 4)) : TAX_YEAR;
+  const translated = isCalendar ? fromPayTaxYear(person, job, year) : fromPay(person, job, at + 1);
+  if (!translated.ok) return null;
+  const { input } = translated;
+  // Paid as the year of the job begins, and earned then, so no state they left before has a part of it.
+  const date = isCalendar ? start : `${year}-01-01`;
+  const paidAt = monthsInto(date, year);
+  if (input.places?.some((p) => p.from > paidAt && p.from < 12)) return null;
+  const keep = (more: number) => {
+    const cashPayments = [...(input.cashPayments ?? []), ...(more ? [{ date, amount: more }] : [])];
+    return more - calculatePay(atPrice({ ...input, cashPayments }, 1 + priceChange)).taxes.total;
+  };
+  return Math.round((keep(1000) - keep(0)) / 10) * 10;
 }
 
 /** The same job, with every guess about New York City turned the other way. */
@@ -332,6 +388,10 @@ export function trace(flow: Flow, id: PartId): Set<PartId> {
 
 export type Period = "month" | "year";
 export type Amounts = Record<PartId, number> & { total: number };
+/** Cash that reaches the bank account, before any spending. Below zero when savings and taxes take more than the cash. */
+export const takeHome = (a: Record<PartId, number>) => a.cash + a.spending - a.fromSavings;
+/** What comes in without money taken from savings, since that isn't pay. Matches `income`, rounded. */
+export const totalPay = (a: Amounts) => a.total - a.fromSavings;
 
 /** The rounded amounts to show. What comes in, and where it goes, each add up to the same total exactly. */
 export function amounts(flow: Flow, period: Period): Amounts {

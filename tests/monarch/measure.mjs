@@ -72,7 +72,13 @@ export async function measure(page, story, url = "/", change = undefined) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
   const add = async (piece, label, value) => {
-    await page.getByRole("button", { name: piece, exact: true }).click();
+    // It's either the one suggested next, as "Add stock", or in the list behind "Add something else".
+    const suggested = page.getByRole("button", { name: `Add ${piece}` });
+    if (await suggested.count()) await suggested.click();
+    else {
+      await page.getByRole("button", { name: "Add something else" }).click();
+      await page.getByRole("button", { name: piece, exact: true }).click();
+    }
     await page.getByLabel(label).first().fill(value);
     await page.getByRole("button", { name: "Done" }).click();
   };

@@ -3,17 +3,18 @@ import { flushSync } from "react-dom";
 import type { PartId } from "../flow/flow";
 import { MoneyFlow } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
-import { fromPay } from "../math/fromPay";
+import type { Last } from "../flow/story";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { usePay } from "../storage/usePay";
 import "../styles/home.css";
-import { AddPay } from "./AddPay";
-import { type Form, has, PIECES, type StateAnswers } from "./answers";
-import { DatesAndMoves, DatesRows, MovesAfter } from "./DatesAndMoves";
+import { type Form, has, needsRate, PIECES, remove, type StateAnswers } from "./answers";
+import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
 import { DatesEditor } from "./DatesEditor";
 import { type DatesForm, formFor, isNew } from "./dates";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
+import { NextQuestion } from "./NextQuestion";
+import type { Next } from "./next";
 import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
@@ -51,23 +52,44 @@ const LISTED: Form[] = [
   "age",
 ];
 
+/** How far "Drop it 30%" moves the share price. */
+const DROP = -30;
+
 export function Home() {
   const { record } = usePay();
+  const { person } = record;
   const [job] = record.jobs;
   const [byState, setByState] = useState<StateAnswers>({});
-  const asking = useAnswers(byState, setByState);
+  const [price, setPrice] = useState(0);
+  const [tried, setTried] = useState<ReadonlySet<Next>>(new Set());
+  const didTry = (id: Next) => setTried((all) => new Set(all).add(id));
+  /** What their latest answer was about. */
+  const [changed, setChanged] = useState<Form | null>(null);
+  const onChange = (form: Form) => {
+    // The headline is about what they just answered, not a price they tried before.
+    setPrice(0);
+    setChanged(form);
+  };
+  const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
   const isWide = useIsWide();
-  /** The sample stays until both are answered. */
-  const isOwn = answers.salary != null && answers.state != null;
-  const isReady = useMemo(
-    () => isOwn && job != null && fromPay(record.person, job).ok,
-    [isOwn, job, record],
-  );
+  /** A salary alone replaces the sample. */
+  const isOwn = answers.salary != null;
+  /** State tax is in the numbers. */
+  const hasState = answers.state != null && !(needsRate(answers.state) && answers.rate == null);
+  const last = useMemo((): Last | null => {
+    const added = changed && (ABOUT_STOCK.includes(changed) ? "stock" : changed);
+    if (!job || !added || !has(added, answers)) return null;
+    if (added === "state") return { added, person, job: { ...job, places: [] } };
+    if (!isPiece(added)) return null;
+    const without = remove(record, added);
+    const [other] = without.jobs;
+    return other ? { added, person: without.person, job: other } : null;
+  }, [record, person, job, changed, answers]);
 
   const [open, setOpen] = useState<Open | null>(null);
   /** The first two questions stay put until they move on to something else. */
-  const [movedOn, setMovedOn] = useState(isOwn);
+  const [movedOn, setMovedOn] = useState(isOwn && hasState);
   const [wasSample, setWasSample] = useState(!isOwn);
   const [clearing, setClearing] = useState<Clearing>("idle");
   const [about, setAbout] = useState<About | null>(null);
@@ -79,6 +101,9 @@ export function Home() {
     if (!job) {
       // Cleared, here or in another tab. Nothing they typed stays behind, saved or not.
       setByState({});
+      setChanged(null);
+      setPrice(0);
+      setTried(new Set());
       setVisit(visit + 1);
     }
   }
@@ -90,10 +115,10 @@ export function Home() {
 
   const editor = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const last = useRef<Open | null>(null);
+  const lastOpen = useRef<Open | null>(null);
   useLayoutEffect(() => {
-    const before = last.current;
-    last.current = open;
+    const before = lastOpen.current;
+    lastOpen.current = open;
     if (open && open !== before) {
       const field = editor.current?.querySelector<HTMLInputElement>(
         "[data-first], input[type=text]",
@@ -103,7 +128,11 @@ export function Home() {
       (first ?? heading.current)?.focus({ preventScroll: true });
       first?.select?.();
     } else if (!open && before) {
-      const places = [before.from, `[data-edit="${before.form}"]`, "[data-edit]", ".basics input"];
+      const row = before.dates
+        ? `[data-dates^="${before.dates.kind}"]`
+        : `[data-edit="${before.form}"]`;
+      const more = before.dates ? ["[data-more]"] : [];
+      const places = [before.from, row, ...more, "[data-edit]", ".basics input"];
       for (const place of places) {
         const element = document.querySelector<HTMLElement>(place);
         if (!element) continue;
@@ -165,14 +194,26 @@ export function Home() {
     setOpen(next);
   };
   const edit = (form: Form, from: string) => {
-    const isAdding = PIECES.some((p) => p === form) && !has(form, answers);
+    const isAdding = isPiece(form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
   const openDates = (dates: DatesForm, from: string, part: PartId | null = null) =>
     show({ form: null, dates, part, isAdding: isNew(record, dates), from });
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
-  const asksBasics = !movedOn || !isReady;
+  /** Where the answer is, at the top of the picture. */
+  const result = useRef<HTMLDivElement>(null);
+  const showResult = () => {
+    const { top } = result.current?.getBoundingClientRect() ?? { top: 0 };
+    if (top < 0 || top > innerHeight / 2) scrollBy({ top: top - FOCUS_OUTLINE, behavior: calm() });
+  };
+  const close = () => {
+    setOpen(null);
+    // On phones the next question sits below the picture, so what it changed is out of sight above.
+    if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
+  };
+
+  const asksBasics = !movedOn || !hasState;
   const basics = asksBasics && !open && (
     <form
       key={`basics ${visit}`}
@@ -185,7 +226,7 @@ export function Home() {
   );
   const listed = !asksBasics && (
     <section key="answers" className="answers">
-      <h2>Your pay</h2>
+      <h2 className="visually-hidden">Your pay</h2>
       <ul>
         {(["salary", "state", ...LISTED.filter((f) => has(f, answers))] as Form[]).map((form) => (
           <li key={form}>
@@ -202,13 +243,21 @@ export function Home() {
       </ul>
     </section>
   );
-  const dates = isReady && <DatesAndMoves key="dates" record={record} onOpen={openDates} />;
-  const adds = isReady && <AddPay key="adds" answers={answers} onAdd={add} />;
-  const foot = (
-    <footer key="foot" className="home-foot">
-      <p>These are estimates, not advice.</p>
-      <SavedData step={clearing} setStep={setClearing} />
-    </footer>
+  const asks = isOwn && !open && (
+    <NextQuestion
+      key="next"
+      answers={answers}
+      tried={tried}
+      onAdd={add}
+      dates={hasState ? offers(record) : []}
+      onDates={openDates}
+      onDropPrice={() => {
+        didTry("price");
+        setMovedOn(true);
+        setPrice(DROP);
+        showResult();
+      }}
+    />
   );
   const panel = open && (
     <div key="editor" ref={editor}>
@@ -218,7 +267,12 @@ export function Home() {
           form={open.dates}
           about={open.part && about}
           heading={heading}
-          onClose={() => setOpen(null)}
+          onClose={close}
+          onChange={() => {
+            // The headline goes back to their pay as a whole.
+            setPrice(0);
+            setChanged(null);
+          }}
         />
       ) : (
         <Editor
@@ -231,7 +285,12 @@ export function Home() {
           setByState={setByState}
           onAdd={(form) => edit(form, "[data-add]")}
           after={open.form === "state" && <MovesAfter record={record} onOpen={openDates} />}
-          onClose={() => setOpen(null)}
+          onClose={close}
+          onChange={onChange}
+          onNone={() => {
+            didTry("stock");
+            setOpen(null);
+          }}
         />
       )}
     </div>
@@ -241,20 +300,18 @@ export function Home() {
     <main className="home" data-own={isOwn || undefined} data-editing={!!open || undefined}>
       <header>
         <h1>See where your pay goes</h1>
-        <p className="home-quiet home-intro">
-          Follow every dollar of a job you have or one you’re considering.
-        </p>
+        <p className="home-quiet home-intro">Your salary is enough to start.</p>
         <SaveProblem />
       </header>
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
         <div className="home-side">
-          {isWide ? (panel ?? [basics, listed, adds, foot]) : [basics, adds, panel]}
+          {isWide ? (panel ?? [basics, listed, asks]) : [basics, panel]}
         </div>
-        <div className="home-result" data-arrived={(isOwn && wasSample) || undefined}>
+        <div className="home-result" ref={result} data-arrived={(isOwn && wasSample) || undefined}>
           {isOwn && job ? (
             <MoneyFlow
-              person={record.person}
+              person={person}
               job={job}
               edit={{
                 part: open?.part ?? null,
@@ -276,29 +333,37 @@ export function Home() {
                   else edit(topic, from);
                 },
                 onAbout: setAbout,
+                price,
+                onPrice: (change) => {
+                  didTry("price");
+                  setPrice(change);
+                },
+                last,
+                next: !isWide && asks,
               }}
             />
           ) : (
             <MoneyFlow person={samplePerson} job={sampleJob} />
           )}
-          {isWide && dates}
         </div>
-        {!isWide && (
-          <div className="home-after">
-            {listed}
-            {dates}
-            {foot}
-          </div>
-        )}
+        {!isWide && <div className="home-after">{listed}</div>}
       </div>
+      <footer className="home-foot">
+        <p>These are estimates, not advice.</p>
+        <SavedData step={clearing} setStep={setClearing} />
+      </footer>
       <p className="visually-hidden" role="status">
-        {isReady && wasSample && "The sample is gone. These are your numbers."}
+        {isOwn && wasSample && "The sample is gone. These are your numbers."}
       </p>
     </main>
   );
 }
 
 const FOCUS_OUTLINE = 8;
+const ABOUT_STOCK: Form[] = ["prices", "sales"];
+const isPiece = (form: Form): form is (typeof PIECES)[number] => PIECES.some((p) => p === form);
+const calm = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches ? ("auto" as const) : ("smooth" as const);
 
 /** On phones the questions cover the bottom of the screen, so move what they change above them. */
 function keepInView(covered: number, isPart: boolean) {
@@ -308,6 +373,5 @@ function keepInView(covered: number, isPart: boolean) {
   const { top, height } = shown.getBoundingClientRect();
   const room = innerHeight - covered;
   const by = part ? Math.max(top + Math.min(height, 80) + 16 - room, Math.min(0, top - 16)) : top;
-  const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (Math.abs(by) > 1) scrollBy({ top: by, behavior: isCalm ? "auto" : "smooth" });
+  if (Math.abs(by) > 1) scrollBy({ top: by, behavior: calm() });
 }

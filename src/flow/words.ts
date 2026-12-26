@@ -46,6 +46,15 @@ export const percent = (value: number, flow: Flow) =>
 /** "Sep 1, 2026". */
 export const dateText = (date: IsoDate) =>
   utcDate(date).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+/** A part's percent of the pay. Null for money from savings, and what it helps cover, since that isn't pay. */
+export function share(id: PartId, flow: Flow): string | null {
+  const usesSavings =
+    id === "fromSavings" ||
+    (isShown(flow.parts.fromSavings) && (id === "cashPay" || id === "spending"));
+  if (usesSavings) return null;
+  const text = percent(flow.parts[id], flow);
+  return text === "0%" ? "<1%" : text;
+}
 
 export const stateName = (code: string) => STATES[code] ?? code;
 const isIn =
@@ -303,9 +312,20 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
   };
   for (const a of year.assumptions) fromMath[a]();
   guess(rulesText(year));
+  // Living in the city is a whole tax of its own, so it's never behind "Show more".
+  const isPlace = ({ asks }: Guess) => !!asks && ["state", "move", "earlier"].includes(asks.topic);
+  list.sort((a, b) => Number(isPlace(b)) - Number(isPlace(a)));
   // The total is as much of a guess as the taxes in it.
   for (const g of list) if (g.marks.some((id) => TAXES.includes(id))) g.marks.push("taxes");
   return list;
+}
+
+/** Where "estimate" goes. A mark on a total covers its parts, so a part has its own only when its total has none. */
+export function estimates(list: Guess[]): Set<PartId> {
+  const marks = new Set(list.flatMap((g) => g.marks));
+  if (marks.has("taxes")) for (const id of TAXES) marks.delete(id);
+  if (marks.has("vesting")) marks.delete("stock");
+  return marks;
 }
 
 /** The guesses no one can change by tapping, in one sentence for "How we worked this out". */
@@ -351,8 +371,19 @@ function payrollText({ payrollStates }: Year): string {
   return `Social Security, Medicare, and ${own}.`;
 }
 
+/** How often sign-on cash is paid. It can be split between years. */
+export function whenPaid(job: Job): string {
+  const steps = job.pay.flatMap((p) => (p.kind === "oneTimeCash" ? p.payments.value : []));
+  const years = new Set(steps.map((s) => Math.floor(s.monthsAfterStart / 12))).size;
+  if (steps.length < 2) return "Paid once, not every year.";
+  return years > 1 ? `Paid in ${years} years, not every year.` : "Paid in parts, in one year only.";
+}
+
 /** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
-export function explain(id: PartId, { year, shown, period, person, whose }: Explained): string {
+export function explain(
+  id: PartId,
+  { job, year, shown, period, person, whose }: Explained,
+): string {
   const { flow, places, taxYear } = year;
   const { parts, links } = flow;
   const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
@@ -368,7 +399,7 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
     bonus: "Paid in cash.",
-    oneTimeCash: "Paid once, not every year.",
+    oneTimeCash: whenPaid(job),
     earlierJob: `What an earlier job paid in ${taxYear}, before taxes.`,
     otherIncome: "Income from outside this job, which changes how much tax is due.",
     purchasePlan: "What shares sold for beyond the discounted price paid for them.",
@@ -412,13 +443,12 @@ export function explain(id: PartId, { year, shown, period, person, whose }: Expl
       ? "What’s left after some shares are sold, worth more or less as the share price moves."
       : "Its value moves with the share price.",
   };
-  // Money from savings isn't pay, so what it helps cover isn't a share of pay.
-  const usesSavings =
-    id === "fromSavings" || (isShown(parts.fromSavings) && (id === "cashPay" || id === "spending"));
-  const share = usesSavings ? "" : `, ${percent(parts[id], flow)} of ${whose} ${pool(flow)}`;
-  return `${amount(shown[id], period)} ${per(period)}${share}. ${why[id]}`;
+  const part = share(id, flow);
+  const ofPay = part ? `, ${part} of ${whose} ${pool(flow)}` : "";
+  return `${amount(shown[id], period)} ${per(period)}${ofPay}. ${why[id]}`;
 }
 export type Explained = {
+  job: Job;
   year: Year;
   shown: Amounts;
   period: Period;
@@ -427,15 +457,6 @@ export type Explained = {
 };
 /** Other income isn't pay from this job, so the total needs another name. */
 export const pool = (flow: Flow) => (isShown(flow.parts.otherIncome) ? "income" : "pay");
-
-/** What the share price slider changed, using the amounts on screen. */
-export function priceEffect(change: number, now: Amounts, before: Amounts, period: Period) {
-  const difference = (id: PartId) => {
-    const by = now[id] - before[id];
-    return by === 0 ? "about the same" : `${dollars(Math.abs(by))} ${by < 0 ? "less" : "more"}`;
-  };
-  return `With the share price ${change > 0 ? `${change}% higher` : `${-change}% lower`}, stock is worth ${difference("vesting")} ${per(period)} and taxes are ${difference("taxes")}.`;
-}
 
 /** `prices` are the ones before the change. Grants can each have their own. */
 export function priceText(prices: number[], change: number) {

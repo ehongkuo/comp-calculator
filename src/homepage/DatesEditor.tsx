@@ -38,6 +38,8 @@ export function DatesEditor(props: {
   about: About | null;
   heading: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
+  /** One of their answers changed. */
+  onChange: () => void;
 }) {
   const { onClose, heading } = props;
   const { record } = usePay();
@@ -110,6 +112,7 @@ export function DatesEditor(props: {
   };
   const save = (entry: Entry) => {
     payStore.update((latest) => writeDates(latest, form, entry));
+    props.onChange();
     if (form.kind === "move") setForm({ kind: "move", move: entry.place });
   };
   const leave = (id: DraftId) => (input: HTMLInputElement) => {
@@ -217,6 +220,7 @@ export function DatesEditor(props: {
               className="home-link"
               onClick={() => {
                 payStore.update((latest) => removeDates(latest, form));
+                props.onChange();
                 onClose();
               }}
             >

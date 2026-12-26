@@ -46,6 +46,7 @@ function yearsOf(who: Person, what: Job): Year[] {
 }
 const say = (id: PartId, year: Year, who = person) =>
   explain(id, {
+    job: job(),
     year,
     shown: amounts(year.flow, "month"),
     period: "month",

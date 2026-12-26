@@ -64,31 +64,17 @@ export function DatesRows({ record, onOpen }: Props) {
   return <Rows rows={rows} onOpen={onOpen} />;
 }
 
-/** Offers what they haven't added. It sits below the picture, since most people don't need it. */
-export function DatesAndMoves({ record, onOpen }: Props) {
+/** What they haven't said, for the list behind "Add something else". Most people don't need any of it. */
+export function offers(record: PayRecord): { name: string; form: DatesForm }[] {
   const { start, moves, earlier } = readDates(record);
-  const offers: [string, DatesForm][] = [
-    ...(start ? [] : [["Start date", { kind: "start" }] as [string, DatesForm]]),
-    [moves.length ? "Another move" : "A move to another state", { kind: "move", move: null }],
-    ...(earlier ? [] : [["Pay from an earlier job", { kind: "earlier" }] as [string, DatesForm]]),
+  return [
+    ...(start ? [] : [{ name: "Start date", form: { kind: "start" } } as const]),
+    {
+      name: moves.length ? "Another move" : "A move to another state",
+      form: { kind: "move", move: null },
+    },
+    ...(earlier ? [] : [{ name: "Pay from an earlier job", form: { kind: "earlier" } } as const]),
   ];
-  return (
-    <section className="add-pay dates-and-moves">
-      <h2>Starting or moving partway through a year?</h2>
-      <div>
-        {offers.map(([name, form]) => (
-          <button
-            key={form.kind}
-            type="button"
-            data-dates-add={form.kind}
-            onClick={() => onOpen(form, `[data-dates-add="${form.kind}"]`)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 /** Any moves after the first state, and a way to add one, below the question about that state. */

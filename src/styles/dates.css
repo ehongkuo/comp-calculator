@@ -1,14 +1,4 @@
 /* Start date, moves and earlier pay. The rest of their look comes from home.css. */
-.home-result > .dates-and-moves {
-  margin-top: var(--space-32);
-}
-
-.home-result > .dates-and-moves h2 {
-  font-size: var(--text-20);
-  font-weight: var(--weight-semibold);
-  line-height: 1.3;
-}
-
 .field-box > input[type="date"] {
   appearance: none;
   text-align: left;

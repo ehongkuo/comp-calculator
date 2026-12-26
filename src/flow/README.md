@@ -7,7 +7,7 @@ Where one job's money goes, as a diagram on larger screens and bars on phones.
 ```
 
 It works out everything from those two, and saves nothing. When something needed is missing, it says what instead of
-showing numbers. A job with the id `SAMPLE_JOB_ID` is labeled as a sample, and has no controls or list of guesses.
+showing numbers. On someone's own page a missing state is different: see the rules. A job with the id `SAMPLE_JOB_ID` is labeled as a sample, and has no controls or list of guesses.
 
 Pass `edit` to open questions from it. Then tapping a part or a guess tells the screen what to ask, instead of only
 explaining it.
@@ -15,9 +15,11 @@ explaining it.
 | File                                      | Does                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `flow.ts`                                 | Turns each year of the job into parts and links, traces a part, and rounds the amounts |
+| `story.ts`                                | The headline: what they'd keep of more pay, or what the last thing they added did      |
 | `layout.ts`                               | Places the parts and ribbons of the diagram                                            |
 | `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
+| `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |
 | `YearDates.tsx`                           | The real dates a year covers, and any move in it                                       |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
@@ -35,6 +37,11 @@ explaining it.
 - **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes
   nothing from paychecks.
 - **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
+- **The three totals** use the same amounts as the flow, for the same year, period and share price.
+- **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.
+- **"Your next $1,000"** is that much more cash, run through the same math, for the chosen year and share price.
+  In the year of a move it isn't shown, since it would depend on which side of the move the money is paid.
+- **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point.
