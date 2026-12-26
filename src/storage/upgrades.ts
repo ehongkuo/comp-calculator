@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 3;
+export const VERSION = 4;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -25,6 +25,8 @@ export const UPGRADES: Record<number, Upgrade> = {
       })),
     })),
   }),
+  // Savings can be "max" as well as an amount. Amounts mean what they did.
+  3: (older) => older,
 };
 
 type Details = Record<string, unknown>;

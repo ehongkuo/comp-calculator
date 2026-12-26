@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
-import { parseNumber, showNumber } from "../homepage/questions";
-import { answerText } from "../homepage/words";
+import { parseNumber } from "../homepage/questions";
+import { answerText, share401k } from "../homepage/words";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm } from "./confirm";
 import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
@@ -260,9 +260,12 @@ function replaces({ id, answers }: Found, now: Answers): string | null {
   if (id === "k401") {
     if (now.k401 == null) return null;
     const type = now.k401Type === "roth" ? "Roth" : "traditional";
-    return `Replaces ${showNumber(now.k401, 3)}%, ${type}${now.k401Type ? "" : " (our guess)"}`;
+    return `Replaces ${share401k(now.k401)}, ${type}${now.k401Type ? "" : " (our guess)"}`;
   }
-  if (id === "afterTax") return now.afterTax ? `Replaces ${dollars(now.afterTax)}` : null;
+  if (id === "afterTax")
+    return now.afterTax
+      ? `Replaces ${now.afterTax === "max" ? "the most allowed" : dollars(now.afterTax)}`
+      : null;
   const form = FORMS[id];
   return form && has(form, now) ? `Replaces ${answerText(form, now)}` : null;
 }

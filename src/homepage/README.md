@@ -14,6 +14,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `useAnswers.ts`    | Saves each answer to the latest record, and holds the ones that can't be saved yet |
 | `answers.ts`       | Turns the saved record into answers, and answers back into the record              |
 | `matchAndPlan.ts`  | The 401(k) match and stock purchase plan: answers, saving and questions            |
+| `most.ts`          | What "Max" fills in for savings, and which IRS limit that is                       |
 | `value.ts`         | Keeps where each answer came from                                                  |
 | `words.ts`         | Names, and which questions sit behind each part of the flow                        |
 
@@ -41,6 +42,8 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
+- **"Max" is saved as "max", not an amount,** so it follows the age, match, salary and HSA cover. Typing an amount
+  replaces it. The hint names the limit it used, for a full year.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
 - **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
