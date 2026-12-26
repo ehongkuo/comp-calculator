@@ -968,7 +968,7 @@ test.describe("a 401(k) match", () => {
       page.getByText("At most $4,000 a year from your employer, with both steps."),
     ).toBeVisible();
     await button(page, "Done").click();
-    await page.getByRole("radio", { name: "Yearly" }).check({ force: true });
+    await button(page, "Yearly").click();
     for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$4,000");
     await page.reload();
     await part(page, "match").click();
