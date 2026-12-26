@@ -513,6 +513,47 @@
   text-align: right;
 }
 
+/* The rates behind each tax, and links to check them */
+.flow-rates {
+  padding-bottom: var(--space-16);
+}
+
+.flow-rates section {
+  margin-top: var(--space-24);
+}
+
+.flow-rates h3 {
+  font-size: var(--text-16);
+  font-weight: var(--weight-semibold);
+}
+
+.flow-rates table {
+  margin: var(--space-8) 0;
+}
+
+.flow-rates td {
+  padding-left: var(--space-16);
+  vertical-align: top;
+}
+
+.flow-rates ul {
+  padding: 0;
+  list-style: none;
+}
+
+.flow-rates li {
+  margin: 0;
+}
+
+.flow-rates a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+  text-underline-offset: 3px;
+}
+
 .money-flow tr:last-child > * {
   border-top: 1px solid var(--color-line);
   font-weight: var(--weight-semibold);

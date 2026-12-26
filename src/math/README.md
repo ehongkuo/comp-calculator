@@ -33,6 +33,8 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
+| `bill.ts`                                   | The rates that made up each tax, for showing                           |
+| `officialSources.ts`                        | The official page behind each rate the app shows                       |
 | `taxSources.ts`                             | Splits the tax bill across salary, bonus and stock                     |
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 

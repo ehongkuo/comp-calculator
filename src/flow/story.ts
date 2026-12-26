@@ -4,6 +4,7 @@ import {
   type Flow,
   income,
   isShown,
+  type Next,
   type NoStateTax,
   type PartId,
   type Period,
@@ -35,7 +36,7 @@ export type Told = {
   price: { change: number; was: Amounts } | null;
   last: { added: Added; was: Amounts } | null;
   /** What they keep of $1,000 more. */
-  next: number | null;
+  next: Next | null;
   missing: NoStateTax | null;
 };
 
@@ -75,11 +76,21 @@ function tellPay({ job, year, next, missing }: Told): Said {
   const text = {
     state: "Choose your state to add its tax.",
     rate: `Enter ${stateName(job.places[0]?.state.value ?? "")}’s rate to add its tax.`,
-    none: "A raise is taxed on top of what you already make.",
+    none: (next && nextTaxes(next)) ?? RAISE,
   }[missing ?? "none"];
   return next == null
     ? { title: overall.slice(0, -1), text }
-    : { title: `You’d keep ${dollars(next)} of your next $1,000`, text: `${overall} ${text}` };
+    : { title: `You’d keep ${dollars(next.kept)} of your next $1,000`, text: `${overall} ${text}` };
+}
+
+const RAISE = "A raise is taxed on top of what you already make.";
+/** Why they'd keep less of the next $1,000 than of their pay overall. Null when it can't be said simply. */
+function nextTaxes({ kept, federal, state, city, payroll }: Next): string | null {
+  const taxes = Object.entries({ federal, state, city, payroll }).filter(([, tax]) => tax);
+  // State tax can lower federal tax, which is too much to explain here.
+  if (!taxes.length || taxes.some(([, tax]) => tax < 0)) return null;
+  const parts = taxes.map(([name, tax]) => `${dollars(tax)} ${name}`);
+  return `The other ${dollars(1000 - kept)} is tax at your top rates: ${parts.join(", ")}.`;
 }
 
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
@@ -193,9 +204,17 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
       const parts = added
         .filter(([value]) => value > 0)
         .map(([value, kind], i) => `${dollars(value)}${i ? "" : ` ${often}`} in ${kind}`);
+      // The title is about the next $1,000, so explain that. What the state took is beside take-home.
+      const pay = tellPay(told);
+      const next = told.next && nextTaxes(told.next);
+      if (next)
+        return {
+          title: pay.title,
+          text: parts.length ? pay.text : `${add} no income tax. ${next}`,
+        };
       const federal = was.federal - now.federal;
       return {
-        title: tellPay(told).title,
+        title: pay.title,
         text: !parts.length
           ? `${add} no income tax.`
           : `${add} ${new Intl.ListFormat("en-US").format(parts)}.${federal > 0 ? ` It lowers federal tax by ${dollars(federal)}.` : ""}`,

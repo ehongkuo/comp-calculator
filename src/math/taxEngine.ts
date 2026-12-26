@@ -1,3 +1,4 @@
+import { type Bill, bracketLines, type TaxLine, totalOf, withoutEmpty } from "./bill";
 import { bracketRows, brackets } from "./brackets";
 import {
   FAMILY_MEDICAL_LEAVE_RATE,
@@ -321,7 +322,7 @@ function stateYear(
     };
     const shortGain = Number(from.shortGain) || 0,
       longGain = Number(from.longGain) || 0;
-    const { tax, taxable, deduction } = massachusettsTax(
+    const { tax, taxable, deduction, lines } = massachusettsTax(
       {
         regular: own - Math.max(0, shortGain + longGain),
         payrollTaxes: [fica.own * of("wages"), fica.spouse * of("spouse")],
@@ -334,7 +335,8 @@ function stateYear(
       t.bracketGrowth,
       t.stateDeduction,
     );
-    return { state: t.state, tax, share, agi: own, taxable, deduction, brackets: [] };
+    const bill = { taxable, deduction, lines };
+    return { state: t.state, tax, share, agi: own, taxable, deduction, brackets: [], bill };
   }
   const newYork = t.state === "NY" ? newYorkBrackets(status, year) : null;
   const deduction = Math.max(
@@ -347,16 +349,39 @@ function stateYear(
   const rate = clamp(t.customStateRate, 0, 1);
   const ends = caBracketEnds.map((v) => v * people);
   let tax = 0;
-  if (t.state === "custom") tax = taxable * rate;
-  if (newYork) tax = newYorkTax(wholeTaxable, whole, status, year) * share;
+  /** The tax on the whole year's income. */
+  let lines: TaxLine[] = [];
+  /** More tax on only this state's part. */
+  const more: TaxLine[] = [];
+  if (t.state === "custom") {
+    tax = taxable * rate;
+    lines = [{ kind: "flat", rate, on: wholeTaxable, tax: wholeTaxable * rate }];
+  }
+  if (newYork) {
+    const wholeTax = newYorkTax(wholeTaxable, whole, status, year);
+    tax = wholeTax * share;
+    lines = bracketLines(bracketRows(wholeTaxable, newYork.ends, newYork.rates));
+    lines.push({ kind: "takenBack", rate: null, on: null, tax: wholeTax - totalOf(lines) });
+  }
   if (isCa) {
     // Each person's credit shrinks by $6 for every $2,500, or part of it, of federal income past the start.
     const over = Math.max(0, federalIncome - caCreditPhaseoutStart[status] * growth);
     const credit = Math.max(0, caExemptionCredit * growth - 6 * Math.ceil(over / 2500)) * people;
-    tax =
-      (brackets(wholeTaxable, ends, caRates, growth) - credit) * share +
-      Math.max(0, taxable - 1000000) * 0.01;
+    const beforeCredit = brackets(wholeTaxable, ends, caRates, growth);
+    const past = Math.max(0, taxable - 1000000);
+    tax = (beforeCredit - credit) * share + past * 0.01;
+    lines = bracketLines(bracketRows(wholeTaxable, ends, caRates, growth));
+    // It can't take the tax below zero.
+    const used = Math.min(credit, beforeCredit);
+    lines.push({ kind: "personalCredit", rate: null, on: null, tax: -used });
+    more.push({ kind: "highIncome", rate: 0.01, on: past, from: 1000000, tax: past * 0.01 });
   }
+  const toShare = (share - 1) * totalOf(lines);
+  const bill = {
+    taxable: wholeTaxable,
+    deduction,
+    lines: [...lines, { kind: "part" as const, rate: share, on: null, tax: toShare }, ...more],
+  };
   return {
     state: t.state,
     // A credit one state doesn't use can't lower another state's tax.
@@ -372,6 +397,7 @@ function stateYear(
         : t.state === "custom"
           ? bracketRows(taxable, [], [rate])
           : [],
+    bill,
   };
 }
 
@@ -396,12 +422,20 @@ function wholeYearWork(income: Partial<Income>): Work {
  * runs New York's family leave, so it isn't counted as a state tax that federal law lets people deduct.
  */
 function contributions(state: TaxSettings["state"], work: Work, year: number, wageLimit: number) {
-  const none = { total: 0, spouse: 0, deductible: 0 };
+  const none = { total: 0, spouse: 0, deductible: 0, lines: [] as TaxLine[] };
   if (state === "MA") {
     const on = (pay: number) => FAMILY_MEDICAL_LEAVE_RATE * Math.min(pay, wageLimit);
     const spouse = on(work.spouse);
     const total = on(work.job + work.otherJob) + spouse;
-    return { total, spouse, deductible: total };
+    const lines: TaxLine[] = [
+      {
+        kind: "massachusettsLeave",
+        rate: FAMILY_MEDICAL_LEAVE_RATE,
+        on: total / FAMILY_MEDICAL_LEAVE_RATE,
+        tax: total,
+      },
+    ];
+    return { total, spouse, deductible: total, lines };
   }
   if (state !== "NY") return none;
   const { rate, most } = paidFamilyLeave(year);
@@ -414,8 +448,20 @@ function contributions(state: TaxSettings["state"], work: Work, year: number, wa
     disability(work.otherJob, work.otherJobMonths) +
     spouseDisability;
   const spouseLeave = leave(work.spouse);
+  const allLeave = leave(work.job) + leave(work.otherJob) + spouseLeave;
+  const lines: TaxLine[] = [
+    { kind: "newYorkLeave", rate, on: null, most, tax: allLeave },
+    {
+      kind: "newYorkDisability",
+      rate: DISABILITY.rate,
+      on: null,
+      most: DISABILITY.mostPerYear,
+      tax: deductible,
+    },
+  ];
   return {
-    total: leave(work.job) + leave(work.otherJob) + spouseLeave + deductible,
+    lines,
+    total: allLeave + deductible,
     spouse: spouseLeave + spouseDisability,
     deductible,
   };
@@ -489,9 +535,10 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     : t.state === "NY" && t.newYorkCity
       ? { income, months: 12 }
       : undefined;
-  const city = inCity
+  const cityTax = inCity
     ? newYorkCityTax(stateAgi("NY", inCity.income), inCity.months, magi, status, t.stateDeduction)
-    : 0;
+    : null;
+  const city = cityTax?.tax ?? 0;
   state += city;
   const fedEnds = published.bracketEnds[status];
   const topBracketStart = fedEnds.at(-1) ?? Infinity;
@@ -561,9 +608,70 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const federalBrackets = bracketRows(taxable, fedEnds, federalRates, f);
   const capitalBrackets = bracketRows(taxableLong, cgEnds, [0, 0.15, 0.2], f, taxable);
   const stateBrackets = income.states ? [] : (byState[0]?.brackets ?? []);
+  const socialSecurityPay = Math.min(w, l.ssBase) + Math.min(spouse, l.ssBase);
+  const extraFrom = l.additionalMedicare[status];
+  const bills = [
+    {
+      id: "federal" as const,
+      state: null,
+      taxable: taxable + taxableLong,
+      deduction,
+      isItemized: limitedItemized > l.federalDeduction[status],
+      lines: [
+        ...bracketLines(federalBrackets),
+        ...bracketLines(capitalBrackets, "gains"),
+        { kind: "minimumTax" as const, rate: null, on: null, tax: amt },
+        { kind: "investmentTax" as const, rate: 0.038, on: niit / 0.038, tax: niit },
+      ],
+    },
+    ...byState.map((s) => ({
+      ...s.bill,
+      id: "state" as const,
+      state: s.state,
+      isItemized: false,
+      lines: [
+        ...s.bill.lines,
+        { kind: "otherStateCredit" as const, rate: null, on: null, tax: -s.credit },
+      ],
+    })),
+    ...(cityTax ? [cityTax.bill] : []),
+    {
+      id: "payroll" as const,
+      state: null,
+      taxable: null,
+      deduction: 0,
+      isItemized: false,
+      lines: [
+        { kind: "socialSecurity" as const, rate: 0.062, on: socialSecurityPay, tax: ss },
+        { kind: "medicare" as const, rate: 0.0145, on: w + spouse, tax: medicare },
+        {
+          kind: "extraMedicare" as const,
+          rate: 0.009,
+          on: Math.max(0, w + spouse - extraFrom),
+          from: extraFrom,
+          tax: additionalMedicare,
+        },
+        {
+          kind: "californiaDisability" as const,
+          rate: caSdiRate(t, year),
+          on: insured,
+          tax: insured * caSdiRate(t, year),
+        },
+        ...taken.flatMap((c) => c.lines),
+      ],
+    },
+  ].map(
+    (bill): Bill => ({
+      ...bill,
+      pretax: pretax + payrollDed + hsa,
+      lines: withoutEmpty(bill.lines),
+    }),
+  );
   const audit = {
     year,
     settings: t,
+    /** The rates behind each tax. */
+    bills,
     income: { ...income },
     federalAgi: magi,
     stateAgi: byState.reduce((n, s) => n + s.agi, 0),
