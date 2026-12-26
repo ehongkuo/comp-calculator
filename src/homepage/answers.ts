@@ -155,19 +155,34 @@ function writeSchedule(old: Value<Step[]> | undefined, a: Arrives): Value<Step[]
   if (old && vesting === "own" && before.grantYears === grantYears) return old;
   return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS))));
 }
+/** Notes how the grant arrives over this many years, along with the last split of their own. */
+function noteYears(a: Answers, before: StateAnswers): StateAnswers {
+  if (!a.grantYears) return before;
+  const yearly = a.yearly ?? before[a.grantYears]?.yearly ?? null;
+  return { ...before, [a.grantYears]: { vesting: a.vesting, yearly } };
+}
 /** Another number of years. Going back to one brings back how the grant arrived then. */
 export function chooseYears(
   a: Answers,
   grantYears: GrantYears,
   before: StateAnswers,
 ): [Arrives, StateAnswers] {
-  const known = a.grantYears
-    ? { ...before, [a.grantYears]: { vesting: a.vesting, yearly: a.yearly } }
-    : before;
+  const known = noteYears(a, before);
   // One year has nothing to ask, so it says nothing of a longer one.
   const kept = a.grantYears === "1" || isNamed(a.vesting) ? null : a.vesting;
-  const fresh = { vesting: grantYears === "1" ? ("even" as const) : kept, yearly: null };
-  return [{ ...fresh, ...known[grantYears], grantYears }, known];
+  const { vesting = grantYears === "1" ? "even" : kept } = known[grantYears] ?? {};
+  const yearly = vesting === "own" ? (known[grantYears]?.yearly ?? null) : null;
+  return [{ grantYears, vesting, yearly }, known];
+}
+/** Another way for the grant to arrive. Going back to a split of their own brings back its percents. */
+export function chooseVesting(
+  a: Answers,
+  vesting: Vesting | null,
+  before: StateAnswers,
+): [Pick<Arrives, "vesting" | "yearly">, StateAnswers] {
+  const known = noteYears(a, before);
+  const yearly = (a.grantYears && known[a.grantYears]?.yearly) || null;
+  return [{ vesting, yearly: vesting === "own" ? yearly : null }, known];
 }
 /** Lets go of how a grant arrived over each number of years, once it's removed. */
 export const forgetYears = (before: StateAnswers): StateAnswers =>

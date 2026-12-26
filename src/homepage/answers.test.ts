@@ -9,6 +9,7 @@ import {
   type Answers,
   bonusIn,
   chooseState,
+  chooseVesting,
   chooseYears,
   forgetYears,
   GRANT_YEARS,
@@ -219,6 +220,21 @@ describe("a grant that doesn't last four years", () => {
     expect(chooseYears({ ...later, ...one }, "4", all)[0].vesting).toBe("later");
     // A new grant starts over, and the states' answers stay.
     expect(forgetYears({ ...all, NJ: { rate: 6 } })).toEqual({ NJ: { rate: 6 } });
+  });
+
+  test("going back to their own split brings back its percents", () => {
+    const own = { grantYears: "3", vesting: "own" } as const;
+    const three = { ...read(start), ...own, yearly: [50, 30, 20] };
+    const [even, known] = chooseVesting(three, "even", {});
+    expect(even).toEqual({ vesting: "even", yearly: null });
+    const now = { ...three, ...even };
+    expect(chooseVesting(now, "own", known)[0].yearly).toEqual([50, 30, 20]);
+    // Even by way of another length, which has none of its own.
+    const [five, both] = chooseYears(now, "5", known);
+    expect(chooseVesting({ ...now, ...five }, "own", both)[0].yearly).toBeNull();
+    const [back, all] = chooseYears({ ...now, ...five }, "3", both);
+    expect(back).toEqual({ grantYears: "3", vesting: "even", yearly: null });
+    expect(chooseVesting({ ...now, ...back }, "own", all)[0].yearly).toEqual([50, 30, 20]);
   });
 
   test("all of a one-year grant arrives in that year, so it's never a guess", () => {

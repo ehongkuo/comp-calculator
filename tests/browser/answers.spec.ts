@@ -363,6 +363,12 @@ test.describe("a grant that doesn't last four years", () => {
     await page.keyboard.press("ArrowLeft");
     for (const [i, value] of ["50", "30", "20"].entries())
       await expect(percent(page, i + 1)).toHaveValue(value);
+    // Another way for it to arrive, and back.
+    await page.getByRole("radio", { name: "Same amount each year" }).click();
+    await expect(percent(page, 1)).toHaveCount(0);
+    await page.getByRole("radio", { name: "Another split" }).click();
+    for (const [i, value] of ["50", "30", "20"].entries())
+      await expect(percent(page, i + 1)).toHaveValue(value);
     await button(page, "Done").click();
     await expect(part(page, "vesting")).toContainText("$5,000");
   });

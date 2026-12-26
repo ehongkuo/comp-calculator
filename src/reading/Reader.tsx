@@ -317,7 +317,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                   }
                 />
                 <span>
-                  <span>{f.label ?? LABELS[f.id]}</span>
+                  <span>{LABELS[f.id]}</span>
                   <b>{f.value}</b>
                 </span>
               </label>

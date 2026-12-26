@@ -233,7 +233,7 @@ test("what an offer leaves unclear is blank, with the reason", () => {
     ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
-    ["RSUs: $90,000\nThe RSUs vest over eight years.", "stock", /how many years/],
+    ["RSUs: $90,000\nThe RSUs vest over three years.", "stock", /4 years/],
     ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
@@ -513,15 +513,6 @@ test("shares are saved with the price they typed", () => {
   });
 });
 
-test("a one-year grant from a letter is saved with nothing left to guess", () => {
-  const text = "You will be granted RSUs worth $120,000. The RSUs vest over one year.";
-  const answers = Object.assign({}, ...readPay(linesOf(text)).found.map((f) => f.answers));
-  expect(answers).toMatchObject({ stock: 120_000, grantYears: "1" });
-  expect(confirm(emptyRecord(), answers).jobs[0]?.pay[0]).toMatchObject({
-    vesting: { source: "document" },
-  });
-});
-
 test("fourteen days that could be half a February don't say how often someone is paid", () => {
   const stub = (dates: string) =>
     `Pay period ${dates}\nEarnings Current YTD\nSalary 3,750.00 15,000.00\nNet pay 2,800.00`;
@@ -565,102 +556,19 @@ test("long runs of digits, spaces, punctuation or known words never take long", 
   expect(get(`${numbers}, regarding the base salary of $120,000`)).not.toHaveProperty("bonus");
 });
 
-test("a grant's length is read only when the letter is plain about it", () => {
+test("stock is a four-year total only when the letter says so, or says nothing of when it arrives", () => {
   const grant = "You will be granted 4,000 RSUs.";
-  const found = (vesting: string) =>
-    Object.assign({}, ...readPay(linesOf(`${grant}\n${vesting}`)).found.map((f) => f.answers));
-  for (const [vesting, answers] of [
-    ["Vesting: 3 years", { grantYears: "3" }],
-    ["Vesting\n3 years", { grantYears: "3" }],
-    ["The RSUs follow a 3-year vesting schedule.", { grantYears: "3" }],
-    ["They vest quarterly over 24 months.", { grantYears: "2" }],
-    ["The RSUs vest over one year.", { grantYears: "1" }],
-    ["One third vests on each anniversary.", { grantYears: "3", vesting: "even" }],
-    ["The RSUs vest in equal parts over five years.", { grantYears: "5", vesting: "even" }],
-    [
-      "The RSUs vest 50%, 30% and 20% over three years.",
-      { grantYears: "3", vesting: "own", yearly: [50, 30, 20] },
-    ],
-    ["The RSUs vest over three years: 50% / 30% / 20%.", { grantYears: "3", vesting: "own" }],
-    ["The RSUs vest over three (3) years from your start date.", { grantYears: "3" }],
-    ["The RSUs vest in three equal annual installments.", { grantYears: "3", vesting: "even" }],
-    [
-      "One-third of the RSUs will vest on each anniversary of your start date.",
-      { grantYears: "3", vesting: "even" },
-    ],
-    [
-      "The RSUs will vest quarterly over a three-year period, subject to your continued employment.",
-      { grantYears: "3" },
-    ],
-  ] as const) {
-    expect(found(vesting), vesting).toMatchObject({ stock: 4000, ...answers });
-    if (!("vesting" in answers)) expect(found(vesting), vesting).not.toHaveProperty("vesting");
-  }
   for (const vesting of [
+    "Vesting: 3 years",
+    "Vesting\n3 years",
+    "One third vests on each anniversary.",
+    "The RSUs follow a 3-year vesting schedule.",
     "Vesting: 33% / 33% / 34%",
     "The RSUs have a two-year cliff.",
-    "The RSUs vest after one year.",
-    "The RSUs vest over eight years.",
-    "The RSUs vest over 18 months.",
-    "The RSUs vest over three years, or five years for executives.",
-    "They vest monthly for three years after a one-year wait.",
-    "One third vests after 1 year, then the rest monthly over 2 years.",
-    "The RSUs vest 50% and 30% over three years.",
-    "The RSUs vest 50% and 50% over three years.",
+    "They arrive in three equal parts, one each year.",
     "Vesting is described in the plan.",
-    // Ranges and limits.
-    "The RSUs vest over 2-3 years.",
-    "The RSUs vest over three to five years.",
-    "The RSUs vest over 3–5 years.",
-    "The RSUs vest over two or three years.",
-    "The RSUs vest over up to five years.",
-    "The RSUs vest over a period of up to five years.",
-    "The RSUs vest over a minimum of three years.",
-    "The RSUs vest over at least three years.",
-    "The RSUs vest over about three years.",
-    "The RSUs vest over more than two years.",
-    "The RSUs vest over three-plus years.",
-    "Vesting: 3-5 years",
-    "Vesting: up to 3 years",
-    // All at once.
-    "The RSUs vest in full at the end of three years.",
-    "The RSUs vest all at once at the end of a three-year period.",
-    "The RSUs vest on your three-year anniversary.",
-    "The RSUs vest in three years.",
-    "The RSUs vest 100% on your third anniversary.",
-    "The RSUs vest fully once you complete three years.",
-    // A wait first.
-    "The RSUs vest over three years beginning on your second anniversary.",
-    "The RSUs vest over three years, starting in year two.",
-    "The RSUs vest over three years after a two-year wait.",
-    "The RSUs vest over three years. Vesting begins on your second anniversary.",
-    "The RSUs vest over three years. This begins after 12 months.",
-    "The RSUs vest over three years. The first shares arrive after two years.",
-    // Another sentence that changes it.
-    "The RSUs vest over three years. All of them arrive at the end.",
-    "The RSUs vest over three years. The schedule is back-loaded.",
-    "The RSUs vest over three years. Shares are delivered after five years.",
-    "The RSUs vest over three years. There is a waiting period of 24 months.",
-    // Out of order, or only part of it.
-    "The RSUs vest 20% in year 3, 30% in year 2 and 50% in year 1.",
-    "The RSUs vest over three years: 20% in year 3, 30% in year 2 and 50% in year 1.",
-    "The RSUs vest backwards over three years: 20%, 30% and 50%.",
-    "Half of the RSUs vest over three years.",
-    "1,000 of the RSUs vest over three years.",
-    "The first 1,000 RSUs vest over two years.",
-    "Of the RSUs, 1,000 will vest over two years.",
-    "One third vests each year for two years.",
-    "One third vests each year beginning on your second anniversary.",
-    "The RSUs vest in three equal installments over two years.",
-    "The RSUs vest over three (5) years.",
-    "The RSUs will not vest over three years.",
-    "The RSUs vest over three years if the board approves.",
-    "The RSUs vest over three years unless the company is sold.",
-    "The RSUs have a one-year vesting period.",
-  ]) {
-    expect(found(vesting), vesting).not.toHaveProperty("vesting");
-    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/how many years/);
-  }
+  ])
+    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
   expect(read(`${grant}\nThey vest over 48 months with a one-year cliff.`)).toMatchObject({
     value: "4,000 shares",

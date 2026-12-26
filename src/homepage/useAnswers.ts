@@ -3,6 +3,7 @@ import { payStore, usePay } from "../storage/usePay";
 import {
   type Answers,
   chooseState,
+  chooseVesting,
   chooseYears,
   isPiece,
   isSame,
@@ -76,6 +77,10 @@ export function useAnswers(
       }
       if (changes.grantYears) {
         const [chosen, known] = chooseYears(answers, changes.grantYears, byState);
+        setByState(known);
+        all = { ...all, ...chosen, ...changes };
+      } else if (changes.vesting !== undefined) {
+        const [chosen, known] = chooseVesting(answers, changes.vesting, byState);
         setByState(known);
         all = { ...all, ...chosen, ...changes };
       }

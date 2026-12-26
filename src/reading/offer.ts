@@ -1,13 +1,11 @@
 import { dollars } from "../flow/words";
-import { type Answers, USUAL_YEARS } from "../homepage/answers";
-import { overYears } from "../homepage/words";
+import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
-import { excerpt, type Finding, type Id, LABELS, type Reading, settle, unusable } from "./found";
+import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
 import { statesIn } from "./places";
-import { type Plain, plainVesting } from "./vesting";
 import { hasOddYear } from "./year";
 
 // An offer letter is sentences. Each amount belongs to the kind of pay named right beside it, in the same sentence,
@@ -317,8 +315,7 @@ export function readOffer(lines: Line[]): Reading {
   const findings: Finding[] = [];
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
-  const plain = plainVesting(vestingWords, statements);
-  const grantYears = isFourYear(vestingWords) ? USUAL_YEARS : (plain?.years ?? null);
+  const isFourYears = isFourYear(vestingWords);
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -450,20 +447,16 @@ export function readOffer(lines: Line[]): Reading {
       // Dollars settle the grant when it gives both. The shares are worked out from them.
       if (hasDollars && a.unit === "shares") continue;
       if (isRecurring(a)) doubt("stock", "It may be for one year, and we need the total.");
-      else if (!grantYears)
-        doubt(
-          "stock",
-          "It isn’t clear how many years it covers, or it’s more than the 6 this page handles.",
-        );
+      else if (!isFourYears)
+        doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
       else
         findings.push({
           id: "stock",
           value: a.unit === "shares" ? `${a.n.toLocaleString("en-US")} shares` : dollars(a.n),
-          label: `${LABELS.stock}, total${overYears(grantYears)}`,
           answers: {
             stock: a.n,
             stockUnit: a.unit === "shares" ? "shares" : "dollars",
-            grantYears,
+            grantYears: USUAL_YEARS,
           },
           words: [quote(a), ...vestingWords.filter((v) => v !== text).map((v) => excerpt(v))].join(
             " … ",
@@ -475,11 +468,7 @@ export function readOffer(lines: Line[]): Reading {
     }
 
     if (/\bvest/i.test(text)) {
-      const vesting = vestingIn(
-        text,
-        grantYears === USUAL_YEARS,
-        plain?.text === text ? plain : null,
-      );
+      const vesting = vestingIn(text, isFourYears);
       if (vesting) findings.push(vesting);
     }
 
@@ -588,33 +577,24 @@ function workplaceIn(text: string): string | null {
 
 const percentsIn = (text: string) =>
   [...text.matchAll(/(\d{1,3}(?:\.\d+)?) ?(?:%|percent)/gi)].map(([, n]) => Number(n));
-/** Schedules with a name, by the percent that arrives each year. */
+/** Schedules this page has, by the percent that arrives each year. */
 const FOUR_YEARS: Record<string, ["even" | "later" | "front", string]> = {
   "25,25,25,25": ["even", "Same amount each year"],
   "5,15,40,40": ["later", "More later: 5%, 15%, 40% and 40%"],
   "40,30,20,10": ["front", "More up front: 40%, 30%, 20% and 10%"],
 };
-const list = new Intl.ListFormat("en-US");
-function vestingIn(text: string, isFourYears: boolean, plain: Plain | null): Finding | null {
+function vestingIn(text: string, isFourYears: boolean): Finding | null {
   const percents = percentsIn(text);
   const words = excerpt(text, Math.max(0, text.search(/\d ?%|\bvest/i)));
-  const found = (value: string, answers: Partial<Answers>): Finding => ({
+  const found = (vesting: "even" | "later" | "front", value: string): Finding => ({
     id: "vesting",
     value,
-    answers,
+    answers: { grantYears: USUAL_YEARS, vesting },
     words,
   });
-  const even = "Same amount each year";
-  if (!isFourYears && plain) {
-    const { years: grantYears, yearly } = plain;
-    // All of a one-year grant arrives in that year.
-    if (!yearly || grantYears === "1") return null;
-    return yearly === "even"
-      ? found(even, { grantYears, vesting: "even" })
-      : found(list.format(yearly.map((p) => `${p}%`)), { grantYears, vesting: "own", yearly });
-  }
-  const known = isFourYears ? FOUR_YEARS[percents.join()] : undefined;
-  if (known) return found(known[1], { grantYears: USUAL_YEARS, vesting: known[0] });
+  const all = percents.join();
+  const known = isFourYears ? FOUR_YEARS[all] : undefined;
+  if (known) return found(...known);
   const isEven =
     isFourYears &&
     percents.every((p) => [25, 75, 6.25, 2.08, 2.083, 2.0833].includes(p)) &&
@@ -622,7 +602,7 @@ function vestingIn(text: string, isFourYears: boolean, plain: Plain | null): Fin
       /\b(?:25 ?%|one[- ]fourth|one[- ]quarter|1\/4)[^.]*\b(?:anniversary|each year|every year|per year|annually)/i.test(
         text,
       ));
-  if (isEven) return found(even, { grantYears: USUAL_YEARS, vesting: "even" });
+  if (isEven) return found("even", "Same amount each year");
   return percents.length
     ? { id: "vesting", why: "We don’t have a match for this schedule." }
     : null;
