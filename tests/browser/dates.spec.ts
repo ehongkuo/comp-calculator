@@ -362,6 +362,6 @@ test("earlier pay follows a start date into another year only when they say so",
   await expect(part(page, "earlierJob")).toHaveCount(0);
   await page.getByRole("button", { name: "Earlier job $90,000 in 2026" }).click();
   await button(page, "Done").click();
-  await expect(page.getByText("January to December 2027")).toBeVisible();
+  await expect(page.getByText(/^January to December 2027/)).toBeVisible();
   await expectYearsMatch(page, 4, 2027);
 });
