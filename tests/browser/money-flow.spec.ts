@@ -11,6 +11,7 @@ const picture = (page: Page, name: string) =>
     fullPage: true,
   });
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+const total = (page: Page, name: string) => page.locator(".flow-totals > div", { hasText: name });
 const flow = (page: Page) => page.getByRole("group", { name: "Where the money goes" });
 const part = (page: Page, name: string) => flow(page).getByRole("button", { name });
 /** How long a part's bar is on phones, or how tall it is in the diagram. */
@@ -54,7 +55,14 @@ async function expectSound(page: Page) {
 async function readAmounts(page: Page) {
   const parts = await flow(page)
     .locator("button")
-    .evaluateAll((all) => all.map((e) => e.textContent ?? ""));
+    .evaluateAll((all) =>
+      all.map((e) => {
+        // The name and the amount, without "estimate" between them.
+        const copy = e.cloneNode(true) as HTMLElement;
+        copy.querySelector("em")?.remove();
+        return copy.textContent ?? "";
+      }),
+    );
   const drawn = Object.fromEntries(
     parts.map((p) => {
       const [, name = "", value = ""] = p.match(/^(.*?)((?:Under )?\$[\d,]+) a (month|year)/) ?? [];
@@ -108,8 +116,8 @@ test.describe("the sample", () => {
 
   test("marks California's tax as a guess and says why", async ({ page }) => {
     await page.goto("/");
-    await expect(part(page, "State income tax")).toContainText("guess");
-    await expect(part(page, "Federal income tax")).not.toContainText("guess");
+    await expect(total(page, "Taxes")).toContainText("estimate");
+    await expect(part(page, "State income tax")).not.toContainText("estimate");
     await part(page, "State income tax").click();
     await expect(
       page.getByText(`California hasn’t published its ${TAX_YEAR} tax brackets.`).first(),
@@ -146,7 +154,9 @@ test.describe("the sample", () => {
     await slider.focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowLeft");
     await expect(slider).toHaveAttribute("aria-valuetext", "$30, 40% lower");
-    await expect(page.getByText(/With the share price 40% lower, stock is worth \$/)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^With shares 40% lower, you keep \$/ }),
+    ).toBeVisible();
     expect(await size(page, "Salary")).toBeCloseTo(before[0], 1);
     expect(await size(page, "Stock vesting")).toBeLessThan(before[1] * 0.8);
     await picture(page, "price-down");
@@ -267,7 +277,7 @@ test.describe("hard cases", () => {
   ])
     test(name, async ({ page }) => {
       await open(page, name);
-      await expect(page.getByRole("heading", { level: 2 })).toContainText("goes to taxes");
+      await expect(page.getByRole("heading", { level: 2 })).toContainText("of your next $1,000");
       await expect(flow(page)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await picture(page, name);
@@ -276,9 +286,10 @@ test.describe("hard cases", () => {
 
   test("guesses are marked beside their amounts and listed", async ({ page }) => {
     await open(page, "huge-grant");
-    await expect(part(page, "Federal income tax")).toContainText("guess");
-    await expect(part(page, "Stock vesting")).toContainText("guess");
-    await expect(part(page, "Salary")).not.toContainText("guess");
+    await expect(total(page, "Taxes")).toContainText("estimate");
+    await expect(part(page, "Federal income tax")).not.toContainText("estimate");
+    await expect(part(page, "Stock vesting")).toContainText("estimate");
+    await expect(part(page, "Salary")).not.toContainText("estimate");
     await expect(
       page.getByText(/^We assumed you file as single, stock arrives over 4/),
     ).toBeVisible();
@@ -286,7 +297,8 @@ test.describe("hard cases", () => {
 
   test("New York City's tax is its own amount, and living there is a guess", async ({ page }) => {
     await open(page, "new-york-city");
-    await expect(part(page, "New York City tax")).toContainText("guess");
+    await expect(part(page, "New York City tax")).toBeVisible();
+    await expect(total(page, "Taxes")).toContainText("estimate");
     await expect(page.getByText(/you live in New York City/)).toBeVisible();
     await expect(page.getByText(/tax rules yet/)).toHaveCount(0);
   });

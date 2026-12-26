@@ -2,22 +2,25 @@
 
 The questions, beside the [money flow](../flow/README.md) they change.
 
-| File              | Does                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `Home.tsx`        | The page: the sample or their own pay, what's open, and where focus goes           |
-| `Editor.tsx`      | One group of questions, opened from the flow, a guess, the list or an add button   |
-| `AddPay.tsx`      | "What else do you get?"                                                            |
-| `Fields.tsx`      | Draws a question as a number, a choice or a state                                  |
-| `questions.ts`    | Every question's words, limits and errors, and which ones each group asks          |
-| `useAnswers.ts`   | Saves each answer to the latest record, and holds the ones that can't be saved yet |
-| `answers.ts`      | Turns the saved record into answers, and answers back into the record              |
-| `matchAndPlan.ts` | The 401(k) match and stock purchase plan: answers, saving and questions            |
-| `value.ts`        | Keeps where each answer came from                                                  |
-| `words.ts`        | Names, and which questions sit behind each part of the flow                        |
+| File               | Does                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `Home.tsx`         | The page: the sample or their own pay, what's open, and where focus goes           |
+| `Editor.tsx`       | One group of questions, opened from the flow, a guess, the list or an add button   |
+| `NextQuestion.tsx` | One suggested question, with the rest behind "Add something else"                  |
+| `next.ts`          | Which question to suggest, from what's answered                                    |
+| `AddPay.tsx`       | Other pay to add, inside an open group of questions                                |
+| `Fields.tsx`       | Draws a question as a number, a choice or a state                                  |
+| `questions.ts`     | Every question's words, limits and errors, and which ones each group asks          |
+| `useAnswers.ts`    | Saves each answer to the latest record, and holds the ones that can't be saved yet |
+| `answers.ts`       | Turns the saved record into answers, and answers back into the record              |
+| `matchAndPlan.ts`  | The 401(k) match and stock purchase plan: answers, saving and questions            |
+| `value.ts`         | Keeps where each answer came from                                                  |
+| `words.ts`         | Names, and which questions sit behind each part of the flow                        |
 
 ## Rules
 
-- **The sample stays separate.** It shows until salary and state are answered, and none of it is ever saved.
+- **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
+- **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.
@@ -27,10 +30,11 @@ The questions, beside the [money flow](../flow/README.md) they change.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
-- **The stock purchase plan is offered once they've opened any question,** so the first result stays short.
+- **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
   share price holds still.
-- **A first salary stays while it's being corrected,** at the last number we could use, so the sample doesn't come back.
+- **A first salary stays while it's being corrected,** at the last whole number, so half of one is never the answer and
+  the sample doesn't come back.
 - **"From savings" asks what can cause it,** four questions at most. With more, the last ones are left to their own bars.
 - **The page asks for one state.** Choosing another replaces every saved state, so an old one never stays behind.
 - **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.

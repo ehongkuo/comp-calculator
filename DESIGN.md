@@ -39,7 +39,8 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 15. The same numbers are available as text.
 
 ### Trust
-16. A guess is marked beside the number it affects.
+16. A total that depends on a guess is marked "estimate". That one mark covers the parts under it, and each assumption
+    stays one tap away.
 17. Assumptions, the tax year and the date tax rules were last checked are one tap away.
 18. Amounts are rounded, with no cents.
 19. Stock value always shows the share price it assumes.

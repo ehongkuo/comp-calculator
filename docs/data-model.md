@@ -89,7 +89,7 @@ Each was written in this shape and turned into dated payments, before tax.
 
 | Package | Fits? | What it showed |
 |---|---|---|
-| Salary only, Texas | Yes | The smallest useful picture is two answers |
+| Salary only, Texas | Yes | The smallest complete picture is two answers. A salary alone shows one without state tax |
 | Standard: salary, bonus, $200,000 over 4 years with a 1-year wait | Yes | Year 1 of the job has $50,000 in stock. The first tax year has none, and the second has $87,500 |
 | More stock later, sign-on paid over 2 years | Yes | One-time cash needs a list of dates. Vesting can change from yearly to twice a year |
 | More stock up front, no wait | Yes | Year 1 pays $120,000 in stock and year 4 pays $30,000, so one "typical year" would mislead |

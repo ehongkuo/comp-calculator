@@ -25,7 +25,7 @@
 }
 
 .money-flow h2 {
-  font-size: var(--text-32);
+  font-size: var(--text-24);
   font-weight: var(--weight-semibold);
   line-height: 1.25;
   text-wrap: balance;
@@ -61,12 +61,72 @@
   --kind: var(--color-taxes);
 }
 
+/* Total pay, taxes and take-home */
+.flow-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  justify-content: start;
+  gap: var(--space-8) var(--space-48);
+  margin: var(--space-16) 0 0;
+}
+
+.flow-totals :is(dt, small) {
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+}
+
+.flow-totals dd {
+  margin: 0;
+}
+
+.flow-totals b {
+  font-size: var(--text-32);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+
+.flow-totals span {
+  color: var(--color-text-quiet);
+}
+
+.flow-totals em {
+  font-style: normal;
+}
+
+.flow-totals em::before {
+  content: "\00a0·";
+}
+
+.flow-totals small {
+  display: block;
+  max-width: 24rem;
+  line-height: 1.3;
+}
+
+/* Between these widths some words need a second line. Room for it keeps the flow still as they change. */
+@container (min-width: 35rem) and (max-width: 48rem) {
+  .money-flow:not([data-sample]) .flow-story {
+    min-height: calc(2 * 1.25 * var(--text-24) + var(--space-4) + 1.5 * var(--text-16));
+  }
+
+  .money-flow:not([data-sample]) .flow-totals {
+    min-height: calc(1.5 * var(--text-14) + 1.2 * var(--text-32) + 2 * 1.3 * var(--text-14));
+  }
+}
+
+/* With much larger text, three amounts don't fit side by side. */
+@container (max-width: 17rem) {
+  .flow-totals {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Years, monthly or yearly, and the share price */
 .money-flow-controls {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8) var(--space-16);
-  margin: var(--space-24) 0 var(--space-16);
+  margin: var(--space-16) 0;
 }
 
 .money-flow .flow-period {
@@ -174,15 +234,16 @@
 }
 
 .flow-diagram button {
-  display: flex;
+  display: grid;
   position: absolute;
-  flex-direction: column;
-  align-items: flex-start;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  align-items: baseline;
   padding: 0 0 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  font-weight: var(--weight-medium);
+  font-size: var(--text-14);
   line-height: 1.2;
   text-align: left;
   white-space: nowrap;
@@ -192,19 +253,40 @@
 }
 
 .flow-diagram button[data-end] {
-  justify-content: center;
+  align-content: center;
   padding-left: 28px;
 }
 
+/* The amount leads, with its percent beside it. */
 .flow-diagram small {
+  grid-column: 1 / 3;
+  font-size: var(--text-20);
+  font-weight: var(--weight-semibold);
+}
+
+.flow-diagram :is(em, i) {
   color: var(--color-text-quiet);
   font-size: var(--text-14);
+  font-style: normal;
   font-weight: var(--weight-regular);
+}
+
+.flow-diagram em::before {
+  content: "\00a0· ";
+}
+
+/* A ribbon rises beside these, so the mark goes under the amount. */
+.flow-diagram button[data-in] em {
+  grid-row: 3;
+  grid-column: 1 / 3;
+}
+
+.flow-diagram button[data-in] em::before {
+  content: none;
 }
 
 .flow-diagram button[data-off] {
   color: var(--color-text-quiet);
-  font-weight: var(--weight-regular);
 }
 
 .money-flow-detail {
@@ -493,7 +575,38 @@
   }
 
   .money-flow h2 {
-    font-size: var(--text-24);
+    font-size: var(--text-20);
+  }
+
+  .flow-totals {
+    justify-content: space-between;
+    gap: var(--space-16);
+    margin-top: var(--space-16);
+  }
+
+  .flow-totals b {
+    font-size: var(--text-20);
+  }
+
+  .flow-totals span {
+    font-size: var(--text-14);
+  }
+
+  .flow-totals em {
+    display: block;
+  }
+
+  .flow-totals em::before {
+    content: none;
+  }
+
+  /* Room for the longest words, so the slider holds still as they change. */
+  .money-flow[data-stock] .flow-story {
+    min-height: calc(2 * 1.25 * var(--text-20) + var(--space-4) + 2 * 1.5 * var(--text-16));
+  }
+
+  .money-flow[data-stock] .flow-totals {
+    min-height: calc(1.5 * var(--text-14) + 1.5 * var(--text-20) + 3 * 1.3 * var(--text-14));
   }
 
   .money-flow-controls {
