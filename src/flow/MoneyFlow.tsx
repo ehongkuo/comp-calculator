@@ -24,7 +24,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
-import { Rates } from "./Rates";
+import { RatesSection } from "./RatesSection";
 import { type Last, tell } from "./story";
 import { Totals } from "./Totals";
 import { useMotion } from "./useMotion";
@@ -328,10 +328,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         )
       )}
       {limit && <p className="money-flow-quiet">{limit}</p>}
-      <details>
-        <summary>Tax rates and official sources</summary>
-        <Rates year={year} />
-      </details>
+      <RatesSection year={year} />
       <details>
         <summary>See these numbers as a table</summary>
         <Table flow={flow} period={period} />

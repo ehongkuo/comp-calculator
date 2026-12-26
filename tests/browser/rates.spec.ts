@@ -13,6 +13,8 @@ const open = async (page: Page, state: string) => {
   await page.getByLabel("Yearly salary").fill("150000");
   await page.getByLabel("State you work in").selectOption(state);
   await rates(page).locator("summary").click();
+  // They load now, not with the page.
+  await expect(tax(page, "Payroll taxes")).toBeVisible();
 };
 
 test("one tap from a result shows the rates of each tax, and links to the official pages", async ({
@@ -68,4 +70,22 @@ test("the headline says which taxes take the rest of the next $1,000", async ({ 
   expect(taxes.reduce((n, v) => n + v, 0)).toBe(other);
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `screenshots/rates-headline-${page.viewportSize()?.width}px.png` });
+});
+
+test("they load only when opened, and losing the connection says so", async ({ page, context }) => {
+  const scripts: string[] = [];
+  page.on("request", (r) => scripts.push(r.url()));
+  await page.goto("/");
+  await page.getByLabel("Yearly salary").fill("150000");
+  await page.waitForLoadState("networkidle");
+  expect(scripts.filter((url) => url.includes("/Rates-"))).toEqual([]);
+  await context.setOffline(true);
+  const summary = rates(page).locator("summary");
+  await summary.click();
+  await expect(rates(page).getByText("That didn’t load.")).toBeVisible();
+  await context.setOffline(false);
+  await summary.click();
+  await summary.click();
+  await expect(tax(page, "Payroll taxes")).toBeVisible();
+  await expect(rates(page).getByText("That didn’t load.")).toHaveCount(0);
 });

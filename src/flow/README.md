@@ -24,6 +24,7 @@ explaining it.
 | `YearDates.tsx`                           | The real dates a year covers, and any move in it                                       |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are             |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
+| `RatesSection.tsx`                        | Loads the rates when they're opened, so the first load stays small                     |
 | `Rates.tsx`, `rateWords.ts`               | The rates that made up each tax, with links to the official pages                      |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
