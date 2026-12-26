@@ -1,5 +1,6 @@
 import type {
   DollarsOrShares,
+  OrMax,
   PayRecord,
   PercentOrDollars,
   Person,
@@ -47,6 +48,7 @@ const source = oneOf<Source>("typed", "document", "assumed");
 const value = <T>(check: Check<T>) => shape<Value<T>>({ value: check, source });
 
 const amount = value(number);
+const orMax = value<OrMax>((x): x is OrMax => x === "max" || number(x));
 const date = maybe(value(text));
 const steps = value(listOf(shape<Step>({ monthsAfterStart: number, percent: number })));
 const percentOrDollars = value(
@@ -102,10 +104,10 @@ const person = shape<Person>({
   otherHouseholdIncome: amount,
   earnedElsewhere: maybe(value(shape({ taxYear: number, amount: number }))),
   choices: shape({
-    percent401k: amount,
+    percent401k: orMax,
     type401k: value(oneOf("traditional", "roth")),
-    afterTax401kYearly: amount,
-    hsaYearly: amount,
+    afterTax401kYearly: orMax,
+    hsaYearly: orMax,
     hsaCoverage: value(oneOf("self", "family")),
     stockPurchasePercent: amount,
     whenSharesVest: value(oneOf("sellForTax", "sellAll", "keepAll")),

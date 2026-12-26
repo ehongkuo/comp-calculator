@@ -315,6 +315,25 @@
   font-weight: var(--weight-semibold);
 }
 
+.field-max {
+  flex: none;
+  align-self: stretch;
+  min-width: 56px;
+  padding: 0 var(--space-16);
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
+}
+
+.field-max[data-on] {
+  background: var(--hover);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
 .field-choice > div {
   display: grid;
   gap: var(--space-8);
