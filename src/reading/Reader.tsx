@@ -5,14 +5,16 @@ import { parseNumber, showNumber } from "../homepage/questions";
 import { answerText } from "../homepage/words";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm } from "./confirm";
-import { type Found, type Id, LABELS, type Reading } from "./found";
-import { type Line, linesOf } from "./lines";
+import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
+import type { Line } from "./lines";
 import type { Trouble } from "./pdf";
-import { readPay } from "./read";
+import { readAway } from "./readAway";
 import "./reader.css";
 
-const INSTEAD = "Paste its text below, or close this and type your pay.";
-const NO_PAY = `We didn’t find any pay in that. ${INSTEAD}`;
+const INSTEAD = "Paste its text below, or type your pay instead.";
+const NO_PAY = "We didn’t find any pay in that. Type it in instead.";
+const NOT_SURE = "It mentions pay, but nothing we’re sure enough of. Type it in instead.";
+const TOO_SLOW = "That took too long to read, so we stopped. Type your pay instead.";
 const TROUBLES: Record<Trouble | "notPdf" | "picture" | "notLoaded", string> = {
   locked: `This PDF needs a password, so we can’t read it. ${INSTEAD}`,
   noText: `This PDF is a scan or picture with no text in it, so we can’t read it. ${INSTEAD}`,
@@ -36,12 +38,13 @@ const load = async (): Promise<{ pdf: Pdf; worker: Worker }> => {
  * Reads a paystub or offer letter and asks about each value. The file, its text and what was found live only in this
  * component, so closing it lets go of all of them.
  */
-export function Reader({ onClose }: { onClose: (added: number) => void }) {
+export function Reader({ onClose }: { onClose: (added: number, isTyping: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const title = useId();
   const [reading, setReading] = useState<Reading | null>(null);
   const added = useRef(0);
+  const isTyping = useRef(false);
   useEffect(() => {
     const box = dialog.current;
     box?.showModal();
@@ -57,7 +60,7 @@ export function Reader({ onClose }: { onClose: (added: number) => void }) {
       ref={dialog}
       className="reader"
       aria-labelledby={title}
-      onClose={() => onClose(added.current)}
+      onClose={() => onClose(added.current, isTyping.current)}
     >
       <h2 id={title} ref={heading} tabIndex={-1}>
         {reading ? "Check each value" : "Fill in from a paystub or offer letter"}
@@ -72,19 +75,32 @@ export function Reader({ onClose }: { onClose: (added: number) => void }) {
           }}
         />
       ) : (
-        <Choose onRead={setReading} onCancel={() => dialog.current?.close()} />
+        <Choose
+          onRead={setReading}
+          onCancel={() => dialog.current?.close()}
+          onType={() => {
+            isTyping.current = true;
+            dialog.current?.close();
+          }}
+        />
       )}
     </dialog>
   );
 }
 
-function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => void }) {
+function Choose(props: {
+  onRead: (reading: Reading) => void;
+  onCancel: () => void;
+  onType: () => void;
+}) {
   const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
+  const [doubts, setDoubts] = useState<Doubt[]>([]);
   const [isReading, setIsReading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const loading = useRef<ReturnType<typeof load> | null>(null);
   const isGone = useRef(false);
+  const reader = useRef<AbortController | null>(null);
   const id = useId();
 
   /** Lets go of the worker, whether or not it was used. */
@@ -97,6 +113,7 @@ function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => voi
     isGone.current = false;
     return () => {
       isGone.current = true;
+      reader.current?.abort();
       stop();
     };
   }, []);
@@ -107,13 +124,23 @@ function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => voi
     loading.current.catch(() => {});
     return loading.current;
   };
-  const use = (lines: Line[]) => {
-    const reading = readPay(lines);
-    if (reading.found.length) props.onRead(reading);
-    else setTrouble(NO_PAY);
+  const use = async (words: string | Line[]) => {
+    setIsReading(true);
+    reader.current = new AbortController();
+    const reading = await readAway(words, reader.current.signal).catch(() => null);
+    if (isGone.current) return;
+    setIsReading(false);
+    if (reading?.found.length) return props.onRead(reading);
+    const unsettled = reading?.blank.filter(isUnsettled) ?? [];
+    setDoubts(unsettled);
+    setTrouble(!reading ? TOO_SLOW : unsettled.length ? NOT_SURE : NO_PAY);
+  };
+  const clear = () => {
+    setTrouble("");
+    setDoubts([]);
   };
   const open = async (chosen: File) => {
-    setTrouble("");
+    clear();
     if (/^image\//.test(chosen.type)) return setTrouble(TROUBLES.picture);
     if (chosen.size > MOST_BYTES) return setTrouble(TROUBLES.tooBig);
     setIsReading(true);
@@ -172,6 +199,12 @@ function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => voi
       <p className="field-error" role="alert">
         {trouble}
       </p>
+      <Blanks doubts={doubts} />
+      {trouble && (
+        <button type="button" className="reader-second" onClick={props.onType}>
+          Type it in
+        </button>
+      )}
       <label className="reader-label" htmlFor={id}>
         Or paste its text
       </label>
@@ -193,8 +226,8 @@ function Choose(props: { onRead: (reading: Reading) => void; onCancel: () => voi
           className="reader-second"
           disabled={!text.trim() || isReading}
           onClick={() => {
-            setTrouble("");
-            use(linesOf(text));
+            clear();
+            use(text);
           }}
         >
           Read this text
@@ -328,17 +361,11 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
           );
         })}
       </ul>
-      {blank.length > 0 && (
-        <section className="reader-blank">
-          <h3>Left blank</h3>
-          <ul>
-            {blank.map((b) => (
-              <li key={b.id}>
-                <b>{LABELS[b.id]}:</b> {b.why}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <Blanks doubts={blank} />
+      {now.salary == null && chosen.length > 0 && answers.salary == null && (
+        <p className="home-quiet" role="status">
+          You’ll need to type your salary to see your own result.
+        </p>
       )}
       <div className="reader-actions">
         <button type="button" className="home-main" disabled={!chosen.length} onClick={add}>
@@ -354,5 +381,22 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
         </button>
       </div>
     </>
+  );
+}
+
+/** What was left out, and why. */
+function Blanks({ doubts }: { doubts: Doubt[] }) {
+  if (!doubts.length) return null;
+  return (
+    <section className="reader-blank">
+      <h3>Left blank</h3>
+      <ul>
+        {doubts.map((b) => (
+          <li key={b.id}>
+            <b>{LABELS[b.id]}:</b> {b.why}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

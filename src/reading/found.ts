@@ -58,6 +58,12 @@ const isUsable = ({ answers }: Found) =>
   (answers.salary ?? 10_000) >= 10_000 &&
   !(answers.bonusUnit === "percent" && (answers.bonus ?? 0) > 500);
 
+const NOT_FOUND = "We couldn’t find it.";
+/** Whether it says something about their pay that we couldn't settle, not only that things are missing. */
+export const isUnsettled = ({ why }: Doubt) => why !== NOT_FOUND;
+/** Nothing in it can be used. */
+export const unusable = (why: string): Reading => ({ found: [], blank: [{ id: "salary", why }] });
+
 /** One value for each thing, or a reason there isn't one. Any doubt, or two answers, leaves it blank. */
 export function settle(findings: Finding[], expected: Id[]): Reading {
   const found: Found[] = [];
@@ -68,7 +74,7 @@ export function settle(findings: Finding[], expected: Id[]): Reading {
     const doubt = mine.find(isDoubt);
     if (doubt) blank.push(doubt);
     else if (!first || isDoubt(first)) {
-      if (expected.includes(id)) blank.push({ id, why: "We couldn’t find it." });
+      if (expected.includes(id)) blank.push({ id, why: NOT_FOUND });
     } else if (mine.some((f) => !isDoubt(f) && f.value !== first.value))
       blank.push({ id, why: "It shows more than one, and we can’t tell which is right." });
     else if (!isUsable(first)) blank.push({ id, why: "The number we found doesn’t look right." });

@@ -534,3 +534,93 @@ test('under "Amount" and "YTD Amount", this paycheck is never the year so far', 
   // With the columns the wrong way round, neither amount can be trusted.
   expect(why(stub("YTD Current"), "salary")).toMatch(/year so far/);
 });
+
+test("long runs of digits, spaces, punctuation or known words never take long", () => {
+  const pieces =
+    "0 5550142277 $1 1, . , - ( [ / | ' • A Aa a pre-tax new-hire one-time 401(k) 25% [X]";
+  for (const piece of [...pieces.split(" "), " ", "\t", "\u2028"])
+    for (const between of ["", " ", ", ", "-"]) {
+      const run = (piece + between).repeat(400 / (piece.length + between.length));
+      for (const text of [
+        `Offer ${run}, regarding the base salary of $120,000 ${run}!`,
+        `Work location: ${run}! You will work in ${run}!`,
+        `Pay period YTD\n${run}!\nEarnings ${run}! Current YTD\nRegular ${run}! 5.00 10.00\nAnnual salary ${run} 5.00`,
+      ]) {
+        const began = performance.now();
+        readPay(linesOf(text));
+        expect(performance.now() - began, text.slice(0, 60)).toBeLessThan(300);
+      }
+    }
+  // This one froze the page.
+  const numbers = "Offer 2027000418, Phone 5550142277, Fax 5550142278, Desk 5550142279";
+  expect(get(`${numbers}, regarding the base salary of $120,000`)).not.toHaveProperty("bonus");
+});
+
+test("stock is a four-year total only when the letter says so, or says nothing of when it arrives", () => {
+  const grant = "You will be granted 4,000 RSUs.";
+  for (const vesting of [
+    "Vesting: 3 years",
+    "Vesting\n3 years",
+    "One third vests on each anniversary.",
+    "The RSUs follow a 3-year vesting schedule.",
+    "Vesting: 33% / 33% / 34%",
+    "The RSUs have a two-year cliff.",
+    "Vesting is described in the plan.",
+  ])
+    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
+  const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
+  expect(read(`${grant}\nThey vest over 48 months with a one-year cliff.`)).toMatchObject({
+    value: "4,000 shares",
+    words: `${grant} … They vest over 48 months with a one-year cliff.`,
+  });
+  expect(read(grant)?.how).toMatch(/doesn’t say when it arrives/);
+  expect(read(`${grant}\nYour 401(k) match vests over three years.`)).toBeDefined();
+});
+
+test("a sign of a second grant leaves stock blank", () => {
+  for (const more of [
+    "You will also get another 1,500 shares after your first review.",
+    "RSUs for relocating: 1,500",
+    "A further grant is planned.",
+  ])
+    expect(why(`You will be granted 4,000 RSUs.\n${more}`, "stock"), more).toMatch(/more than one/);
+});
+
+test("a withdrawn offer, other money and pay that isn't theirs yet are left blank", () => {
+  const pay = "Your annual salary is $120,000.\nYour annual target bonus is 10%.";
+  expect(get(`${pay}\nThis offer has been withdrawn.`)).toEqual({ blank: ["salary"] });
+  expect(get(`${pay}\nThis offer will be withdrawn if you do not sign by Friday.`)).toMatchObject({
+    salary: "$120,000",
+  });
+  expect(why(`${pay}\nAll amounts are in Canadian dollars.`, "salary")).toMatch(/US dollars/);
+  expect(get(`CAD Designer\n${pay}`)).toMatchObject({ salary: "$120,000" });
+  expect(why(`${pay}\nYou are not eligible for a bonus until 2029.`, "bonus")).toMatch(/eligible/);
+  expect(why(`${pay}\nYou will not be eligible until 2029.`, "bonus")).toMatch(/eligible/);
+  expect(get(`${pay}\nYou are not eligible for overtime.`)).toMatchObject({
+    bonus: "10% of salary",
+  });
+});
+
+const STUB = "Pay period 09/04/2028 - 09/17/2028\nEarnings Current YTD\nNet pay 2,800.00 53,200.00";
+test("filing status is the marked box, or blank", () => {
+  const status = (text: string) => `${STUB}\nFiling status: ${text}`;
+  const joint = { filing: "Married, filing together" };
+  expect(get(status("[ ] Single [X] Married filing jointly"))).toMatchObject(joint);
+  expect(get(status("☐ Single ☒ Married filing jointly"))).toMatchObject(joint);
+  expect(get(status("[X] Single [ ] Married filing jointly"))).toMatchObject({ filing: "Single" });
+  for (const unclear of [
+    "Single [ ] Married filing jointly [X]",
+    "[ ] Single [ ] Married filing jointly",
+    "[X] Single [X] Married filing jointly",
+    "Single / Married filing jointly",
+  ])
+    expect(why(status(unclear), "filing"), unclear).toMatch(/more than one/);
+});
+
+test("a printed salary has to match the paycheck, and be a salary", () => {
+  const stub = (pay: string) => `${STUB}\nAnnual salary 90,000.00\nEarnings Current YTD\n${pay}`;
+  expect(why(stub("Salary 3,653.85 69,423.15"), "salary")).toMatch(/agree/);
+  expect(why(stub("Salary 3,653.85 3,653.85"), "salary")).toMatch(/agree/);
+  expect(get(stub("Salary 3,461.54 65,769.26"))).toMatchObject({ salary: "$90,000" });
+  expect(get(`${STUB}\nAnnual pay limit for 401(k): $360,000`)).not.toHaveProperty("salary");
+});

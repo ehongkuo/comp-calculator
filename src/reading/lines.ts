@@ -10,7 +10,7 @@ export type Line = {
 /** Text we didn't write, so odd spaces, dashes and invisible characters are made plain first. */
 export const plain = (text: string) =>
   text
-    .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, " ")
+    .replace(/\p{Z}/gu, " ")
     .replace(/[\u2010-\u2015\u2212]/g, "-")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')

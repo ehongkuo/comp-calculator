@@ -259,8 +259,57 @@ test("a document with no salary keeps the sample, with what it did say filled in
   await paste(page, "Location: Austin, TX", "State you work in");
   await expect(page.getByRole("heading", { name: /^Sample: / })).toBeInViewport();
   await expect(page.getByLabel("State you work in")).toHaveValue("TX");
+  // They're told what's missing, and put where they can add it.
+  await expect(page.getByText("Added 1 value to your pay. Enter your salary")).toBeAttached();
+  await expect(page.getByLabel("Yearly salary")).toBeFocused();
   await page.getByLabel("Yearly salary").fill("150000");
   await expect(result(page)).toHaveText(/^You’d keep/);
+});
+
+test("when nothing is sure enough, it says why and leads to typing it in", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill("Base salary: $90,000 to $110,000");
+  await button(page, "Read this text").click();
+  await expect(trouble(page)).toHaveText(/nothing we’re sure enough of/);
+  await expect(dialog(page)).toContainText("Yearly salary: It isn’t one exact amount.");
+  await expectSound(page);
+  await picture(page, "7-type-it");
+  await button(page, "Type it in").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByLabel("Yearly salary")).toBeFocused();
+  await expect(page.getByLabel("Yearly salary")).toBeInViewport();
+});
+
+test("a letter full of numbers is read at once", async ({ page }) => {
+  await open(page);
+  const numbers = "Offer 2027000418, Phone 5550142277, Fax 5550142278, Desk 5550142279";
+  await choose(page, pdf(letter(`${numbers}, regarding\nthe role.\nBase salary: $120,000`)));
+  await expect(box(page, "Yearly salary")).toBeVisible({ timeout: 3000 });
+});
+
+test("reading that never ends is stopped, and the page keeps working", async ({ page }) => {
+  // Stands in for a pattern that takes forever.
+  await page.addInitScript(() => {
+    const Real = Worker;
+    const forever = URL.createObjectURL(new Blob(["onmessage = () => { for (;;); }"]));
+    window.Worker = class extends Real {
+      constructor() {
+        super(forever);
+      }
+    };
+  });
+  await open(page);
+  await page.getByLabel("Or paste its text").fill("Base salary: $120,000");
+  await button(page, "Read this text").click();
+  await expect(button(page, "Reading…")).toBeDisabled();
+  expect(page.workers()).toHaveLength(1);
+  await expect(trouble(page)).toHaveText(/took too long/, { timeout: 10_000 });
+  await expect.poll(() => page.workers().length).toBe(0);
+  // Closing the panel stops one too.
+  await button(page, "Read this text").click();
+  await expect.poll(() => page.workers().length).toBe(1);
+  await button(page, "Cancel").click();
+  await expect.poll(() => page.workers().length).toBe(0);
 });
 
 test("adding from a document puts the headline back to all their pay", async ({ page }) => {

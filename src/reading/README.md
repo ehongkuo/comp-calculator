@@ -13,6 +13,9 @@ are saved, marked as from a `document`.
 | `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`     |
 | `offer.ts`    | What an offer letter says                                                            |
 | `places.ts`   | Which states some words name                                                         |
+| `money.ts`   | Signs of money that isn't US dollars                                                 |
+| `only.ts`    | Whether text is made only of known words, in one pass                                |
+| `readAway.ts` | Runs the reading in a worker (`read.worker.ts`), and stops it after 5 seconds        |
 | `year.ts`     | Signs that a year of pay isn't 12 plain months                                       |
 | `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                   |
 | `confirm.ts`  | Puts confirmed values in the record                                                  |
@@ -29,6 +32,8 @@ are saved, marked as from a `document`.
 - **A salary or a savings rate comes only from a full, ordinary paycheck:** regular pay, a whole pay period and nothing
   else earned. Money from the employer is never counted as the person's.
 - **A paycheck is never mixed up with the year so far.** An amount whose column isn't certain isn't used.
+- **Nothing in a document can freeze the page.** The words are read in a worker that's stopped if it's slow. Don't write
+  `(a|b)*$` in a pattern when two pieces could match the same text: use `isOnly`.
 - **A document is only ever text.** It's never run, followed or shown as HTML. Size, pages, text and time are capped.
 - **Scans and photos aren't read.** We say so, and offer pasting or typing.
 

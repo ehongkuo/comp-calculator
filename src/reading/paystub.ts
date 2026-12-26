@@ -4,8 +4,10 @@ import { fromPay, TAX_YEAR } from "../math/fromPay";
 import { baselineFrom } from "../math/paystub";
 import { emptyRecord } from "../model/start";
 import { STATES } from "../model/states";
-import { excerpt, type Finding, type Id, type Reading, settle } from "./found";
+import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { cellsOf, type Line } from "./lines";
+import { hasOtherMoney, NOT_US } from "./money";
+import { isOnly } from "./only";
 import { CODE } from "./places";
 import { type Row, rowsOf } from "./table";
 import { hasOddYear } from "./year";
@@ -146,12 +148,14 @@ const NOT_SURE_WHOSE = "We can’t tell whether it’s your money or your employ
 const UNUSUAL = "It may not be your usual amount.";
 /** Whether a year so far is several paychecks just like this one. */
 const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
+const PRINTED = /\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
+const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
   // One that was cancelled or replaced says nothing about what they're paid.
   if (lines.some((l) => /\bvoid(?:ed)?\b|\breversal\b|\bcorrected\b/i.test(l.text)))
-    return { found: [], blank: [] };
+    return unusable("It looks cancelled or corrected.");
   const rows = rowsOf(lines);
   const dates = datesOf(lines);
   const paychecks = paychecksAYear(lines, dates);
@@ -159,15 +163,14 @@ export function readPaystub(lines: Line[]): Reading {
   const doubt = (id: Id, why: string) => findings.push({ id, why });
 
   // Salary, as printed or from one paycheck.
-  const printed = lines.flatMap((line) => {
-    const at = line.text.search(
-      /\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i,
-    );
-    const amount =
-      at < 0 ? null : cellsOf({ text: line.text.slice(at) }).find((c) => c.amount != null);
-    return amount?.amount
-      ? [{ yearly: amount.amount, words: excerpt(line.text.replaceAll("\t", " "), at) }]
-      : [];
+  const printed = lines.flatMap(({ text }) => {
+    const label = PRINTED.exec(text);
+    if (!label) return [];
+    const rest = text.slice(label.index + label[0].length);
+    const cell = cellsOf({ text: rest }).find((c) => c.amount != null);
+    // "Annual pay limit for 401(k)" is a limit. Only words we know can come between.
+    if (!cell?.amount || !isOnly(rest.slice(0, cell.left), BEFORE_AMOUNT)) return [];
+    return [{ yearly: cell.amount, words: excerpt(text.replaceAll("\t", " "), label.index) }];
   });
   const regular = rows.filter((r) => r.from === "person" && isRegular(r) && isPaid(r));
   const base = [
@@ -212,7 +215,14 @@ export function readPaystub(lines: Line[]): Reading {
       ? Math.round(perPaycheck * paychecks)
       : null;
   const worked = isAllKnown ? aYear : null;
-  const saysTwo = printed.some((p) => aYear && Math.abs(aYear - p.yearly) > p.yearly * 0.01);
+  // Beside a printed salary, any paycheck that doesn't come to it is a reason to ask, even a short one.
+  const paidYearly =
+    perPaycheck && !hasOddYear(whole)
+      ? (paychecks ? [paychecks] : [12, 24, 26, 52]).map((n) => perPaycheck * n)
+      : [];
+  const saysTwo =
+    paidYearly.length > 0 &&
+    printed.some((p) => paidYearly.every((n) => Math.abs(n - p.yearly) > p.yearly * 0.01));
   for (const p of printed)
     findings.push({
       id: "salary",
@@ -356,9 +366,11 @@ export function readPaystub(lines: Line[]): Reading {
     );
     // A state has its own status, which can differ.
     if (at < 0 || /\b(?:state|local|city)\s*$/i.test(text.slice(0, at))) continue;
-    const status = text
-      .slice(at)
-      .match(/single(?: or married.*)?|married[^\t;]*|head of household/i)?.[0];
+    const status = statusIn(text.slice(at));
+    if (status === null) {
+      doubt("filing", "It lists more than one, and we can’t tell which is marked.");
+      continue;
+    }
     if (!status) continue;
     const isJoint = /^married,? (?:filing )?joint(?:ly)?\b/i.test(status);
     if (!isJoint && !/^single(?! or)/i.test(status))
@@ -374,7 +386,30 @@ export function readPaystub(lines: Line[]): Reading {
         words: excerpt(text.replaceAll("\t", " "), at),
       });
   }
+  if (hasOtherMoney(whole))
+    for (const id of ["salary", "afterTax", "hsa"] as const)
+      if (findings.some((f) => f.id === id)) doubt(id, NOT_US);
   return settle(findings, ["salary", "state"]);
+}
+
+const STATUS = /single(?: or married.*)?|married[^\t;[\]()☐☑☒]*|head of household/i;
+const BOX = /\[ ?[x✓✔]? ?\]|\( ?[x✓✔]? ?\)|[☐☑☒]/gi;
+/** The one status given, or the one marked in a list. Null when there are several and no one is clearly marked. */
+function statusIn(text: string): string | null | undefined {
+  const boxes = [...text.matchAll(BOX)];
+  const first = text.match(STATUS);
+  if (!boxes.length) {
+    const others = text.replace(first?.[0] ?? "", "");
+    return first && STATUS.test(others) ? null : first?.[0];
+  }
+  // A box can come before its words or after them. Only before is clear.
+  if (!first || (boxes[0]?.index ?? 0) > (first.index ?? 0)) return null;
+  const marked = boxes.flatMap((box, i) =>
+    /[x✓✔☑☒]/i.test(box[0])
+      ? [text.slice(box.index + box[0].length, boxes[i + 1]?.index).match(STATUS)?.[0]]
+      : [],
+  );
+  return marked.length === 1 ? (marked[0] ?? null) : null;
 }
 
 const TAX = /\b(?:state|income|withh\w*|w\/?h|tax|sit|pit|sdi|sui|vdi|pfl|fli|pfml|disability)\b/i;
