@@ -18,7 +18,7 @@ import {
   vestingSteps,
   write,
 } from "./answers";
-import { matchLimitIn, NO_NEXT_MATCH } from "./matchAndPlan";
+import { matchLimitIn, NO_NEXT_MATCH, withChanges, withUnit } from "./matchAndPlan";
 import { errorIn, parseNumber, questionsIn, readTyped } from "./questions";
 import { answerText } from "./words";
 
@@ -385,6 +385,19 @@ describe("the 401(k) match and the stock purchase plan", () => {
     const dollars = { ...before, ...matchLimitIn("dollars", before) };
     expect(dollars).toMatchObject({ matchLimit: 4500, nextMatchLimit: 3000 });
     expect(matchLimitIn("percent", dollars).nextMatchLimit).toBeCloseTo(2, 9);
+  });
+  test("a change to one limit moves the other to its unit", () => {
+    const a = { ...read(full()), salary: 100000, matchLimit: 3, nextMatchLimit: 2 };
+    const typed = withChanges(a, { matchUnit: "dollars", matchLimit: 4000 });
+    expect(typed).toMatchObject({ matchLimit: 4000, nextMatchLimit: 2000 });
+    const next = withChanges(a, { matchUnit: "dollars", nextMatchLimit: 1000 });
+    expect(next).toMatchObject({ matchLimit: 3000, nextMatchLimit: 1000 });
+    expect(withChanges(a, { matchUnit: "percent", matchLimit: 4 }).nextMatchLimit).toBe(2);
+    expect(withChanges(a, { match: 75 })).toEqual({ ...a, match: 75 });
+    // With no salary there's nothing to work it out from.
+    expect(withChanges({ ...a, salary: null }, { matchUnit: "dollars" }).matchLimit).toBeNull();
+    expect(withUnit({ nextMatchLimit: 2 }, "percent").matchUnit).toBe("percent");
+    expect(withUnit({ match: 50 }, "percent")).toEqual({ match: 50 });
   });
   test("removing the match keeps what the employer puts in an HSA", () => {
     const record = full();

@@ -113,7 +113,9 @@ export const planChoices = (
 /** The limit in the other unit, keeping what it's worth. */
 export function matchLimitIn(unit: Answers["matchUnit"], a: Answers): Partial<Answers> {
   const { salary } = a;
-  if (unit === a.matchUnit || !salary) return { matchUnit: unit };
+  if (unit === a.matchUnit) return { matchUnit: unit };
+  // With no salary to work it out, blank is better than a limit in the wrong unit.
+  if (!salary) return { matchUnit: unit, matchLimit: null, nextMatchLimit: null };
   const convert = (limit: number) =>
     unit === "dollars"
       ? Math.round(salary * limit) / 100
@@ -125,6 +127,25 @@ export function matchLimitIn(unit: Answers["matchUnit"], a: Answers): Partial<An
     ...(a.nextMatchLimit != null && { nextMatchLimit: convert(a.nextMatchLimit) }),
   };
 }
+
+/** Both limits share a unit, so an amount means nothing without it. These three are saved and put back together. */
+const LIMITS = ["matchUnit", "matchLimit", "nextMatchLimit"] as const;
+type Limit = (typeof LIMITS)[number];
+const hasLimit = (some: Partial<Answers>) => LIMITS.some((id) => some[id] !== undefined);
+export const isLimit = (id: keyof Answers): id is Limit => LIMITS.some((limit) => limit === id);
+
+/** Changes to a limit, with the unit it was entered in. */
+export const withUnit = (changes: Partial<Answers>, unit: Answers["matchUnit"]) =>
+  hasLimit(changes) ? { matchUnit: unit, ...changes } : changes;
+/** The answers with some changed. A limit that isn't one of them moves to the changed one's unit. */
+export const withChanges = (a: Answers, changes: Partial<Answers>): Answers => ({
+  ...a,
+  ...(changes.matchUnit && matchLimitIn(changes.matchUnit, a)),
+  ...changes,
+});
+/** Changing one limit can change them all, so they count as changed together. */
+export const withLimits = (ids: (keyof Answers)[]): (keyof Answers)[] =>
+  ids.some(isLimit) ? [...new Set([...ids, ...LIMITS])] : ids;
 
 /** Each step of the match for a full year. Pay above the yearly limit isn't matched. */
 export function matchSteps(a: Answers): MatchDollars[] {
