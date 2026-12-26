@@ -37,15 +37,12 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 
 ## Publish it
 
-Nothing is published yet, and the owner decides when. Merging never publishes.
+The site is live at <https://comp-calculator.sidequestapps.workers.dev>, hosted by Cloudflare. Merging doesn't publish.
+For now, the owner decides when, and uploads the `dist` folder to Cloudflare by hand after `npm run check` passes on `main`.
 
-1. Once, in the repository's settings under Pages, set the source to "GitHub Actions".
-2. Under Actions, open "Publish the site" and run it on `main`. It runs every check above, then publishes the build it checked.
+Don't also publish it on GitHub Pages. It would share an address, and so the pay people save, with another site.
 
-The build works at any folder of a site. To see it the way GitHub Pages serves it, run
-`npm run build && npm run preview -- --base /comp-calculator/`.
-
-If the app starts to send, load or save anything new, update the privacy note in `src/SiteNotes.tsx` in the same change.
+If the app starts to send, load or save anything new, or the host changes, update the privacy note in `src/SiteNotes.tsx` in the same change.
 
 ## Where things go
 

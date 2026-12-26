@@ -7,10 +7,14 @@ const FEEDBACK = "https://github.com/ehongkuo/comp-calculator/issues/new?templat
 /**
  * Keep these true. If the app starts to send, load or save anything new, change the privacy note with it. Where their
  * answers are saved is said just above, in SavedData.
+ *
+ * What Cloudflare collects is from https://www.cloudflare.com/privacypolicy/, under "End Users" and "Network Data".
+ * Browsers report loading errors to it: https://developers.cloudflare.com/network-error-logging/.
+ * Both checked December 26, 2026.
  */
 const NOTES = {
   Privacy:
-    "What you enter is never sent to us or anyone else, and we don’t use cookies or analytics. GitHub hosts this page and logs visitors’ IP addresses for security.",
+    "What you enter is never sent to us or anyone else, and this page has no cookies or analytics. Cloudflare hosts it and collects technical details, such as visitors’ IP addresses and loading errors, to run, secure and improve its service.",
   "Estimates, not advice":
     "These numbers are based on tax rules, your answers and some assumptions. They aren’t financial, tax or legal advice, and your real pay and taxes may differ.",
 };
