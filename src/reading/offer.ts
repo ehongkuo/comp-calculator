@@ -136,7 +136,10 @@ const isRestKnown = (rest: string) =>
       .replace(/["“”()]/g, " ")
       .replace(/\bevery other\b/gi, "every")
       .match(/(?<![\w$'’])[a-z][\w'’-]*/g) ?? []
-  ).every((word) => REST.has(word.replace("’", "'")));
+  ).every((said) => {
+    const word = said.replace("’", "'");
+    return REST.has(word) || word.split("-").every((part) => REST.has(part));
+  });
 
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
