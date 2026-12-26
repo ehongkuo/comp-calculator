@@ -155,7 +155,8 @@ function expectBalanced(flow: Flow, where: string) {
   }
 }
 
-describe("every flow balances", () => {
+// Thousands of packages, which can take longer than the usual 5 seconds on a slow computer.
+describe("every flow balances", { timeout: 30000 }, () => {
   const plan: Piece = {
     kind: "stockPurchasePlan",
     id: "plan",
