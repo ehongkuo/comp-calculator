@@ -5,7 +5,14 @@ import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
 import { CODE, statesIn } from "./places";
-import { isAboutSomeoneElse, isAbroad, isOff, isPayLater, isWaiting } from "./standing";
+import {
+  isAboutSomeoneElse,
+  isAbroad,
+  isOff,
+  isPayLater,
+  isStockYearly,
+  isWaiting,
+} from "./standing";
 import { hasOddYear } from "./year";
 
 // An offer letter is sentences. Each amount belongs to the kind of pay named right beside it, in the same sentence,
@@ -303,10 +310,25 @@ const FULL_TIME =
 const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
-const NUMBERS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+const NUMBERS: Record<string, number> = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  eight: 8,
+  ten: 10,
+  twelve: 12,
+  eighteen: 18,
+  twenty: 20,
+  "twenty-four": 24,
+  "thirty-six": 36,
+  "forty-eight": 48,
+  sixty: 60,
+};
 /** Other ways of saying when stock arrives. They count only with a time or a share of it. */
 const ARRIVES =
-  /\b(?:releas\w+|over (?:an? )?[\w-]{2,12}[- ](?:year|month|quarter)s?|converts?|lands?|schedule|deliver\w*|earn(?:ed|s)?|arrives?|unlock\w*|distribut\w+|transfer\w*|ownership|settles?|become(?:s)? (?:\w+ )?(?:yours|available)|(?:fully|all) yours|is yours|are yours|paid out|issued|in (?:\w+ ){0,3}(?:installments|instalments|tranches))\b/i;
+  /\b(?:releas\w+|split|exercisable|pieces|over (?:an? )?[\w-]{2,12}[- ](?:year|month|quarter)s?|converts?|lands?|schedule|deliver\w*|earn(?:ed|s)?|arrives?|unlock\w*|distribut\w+|transfer\w*|ownership|settles?|become(?:s)? (?:\w+ )?(?:yours|available)|(?:fully|all) yours|is yours|are yours|paid out|issued|in (?:\w+ ){0,3}(?:installments|instalments|tranches))\b/i;
 const TIME_OR_SHARE =
   /\b(?:years?|months?|quarters?|quarterly|annual(?:ly)?|yearly|anniversar\w+|half|halves|thirds?|fourths?|fifths?|sixths?)\b|\d ?%|\bpercent\b|\d\/\d/i;
 const VESTS = /\bvest|\bcliff\b|\banniversar|\bone[- ]third\b|\bequal (?:parts|portions)\b/i;
@@ -332,7 +354,7 @@ function isFourYear(vesting: string[]): boolean {
   const text = vesting.join("\n");
   const years = [
     ...text.matchAll(
-      /\b(two|three|four|five|six|\d{1,3})(?: \(\d{1,3}\))?[- ](?:\w+ )?(year|month|quarter)(?:s|ly)?\b/gi,
+      /\b(two|three|four|five|six|eight|ten|twelve|eighteen|twenty-four|twenty|thirty-six|forty-eight|sixty|\d{1,3})(?: \(\d{1,3}\))?[- ](?:(?!to\b|of\b|and\b)[a-z]+ ){0,2}?(year|month|quarter)(?:s|ly)?\b/gi,
     ),
   ].map(
     ([, n = "", unit = ""]) =>
@@ -599,7 +621,12 @@ export function readOffer(lines: Line[]): Reading {
     doubt("stock", "There may be more than one grant, and this page needs their total.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
-  if (!isInUS && isAbroad(whole)) doubt("salary", "The job may be outside the US.");
+  if (!isInUS && isAbroad(whole))
+    for (const id of ["salary", "bonus", "signOn", "stock"] as const)
+      if (id === "salary" || findings.some((f) => f.id === id))
+        doubt(id, "The job may be outside the US.");
+  if (isStockYearly(statements) && findings.some((f) => f.id === "stock"))
+    doubt("stock", "It may be for one year, and we need the total.");
   if (hasOtherMoney(whole))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);

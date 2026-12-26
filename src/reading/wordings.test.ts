@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { linesOf } from "./lines";
 import { readPay } from "./read";
+import SENTENCES from "./sentences.json";
 
 // Invented wordings, one idea each. The document-wide checks are in standing.ts.
 const foundIn = (text: string) =>
@@ -304,4 +305,16 @@ test.each<[string, Record<string, string>]>([
   ],
 ])("read: %s", (text, truth) => {
   expect(foundIn(text)).toEqual(truth);
+});
+
+// Each sentence is put in a letter with clear pay. All but the ordinary ones make that pay unusable. They were written
+// by someone who hadn't seen the reader.
+test.each(Object.entries(SENTENCES))("one sentence can settle it: %s", (kind, sentences) => {
+  const isStock = kind.startsWith("stock");
+  const pay = isStock
+    ? "You will be granted RSUs worth $200,000."
+    : "Your base salary will be $120,000 per year.";
+  const id = isStock ? "stock" : "salary";
+  for (const sentence of sentences)
+    expect(id in foundIn(`${pay}\n${sentence}`), sentence).toBe(kind.startsWith("ordinary"));
 });
