@@ -3,6 +3,7 @@ import type {
   Choices,
   DollarsOrShares,
   Job,
+  OrMax,
   PayRecord,
   PercentOrDollars,
   Person,
@@ -45,10 +46,11 @@ export type Answers = MatchAndPlanAnswers & {
   sales: Choices["whenSharesVest"]["value"] | null;
   signOn: number | null;
   paid: Paid | null;
-  k401: number | null;
+  /** Percent of salary. */
+  k401: OrMax | null;
   k401Type: Choices["type401k"]["value"] | null;
-  afterTax: number | null;
-  hsa: number | null;
+  afterTax: OrMax | null;
+  hsa: OrMax | null;
   hsaCovers: Choices["hsaCoverage"]["value"] | null;
   spending: number | null;
   filing: Person["filing"]["value"] | null;
@@ -134,7 +136,7 @@ function schedule<T extends string>(
 const VESTINGS = ["even", "later", "front"] as const;
 const PAID = ["first", "split"] as const;
 
-const newJob = (): Job => ({
+export const newJob = (): Job => ({
   id: "job-1",
   type: assumed("offer"),
   start: null,

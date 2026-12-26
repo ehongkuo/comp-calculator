@@ -1136,3 +1136,30 @@ test("pay saved before there were stock plan shares to keep still opens", async 
   await add(page, "Stock purchase plan", "Share of salary you put in", "10");
   expect((await saved(page)).person.choices.whenPlanBuys?.value).toBe("sellAll");
 });
+
+test("Max fills in the most allowed, and follows the age until an amount is typed", async ({
+  page,
+}) => {
+  await start(page, "180000", "TX");
+  await open(page, "401(k)");
+  const share = field(page, "Share of salary you put in");
+  await button(page, "Max 401(k)").click();
+  await expect(share).toHaveValue("14.167");
+  await expect(share).toHaveAccessibleDescription(/\$25,500 a year, the 2027 IRS limit/);
+  await button(page, "Max after-tax 401(k)").click();
+  await expect(field(page, "Extra after-tax 401(k), per year")).toHaveValue("49,500");
+  await button(page, "Done").click();
+  // The age is a guess, and it decides the limit, so it can be changed.
+  await page.getByRole("button", { name: /^(Your age|you’re 30)/ }).click();
+  await page.getByRole("textbox", { name: "Your age" }).fill("52");
+  await button(page, "Done").click();
+  await part(page, "k401").click();
+  await expect(share).toHaveValue("18.889");
+  await share.fill("10");
+  await expect(share).not.toHaveAccessibleDescription(/IRS limit/);
+  await button(page, "Done").click();
+  expect((await saved(page)).person.choices).toMatchObject({
+    percent401k: { value: 10 },
+    afterTax401kYearly: { value: "max" },
+  });
+});

@@ -15,6 +15,8 @@ export type Value<T> = { value: T; source: Source };
 export type IsoDate = string;
 
 export type PercentOrDollars = { unit: "percent" | "dollars"; amount: number };
+/** An amount, or the most the IRS allows. What that comes to depends on the year, their age and their pay. */
+export type OrMax = number | "max";
 export type DollarsOrShares = { unit: "dollars" | "shares"; amount: number };
 
 /** Part of a total that arrives some months after the start. The steps of a schedule add up to 100%. */
@@ -133,12 +135,12 @@ export type Person = {
 /** What the person decides. The job sets the limits. */
 export type Choices = {
   /** Percent of salary. */
-  percent401k: Value<number>;
+  percent401k: Value<OrMax>;
   type401k: Value<"traditional" | "roth">;
   /** Dollars per year, on top of the regular 401(k). */
-  afterTax401kYearly: Value<number>;
+  afterTax401kYearly: Value<OrMax>;
   /** Dollars per year from the person, not the employer. */
-  hsaYearly: Value<number>;
+  hsaYearly: Value<OrMax>;
   hsaCoverage: Value<"self" | "family">;
   /** Percent of salary. */
   stockPurchasePercent: Value<number>;

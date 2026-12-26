@@ -7,6 +7,8 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `Home.tsx`         | The page: the sample or their own pay, what's open, and where focus goes           |
 | `Editor.tsx`       | One group of questions, opened from the flow, a guess, the list or an add button   |
 | `NextQuestion.tsx` | One suggested question, with the rest behind "Add something else"                  |
+| `StartOver.tsx`    | Clears everything at once, and offers to undo it                                   |
+| `onlyBegun.ts`     | Whether so little is entered that a clear can still be undone                      |
 | `next.ts`          | Which question to suggest, from what's answered                                    |
 | `AddPay.tsx`       | Other pay to add, inside an open group of questions                                |
 | `Fields.tsx`       | Draws a question as a number, a choice or a state                                  |
@@ -14,6 +16,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `useAnswers.ts`    | Saves each answer to the latest record, and holds the ones that can't be saved yet |
 | `answers.ts`       | Turns the saved record into answers, and answers back into the record              |
 | `matchAndPlan.ts`  | The 401(k) match and stock purchase plan: answers, saving and questions            |
+| `most.ts`          | What "Max" fills in for savings, and which IRS limit that is                       |
 | `value.ts`         | Keeps where each answer came from                                                  |
 | `words.ts`         | Names, and which questions sit behind each part of the flow                        |
 
@@ -33,6 +36,10 @@ Dates and moves have their own files, since their answers depend on each other:
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
 - **Beside the flow, tall questions scroll on their own,** and "Done" stays on screen.
+- **"Start over" shows once something is entered,** and asks nothing first. On a first visit it waits until they go past
+  the first two answers, since a first result has no room for it.
+- **Undo brings back their pay and how they were looking at it.** It stays until there's more than a state or a salary
+  under $10,000, which is probably half typed, or until another tab changes something or the page is refreshed.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.
@@ -41,6 +48,8 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.
 - **A salary under $10,000 waits** until they leave the field, since it's probably half typed.
 - **Savings choices wait for an amount.** Choosing Roth and then "Cancel" saves nothing.
+- **"Max" is saved as "max", not an amount,** so it follows the age, match, salary and HSA cover. Typing an amount
+  replaces it. The hint names the limit it used, for a full year.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
 - **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
