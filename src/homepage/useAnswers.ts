@@ -101,9 +101,12 @@ export function useAnswers(
             ? restore(latest, OWNER[id], pick(before, untouched))
             : latest;
         });
-      const { [id]: _, ...others } = { ...waiting, ...pick(answers, ids) };
+      const others: Partial<Answers> = { ...waiting, ...pick(answers, ids) };
+      delete others[id];
+      const unit = read(payStore.get().record).matchUnit;
+      const isOldUnit = id === "matchLimit" && (others.matchUnit ?? unit) !== unit;
       // Blank, so an amount from before isn't read in a unit chosen since.
-      settle(isPiece(id) ? { ...others, [id]: null } : others);
+      settle(isPiece(id) || isOldUnit ? { ...others, [id]: null } : others);
       typing.current.saved = {};
     },
   };

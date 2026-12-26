@@ -981,6 +981,44 @@ test.describe("a 401(k) match", () => {
     await button(page, "Yearly").click();
     await expect(part(page, "match")).toContainText("$3,000");
   });
+  test("a typed $ or % changes both limits", async ({ page }) => {
+    await start(page, "100000", "TX");
+    await add(page, "401(k)", "Share of salary you put in", "5");
+    await open(page, "401(k) match");
+    await field(page, ADDS).fill("100");
+    await field(page, LIMIT).fill("3");
+    await button(page, "Add a second step").click();
+    await field(page, "How much it adds after that").fill("50");
+    await field(page, "On how much more of your salary").fill("2");
+    const both = page.getByText("At most $4,000 a year from your employer, with both steps.");
+    const limits = async () => {
+      const { match401k } = (await piece(page, "employerSavings")) as unknown as {
+        match401k: { limit: { value: unknown }; next: { limit: { value: unknown } } };
+      };
+      return [match401k.limit.value, match401k.next.limit.value];
+    };
+    const inPercent = [3, 2].map((amount) => ({ unit: "percent", amount }));
+    const inDollars = [3000, 2000].map((amount) => ({ unit: "dollars", amount }));
+    const inUse = "Up to how much of what you put in";
+    await field(page, LIMIT).selectText();
+    await page.keyboard.type("$3,000");
+    await expect(field(page, "On how much more of what you put in")).toHaveValue("2,000");
+    await expect(both).toBeVisible();
+    expect(await limits()).toEqual(inDollars);
+    // Erasing goes back to what was there before, in its own unit, and another answer doesn't mix the two.
+    await field(page, inUse).fill("");
+    expect(await limits()).toEqual(inPercent);
+    await field(page, ADDS).fill("75");
+    expect(await limits()).toEqual(inPercent);
+    await field(page, ADDS).fill("100");
+    await editor(page).getByRole("textbox").nth(1).fill("$3,000");
+    expect(await limits()).toEqual(inDollars);
+    await field(page, inUse).selectText();
+    await page.keyboard.type("3%");
+    await expect(field(page, "On how much more of your salary")).toHaveValue("2");
+    await expect(both).toBeVisible();
+    expect(await limits()).toEqual(inPercent);
+  });
   test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {
     await start(page);
     await add(page, "401(k)", "Share of salary you put in", "10");

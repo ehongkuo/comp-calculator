@@ -134,7 +134,11 @@ function NumberField(props: {
     const { n, unit } = next.trim() ? readTyped(q, next) : { n: null };
     const isHalfTyped = q.id === "salary" && !isDone && (n ?? 0) < LIKELY_SALARY;
     if (errorIn(q, next) || isHalfTyped || (n == null && q.isAmount)) undo(q.id);
-    else change({ [q.id]: n, ...(unit && q.units && { [q.units.id]: unit }) });
+    else {
+      // A typed $ or % does all that the switch does, since other answers can share the unit.
+      const switched = unit && q.units?.options.find((o) => o.value === unit)?.changes;
+      change({ ...switched, [q.id]: n });
+    }
   };
   const finish = () => {
     isTyping.current = false;
