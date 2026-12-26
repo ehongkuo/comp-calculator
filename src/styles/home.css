@@ -30,6 +30,45 @@
   color: var(--color-text-quiet);
 }
 
+/* The title and the switches above the flow stay put while everything else scrolls under them. Only where there's
+   room: not on phones, at 200% zoom or in short windows. The same condition is in money-flow.css. */
+@media (min-width: 65em) and (min-height: 30em) {
+  :root:has(.home) {
+    --bar: 3.5rem;
+    /* Tab and links stop below it. */
+    scroll-padding-top: calc(var(--bar) + var(--space-16));
+  }
+
+  .home > header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-24)) 0;
+    padding: var(--space-8) var(--space-24);
+    background: var(--color-page);
+  }
+
+  .home .home-layout {
+    margin-top: var(--space-24);
+  }
+
+  .home .home-intro {
+    margin-top: calc(-1 * var(--space-4));
+  }
+}
+
+/* The questions stay beside the flow only when all of them fit, so Tab never reaches one below the screen. */
+@media (min-width: 65em) and (min-height: 45em) {
+  .home .home-side {
+    position: sticky;
+    top: calc(var(--bar) + var(--space-16));
+  }
+}
+
+.home-result {
+  scroll-margin-top: var(--space-8);
+}
+
 .home .home-intro {
   margin-top: var(--space-4);
 }
@@ -48,8 +87,6 @@
 }
 
 .home-side {
-  position: sticky;
-  top: var(--space-24);
   display: grid;
   gap: var(--space-32);
 }

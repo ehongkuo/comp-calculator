@@ -36,6 +36,10 @@ explaining it.
 - **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.
 - **"Your next $1,000"** is that much more cash, run through the same math, for the chosen year and share price.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
+- **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
+- **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.
+- **Wide screens can switch to bars.** They're the phone's bars, with percents, and the choice isn't saved.
+- **The switches stay at the top** beside the page's title, where the window is wide and tall enough.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point.

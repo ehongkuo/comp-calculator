@@ -119,13 +119,26 @@ describe("what the last answer did", () => {
     const { story, now, before } = told(person, with_, { last: ["stock", person, without] });
     if (!before) throw new Error("nothing to compare");
     // $200,000 over 4 years is $4,170 a month.
-    const kept = 4170 - (now.taxes - before.taxes);
-    expect(story.title).toBe(`Of $4,170 a month in stock, you keep ${money(kept)}`);
+    // The amount is the one beside "Stock you keep" in the flow.
+    expect(story.title).toBe(`You keep ${money(now.stock)} of $4,170 a month in stock`);
     const change = takeHome(now) - takeHome(before);
     expect(change).not.toBe(0);
     expect(story.note).toBe(
       `${money(change)} ${change < 0 ? "less" : "more"} a month than without stock`,
     );
+  });
+  test("stock sold as it arrives is kept as cash, and stock never sold is kept whole", () => {
+    const [with_, without] = [job("CA", salary(150000), stock), job("CA", salary(150000))];
+    const selling = (whenSharesVest: "sellAll" | "keepAll"): Person => ({
+      ...person,
+      choices: { ...person.choices, whenSharesVest: typed(whenSharesVest) },
+    });
+    const sold = told(selling("sellAll"), with_, { last: ["stock", person, without] });
+    const cash = takeHome(sold.now) - takeHome(sold.before ?? sold.now);
+    expect(sold.story.title).toBe(`You keep ${money(cash)} of $4,170 a month in stock`);
+    const kept = told(selling("keepAll"), with_, { last: ["stock", person, without] });
+    expect(kept.now.stock).toBe(4170);
+    expect(kept.story.title).toBe("You keep all $4,170 a month in stock");
   });
   test("saving lowers take-home by less than what's saved", () => {
     const what = job("TX", salary(150000));
@@ -149,7 +162,9 @@ describe("what the last answer did", () => {
   test("sign-on cash is left out of a year it isn't paid in", () => {
     const what = job("TX", salary(150000), stock, signOn({ monthsAfterStart: 0, percent: 100 }));
     const last: [Added, Person, Job] = ["signOn", person, job("TX", salary(150000), stock)];
-    expect(told(person, what, { last }).story.title).toMatch(/^Of \$2,000 a month in sign-on cash/);
+    expect(told(person, what, { last }).story.title).toMatch(
+      /^You keep \$[\d,]+ of \$2,000 a month in sign-on cash$/,
+    );
     expect(told(person, what, { last, at: 1 }).story.title).toMatch(/^You’d keep/);
   });
   test("a lower share price comes first, and is compared with today's", () => {

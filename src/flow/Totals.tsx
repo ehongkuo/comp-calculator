@@ -50,7 +50,7 @@ export function Totals(props: {
         </dd>
       </div>
       <div>
-        <dt>Take-home</dt>
+        <dt>Take-home cash</dt>
         <dd>
           <b>{say(home, homeExact)}</b>{" "}
           {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}

@@ -4,7 +4,7 @@ import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
 import { Bars } from "./Bars";
-import { PeriodSwitch, SharePrice, YearSwitch } from "./Controls";
+import { ChartSwitch, PeriodSwitch, SharePrice, YearSwitch } from "./Controls";
 import { Diagram } from "./Diagram";
 import {
   amounts,
@@ -55,11 +55,15 @@ export type Editing = {
   /** They tapped a part, or tapped the chosen one again. */
   onPart: (part: PartId | null) => void;
   onTopic: (topic: Topic) => void;
+  /** They want to type a share price instead of sliding it. */
+  onTypePrice: () => void;
   /** The chosen part's name and explanation, whenever they change. */
   onAbout: (about: { title: string; text: string } | null) => void;
   /** How far they moved the share price, in percent. */
   price: number;
   onPrice: (change: number) => void;
+  /** They moved the price after their last answer, so the headline is about that. */
+  isPriceLatest: boolean;
   /** The last thing they added, so the headline can say what it did. */
   last: Last | null;
   /** The next question, when there's no room for it beside the flow. */
@@ -110,6 +114,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const [period, setPeriod] = useState<Period>("month");
   const [movedPrice, movePrice] = useState(0);
   const [chosenPrice, setPrice] = edit ? [edit.price, edit.onPrice] : [movedPrice, movePrice];
+  const [choseBars, setChoseBars] = useState(false);
   const [highest, setHighest] = useState(0);
   const [tapped, setTapped] = useState<PartId | null>(null);
   const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
@@ -166,7 +171,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     year,
     now: shown,
     period,
-    price: price ? { change: price, was: amounts(before.flow, period) } : null,
+    price:
+      price && (edit?.isPriceLatest ?? true)
+        ? { change: price, was: amounts(before.flow, period) }
+        : null,
     last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
     next,
     missing,
@@ -174,7 +182,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const guessed = guesses(person, job, year);
   const estimated = estimates(guessed);
-  const marks = Object.fromEntries([...estimated].map((id) => [id, "estimate"]));
+  // The same taxes are marked in the totals just above, so the flow doesn't say it again.
+  const marks = Object.fromEntries(
+    [...estimated].filter((id) => id !== "taxes").map((id) => [id, "estimate"]),
+  );
   const drawn = {
     picture,
     shown: amounts(picture.flow, period),
@@ -184,6 +195,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     onSelect: (id: PartId) => setPart(id === selected ? null : id),
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
+  /** Bars are all that fits on phones. Wider screens can choose. */
+  const isBars = isPhone || choseBars;
   const about = selected ? explain(selected, { job, year, shown, period, person, whose }) : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
@@ -193,20 +206,20 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   }, [onAbout, title, about]);
   const limit = limitText(year);
   const detail =
-    selected && !isPhone && !edit ? (
+    selected && !isBars && !edit ? (
       <>
         <b>{label(selected, flow)}:</b> {about}
       </>
     ) : edit ? (
-      `Tap any ${isPhone ? "amount to change it" : "part to follow it and change it"}.`
+      `Tap any ${isBars ? "amount to change it" : "part to follow it and change it"}.`
     ) : (
-      `Tap any part to ${isPhone ? "see what it is" : "follow it"}.`
+      `Tap any part to ${isBars ? "see what it is" : "follow it"}.`
     );
 
   const drawing = size && (
     <div className="money-flow-picture">
-      {isPhone ? (
-        <Bars {...drawn} about={edit ? null : about} />
+      {isBars ? (
+        <Bars {...drawn} hasPercents={!isPhone} about={edit ? null : about} />
       ) : (
         <Diagram {...drawn} width={size.width} text={size.text} />
       )}
@@ -248,6 +261,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
               }}
             />
           )}
+          {size && !isPhone && <ChartSwitch isBars={isBars} onChange={setChoseBars} />}
           <PeriodSwitch
             period={period}
             onChange={(next) => {
@@ -265,6 +279,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           <SharePrice
             prices={year.prices}
             change={price}
+            onType={edit?.onTypePrice}
             onChange={(next) => {
               stop();
               setPrice(next);

@@ -9,10 +9,17 @@ type YearProps = { count: number; at: number; compact: boolean; onChange: (at: n
 export function YearSwitch({ count, at, compact, onChange }: YearProps) {
   if (!compact && count <= MOST_SIDE_BY_SIDE)
     return (
-      <fieldset className="flow-switch" aria-label="Year on the job">
+      <fieldset className="flow-switch flow-years" aria-label="Year on the job">
+        <span aria-hidden="true">Year</span>
         {Array.from({ length: count }, (_, i) => i).map((i) => (
-          <button key={i} type="button" aria-pressed={i === at} onClick={() => onChange(i)}>
-            Year {i + 1}
+          <button
+            key={i}
+            type="button"
+            aria-label={`Year ${i + 1}`}
+            aria-pressed={i === at}
+            onClick={() => onChange(i)}
+          >
+            {i + 1}
           </button>
         ))}
       </fieldset>
@@ -62,13 +69,25 @@ export function PeriodSwitch(props: { period: Period; onChange: (period: Period)
   );
 }
 
+/** Says what it shows next, since what's shown now is in plain sight. */
+export function ChartSwitch(props: { isBars: boolean; onChange: (isBars: boolean) => void }) {
+  return (
+    <button type="button" className="flow-chart" onClick={() => props.onChange(!props.isBars)}>
+      Show {props.isBars ? "flow" : "bars"}
+    </button>
+  );
+}
+
 /** A "what if" on top of the share prices the math uses. `change` is a percent. */
 export function SharePrice(props: {
   prices: number[];
   change: number;
   onChange: (change: number) => void;
+  /** Opens the question behind the price, where it can be typed. */
+  onType?: (() => void) | undefined;
 }) {
   const text = priceText(props.prices, props.change);
+  const output = <output htmlFor="flow-price">{text}</output>;
   return (
     <div className="flow-price">
       <label htmlFor="flow-price">Share price</label>
@@ -82,7 +101,14 @@ export function SharePrice(props: {
         aria-valuetext={text}
         onChange={(e) => props.onChange(Number(e.target.value))}
       />
-      <output htmlFor="flow-price">{text}</output>
+      {props.onType ? (
+        <button type="button" data-type-price onClick={props.onType}>
+          {output}
+          <span className="visually-hidden">, type a share price</span>
+        </button>
+      ) : (
+        output
+      )}
     </div>
   );
 }

@@ -42,7 +42,7 @@ const LISTED: Form[] = [
   "age",
 ];
 
-/** How far "Drop it 30%" moves the share price. */
+/** How far "Try 30% lower" moves the share price. */
 const DROP = -30;
 
 export function Home() {
@@ -55,9 +55,16 @@ export function Home() {
   const didTry = (id: Next) => setTried((all) => new Set(all).add(id));
   /** What their latest answer was about. */
   const [changed, setChanged] = useState<Form | null>(null);
+  /** The headline is about whichever came last: an answer, or a price they tried. */
+  const [isPriceLatest, setPriceLatest] = useState(false);
+  const movePrice = (change: number) => {
+    setPriceLatest(true);
+    setPrice(change);
+  };
   const onChange = (form: Form) => {
-    // The headline is about what they just answered, not a price they tried before.
-    setPrice(0);
+    setPriceLatest(false);
+    // A price they typed replaces one they tried. Other answers leave it where it is.
+    if (form === "prices") setPrice(0);
     setChanged(form);
   };
   const asking = useAnswers(byState, setByState, onChange);
@@ -187,7 +194,8 @@ export function Home() {
   const result = useRef<HTMLDivElement>(null);
   const showResult = () => {
     const { top } = result.current?.getBoundingClientRect() ?? { top: 0 };
-    if (top < 0 || top > innerHeight / 2) scrollBy({ top: top - FOCUS_OUTLINE, behavior: calm() });
+    // The page's own scroll padding keeps it clear of the title that stays at the top.
+    if (top < 0 || top > innerHeight / 2) result.current?.scrollIntoView({ behavior: calm() });
   };
   const close = () => {
     setOpen(null);
@@ -233,7 +241,7 @@ export function Home() {
       onDropPrice={() => {
         didTry("price");
         setMovedOn(true);
-        setPrice(DROP);
+        movePrice(DROP);
         showResult();
       }}
     />
@@ -263,9 +271,9 @@ export function Home() {
     <main className="home" data-own={isOwn || undefined} data-editing={!!open || undefined}>
       <header>
         <h1>See where your pay goes</h1>
-        <p className="home-quiet home-intro">Your salary is enough to start.</p>
-        <SaveProblem />
       </header>
+      <p className="home-quiet home-intro">Your salary is enough to start.</p>
+      <SaveProblem />
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
         <div className="home-side">
@@ -289,10 +297,12 @@ export function Home() {
                     : setOpen(null),
                 onTopic: (topic) => edit(topic, `[data-topic="${topic}"]`),
                 onAbout: setAbout,
+                onTypePrice: () => edit("prices", "[data-type-price]"),
                 price,
+                isPriceLatest,
                 onPrice: (change) => {
                   didTry("price");
-                  setPrice(change);
+                  movePrice(change);
                 },
                 last,
                 next: !isWide && asks,

@@ -13,13 +13,13 @@ export function nextQuestion(a: Answers, tried: ReadonlySet<Next>): Next | null 
 
 export const ASKS: Record<Next, { question: string; text?: string; button: string }> = {
   stock: {
-    question: "What happens to my stock when it arrives?",
+    question: "What happens when stock arrives?",
     text: "It’s taxed as pay that day.",
     button: "Add stock",
   },
   price: {
-    question: "What if the share price drops?",
-    button: "Drop it 30%",
+    question: "What if shares drop?",
+    button: "Try 30% lower",
   },
   bonus: {
     question: "How much of a bonus would I keep?",
@@ -33,7 +33,7 @@ export const ASKS: Record<Next, { question: string; text?: string; button: strin
   },
   signOn: {
     question: "How much sign-on cash would I keep?",
-    text: "It’s taxed in the year it’s paid.",
+    text: "It’s taxed when it’s paid.",
     button: "Add sign-on cash",
   },
   hsa: {
