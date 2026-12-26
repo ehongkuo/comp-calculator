@@ -1,0 +1,209 @@
+import { describe, expect, test } from "vitest";
+import type { Job, Person, Piece, Step, Value } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import { amounts, income, keepOfNext, takeHome, totalPay, type Year, yearsSoFar } from "./flow";
+import { type Added, tell } from "./story";
+import { estimates, guesses, share, whenPaid } from "./words";
+
+// Every number here is made up.
+const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
+const assumed = <T>(value: T): Value<T> => ({ value, source: "assumed" });
+const { person } = emptyRecord();
+const salary = (yearly: number): Piece => ({
+  kind: "salary",
+  id: "salary",
+  yearly: typed(yearly),
+  start: null,
+});
+const stock: Piece = {
+  kind: "stockGrant",
+  id: "stock",
+  total: typed({ unit: "dollars", amount: 200000 }),
+  grantPrice: null,
+  start: null,
+  vesting: assumed([12, 24, 36, 48].map((m) => ({ monthsAfterStart: m, percent: 25 }))),
+};
+const bonus: Piece = {
+  kind: "bonus",
+  id: "bonus",
+  amount: typed({ unit: "percent", amount: 10 }),
+  paidInMonth: null,
+};
+const signOn = (...payments: Step[]): Piece => ({
+  kind: "oneTimeCash",
+  id: "signOn",
+  total: typed(24000),
+  payments: typed(payments),
+});
+const job = (state: string | null, ...pay: Piece[]): Job => ({
+  id: "job",
+  type: typed("offer"),
+  start: null,
+  places: state
+    ? [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }]
+    : [],
+  sharePrice: null,
+  pay,
+});
+const saving = (percent: number): Person => ({
+  ...person,
+  choices: { ...person.choices, percent401k: typed(percent) },
+});
+
+/** The headline for a job, and the amounts behind it. */
+function told(
+  who: Person,
+  what: Job,
+  more: { last?: [Added, Person, Job]; price?: number; at?: number } = {},
+) {
+  const { last, price = 0, at = 0 } = more;
+  const look = (p: Person, j: Job, change = 0) => {
+    const years = yearsSoFar(p, j, change / 100);
+    if (!years.ok) throw new Error(JSON.stringify(years.problems));
+    const year = years.years[at] as Year;
+    return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, "month") };
+  };
+  const { year, missing, shown, now } = look(who, what, price);
+  const story = tell({
+    person: who,
+    job: what,
+    year,
+    now,
+    period: "month",
+    price: price ? { change: price, was: look(who, what).now } : null,
+    last: last ? { added: last[0], was: look(last[1], last[2], price).now } : null,
+    next: keepOfNext(who, shown, at, price / 100),
+    missing,
+  });
+  return { story, year, now, before: last && look(last[1], last[2], price).now };
+}
+const money = (value: number) => `$${Math.abs(value).toLocaleString("en-US")}`;
+
+describe("what they keep of the next $1,000", () => {
+  // By hand, single in a state with no income tax. $100,000 is in the 22% bracket: $220, and 7.65% for Social Security
+  // and Medicare: $76.50. That leaves $703.50. $250,000 is in the 32% bracket and past the Social Security limit:
+  // $320, 1.45% for Medicare and 0.9% more past $200,000: $23.50. That leaves $656.50.
+  test.each([
+    [100000, 700],
+    [250000, 660],
+  ])("on a $%i salary it's $%i", (yearly, kept) => {
+    expect(keepOfNext(person, job("TX", salary(yearly)), 0)).toBe(kept);
+  });
+  test("is the headline until something is added", () => {
+    const { story } = told(person, job("TX", salary(100000)));
+    expect(story.title).toBe("You’d keep $700 of your next $1,000");
+    expect(story.note).toBeNull();
+  });
+});
+
+describe("a salary alone", () => {
+  test("shows federal tax only, and says state tax is missing", () => {
+    const { story, year } = told(person, job(null, salary(100000)));
+    expect(story.title).toBe("Before state tax, you’d keep $700 of your next $1,000");
+    expect(story.text).toContain("Choose your state to add its tax.");
+    expect(year.flow.parts.state).toBe(0);
+  });
+  test("asks for a rate where there are no tax rules yet", () => {
+    const { story } = told(person, job("OR", salary(100000)));
+    expect(story.title).toMatch(/^Before state tax/);
+    expect(story.text).toContain("Enter Oregon’s rate to add its tax.");
+  });
+  test("still reports other problems", () => {
+    expect(yearsSoFar(person, job(null)).ok).toBe(false);
+  });
+});
+
+describe("what the last answer did", () => {
+  test("stock is what's kept of it, with what changed take-home beside that amount", () => {
+    const [with_, without] = [job("CA", salary(150000), stock), job("CA", salary(150000))];
+    const { story, now, before } = told(person, with_, { last: ["stock", person, without] });
+    if (!before) throw new Error("nothing to compare");
+    // $200,000 over 4 years is $4,170 a month.
+    const kept = 4170 - (now.taxes - before.taxes);
+    expect(story.title).toBe(`Of $4,170 a month in stock, you keep ${money(kept)}`);
+    const change = takeHome(now) - takeHome(before);
+    expect(change).not.toBe(0);
+    expect(story.note).toBe(
+      `${money(change)} ${change < 0 ? "less" : "more"} a month than without stock`,
+    );
+  });
+  test("saving lowers take-home by less than what's saved", () => {
+    const what = job("TX", salary(150000));
+    const { story, now, before } = told(saving(10), what, { last: ["k401", person, what] });
+    if (!before) throw new Error("nothing to compare");
+    const lower = takeHome(before) - takeHome(now);
+    expect(lower).toBeLessThan(1250);
+    expect(story.title).toBe(`Saving $1,250 a month lowers take-home by ${money(lower)}`);
+    expect(story.note).toBe(`${money(lower)} less a month than without a 401(k)`);
+  });
+  test("a state says what it adds", () => {
+    const at = (state: string) =>
+      told(person, job(state, salary(150000)), {
+        last: ["state", person, job(null, salary(150000))],
+      }).story;
+    expect(at("CA").text).toMatch(/^California adds \$[\d,]+ a month in income tax/);
+    expect(at("CA").note).toMatch(/less a month than before state tax$/);
+    expect(at("TX").text).toContain("Texas adds no income tax.");
+    expect(at("TX").note).toBeNull();
+  });
+  test("sign-on cash is left out of a year it isn't paid in", () => {
+    const what = job("TX", salary(150000), stock, signOn({ monthsAfterStart: 0, percent: 100 }));
+    const last: [Added, Person, Job] = ["signOn", person, job("TX", salary(150000), stock)];
+    expect(told(person, what, { last }).story.title).toMatch(/^Of \$2,000 a month in sign-on cash/);
+    expect(told(person, what, { last, at: 1 }).story.title).toMatch(/^You’d keep/);
+  });
+  test("a lower share price comes first, and is compared with today's", () => {
+    const what = job("CA", salary(150000), stock);
+    const last: [Added, Person, Job] = ["stock", person, job("CA", salary(150000))];
+    const { story } = told(person, what, { last, price: -30 });
+    expect(story.title).toMatch(/^With shares 30% lower, you keep \$[\d,]+ less a month$/);
+    expect(story.text).toContain("Stock is worth $1,250 less");
+    // The title is the one comparison. A second one beside take-home could point the other way.
+    expect(story.note).toBeNull();
+  });
+});
+
+test("sign-on cash says how often it's paid", () => {
+  const paid = (...months: number[]) =>
+    whenPaid(
+      job(
+        "CA",
+        signOn(...months.map((m) => ({ monthsAfterStart: m, percent: 100 / months.length }))),
+      ),
+    );
+  expect(paid(0)).toBe("Paid once, not every year.");
+  expect(paid(0, 12)).toBe("Paid in 2 years, not every year.");
+  expect(paid(0, 6)).toBe("Paid in parts, in one year only.");
+});
+
+describe("estimates", () => {
+  const listed = (what: Job) => {
+    const { year } = told(person, what);
+    return guesses(person, what, year);
+  };
+  test("one mark on a total covers its parts", () => {
+    const marks = estimates(listed(job("CA", salary(150000), bonus, stock)));
+    expect([...marks].sort()).toEqual(["taxes", "vesting"]);
+  });
+  test("living in New York City is the first guess listed, with or without stock", () => {
+    for (const pay of [[salary(150000)], [salary(150000), stock]])
+      expect(listed(job("NY", ...pay))[0]?.text).toBe("you live in New York City");
+  });
+});
+
+test("each part's percent of the pay", () => {
+  // $20,000 of bonus in $220,000 is 9%.
+  const { year } = told(person, job("TX", salary(200000), bonus));
+  expect(share("salary", year.flow)).toBe("91%");
+  expect(share("bonus", year.flow)).toBe("9%");
+  expect(share("fromSavings", year.flow)).toBeNull();
+});
+
+test("total pay leaves out money from savings, like the percents beside it", () => {
+  const spender: Person = { ...person, monthlySpending: typed(12000) };
+  const { year, now } = told(spender, job("TX", salary(150000)));
+  expect(now.fromSavings).toBeGreaterThan(0);
+  // $150,000 a year is $12,500 a month.
+  expect(totalPay(now)).toBe(12500);
+  expect(income(year.flow)).toBeCloseTo(150000, 0);
+});

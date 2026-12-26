@@ -24,6 +24,8 @@ export type Asking = {
   change: (changes: Partial<Answers>) => void;
   /** They began typing in a field. */
   start: () => void;
+  /** They began erasing what they typed. */
+  erase: (id: Id) => void;
   /** What's typed can't be used, so the record goes back to how it was before they began. */
   undo: (id: Id) => void;
 };
@@ -35,6 +37,7 @@ export type Asking = {
 export function useAnswers(
   byState: StateAnswers,
   setByState: (answers: StateAnswers) => void,
+  onChange?: (group: (typeof OWNER)[Id]) => void,
 ): Asking {
   const { record } = usePay();
   const saved = useMemo(() => read(record), [record]);
@@ -46,7 +49,7 @@ export function useAnswers(
     // Cleared, here or in another tab.
     if (!hasJob) setWaiting({});
   }
-  const typing = useRef({ before: saved, saved: {} as Partial<Answers> });
+  const typing = useRef({ before: saved, saved: {} as Partial<Answers>, isFirst: false });
   const answers = { ...saved, ...waiting };
 
   /** Lets go of whatever the record now holds. */
@@ -74,14 +77,21 @@ export function useAnswers(
       payStore.update((latest) => write(latest, OWNER[first], { ...read(latest), ...all }));
       Object.assign(typing.current.saved, pick(read(payStore.get().record), idsOf(all)));
       settle(all);
+      onChange?.(OWNER[first]);
     },
     start() {
-      typing.current = { before: read(payStore.get().record), saved: {} };
+      const before = read(payStore.get().record);
+      typing.current = { before, saved: {}, isFirst: before.salary == null };
+    },
+    erase(id) {
+      // A first salary has only the sample behind it, so erasing goes back to the last whole number instead.
+      if (id !== "salary" || !typing.current.isFirst) return;
+      typing.current = { ...typing.current, before: read(payStore.get().record), saved: {} };
     },
     undo(id) {
       const { before, saved: mine } = typing.current;
       const ids = idsOf(mine);
-      // A first salary has nothing to go back to but the sample, so the last one we could use stays.
+      // A first salary that was never whole has only the sample behind it, so the last one we could use stays.
       if (ids.length && !(id === "salary" && before.salary == null))
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.

@@ -2,7 +2,7 @@ import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import { type Assumption, type EarnedBefore, fromPay, type Problem } from "../math/fromPay";
 import type { PayInput } from "../math/types";
 import { addMonths } from "../math/util";
-import type { IsoDate, Job, Person, Place, Value } from "../model/pay";
+import type { IsoDate, Job, Person, Piece, Place, Value } from "../model/pay";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
 // Every screen reads this, so the diagram, the bars and the table can't disagree.
@@ -100,6 +100,52 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     });
   }
   return { ok: true, years };
+}
+
+/** Why state tax isn't in the numbers yet: no state, or one that needs their own rate. */
+export type NoStateTax = "state" | "rate";
+/**
+ * The years of a job that may not have a state yet, or its rate. Until it does, they leave state tax out, and
+ * `missing` says why. `shown` is the job behind the numbers.
+ */
+export function yearsSoFar(
+  person: Person,
+  job: Job,
+  priceChange = 0,
+): Years & { missing: NoStateTax | null; shown: Job } {
+  const years = flowYears(person, job, priceChange);
+  const isAboutState = (p: Problem) =>
+    p.kind === "unsupportedState" || (p.kind === "missing" && p.what === "state");
+  if (years.ok || !years.problems.every(isAboutState))
+    return { ...years, missing: null, shown: job };
+  const shown = { ...job, places: [NO_STATE_TAX] };
+  const missing = years.problems.some((p) => p.kind === "unsupportedState") ? "rate" : "state";
+  return { ...flowYears(person, shown, priceChange), missing, shown };
+}
+/** Texas taxes no pay and takes nothing from paychecks, which leaves federal tax only. It's never named or saved. */
+const NO_STATE_TAX: Place = {
+  state: { value: "TX", source: "assumed" },
+  taxRatePercent: null,
+  livesInNewYorkCity: null,
+  start: null,
+};
+
+/** What they keep of $1,000 more in cash that year, as cash, savings or stock. Null when it can't be worked out. */
+export function keepOfNext(person: Person, job: Job, at: number, priceChange = 0): number | null {
+  const keep = (more: number) => {
+    const extra: Piece = {
+      kind: "oneTimeCash",
+      id: "next-1000",
+      total: { value: more, source: "assumed" },
+      payments: { value: [{ monthsAfterStart: 12 * at, percent: 100 }], source: "assumed" },
+    };
+    const pay = more ? [...job.pay, extra] : job.pay;
+    const translated = fromPay(person, { ...job, pay }, at + 1);
+    if (!translated.ok) return null;
+    return more - calculatePay(atPrice(translated.input, 1 + priceChange)).taxes.total;
+  };
+  const [without, withMore] = [keep(0), keep(1000)];
+  return without == null || withMore == null ? null : Math.round((withMore - without) / 10) * 10;
 }
 
 /** The same job, with every guess about New York City turned the other way. */
@@ -305,6 +351,10 @@ export function trace(flow: Flow, id: PartId): Set<PartId> {
 
 export type Period = "month" | "year";
 export type Amounts = Record<PartId, number> & { total: number };
+/** Cash that reaches the bank account, before any spending. Below zero when savings and taxes take more than the cash. */
+export const takeHome = (a: Record<PartId, number>) => a.cash + a.spending - a.fromSavings;
+/** What comes in without money taken from savings, since that isn't pay. Matches `income`, rounded. */
+export const totalPay = (a: Amounts) => a.total - a.fromSavings;
 
 /** The rounded amounts to show. What comes in, and where it goes, each add up to the same total exactly. */
 export function amounts(flow: Flow, period: Period): Amounts {
