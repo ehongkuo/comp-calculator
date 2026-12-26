@@ -600,3 +600,60 @@ test("dates that change nothing give the same taxes, across 2,000 made-up jobs",
   }
   // Slower machines, such as GitHub's, need more than the usual 5 seconds.
 }, 60000);
+
+// 26 CFR 1.415(j)-1(d) and 1.415(c)-1 for a 401(k), and 26 USC 223(b) for an HSA. Limits are Notice 2026-66 and Rev. Proc.
+// 2026-24 for 2027, and Notice 2025-67 and Rev. Proc. 2025-19 for 2026.
+describe("the most allowed in a year that starts partway through, by hand", () => {
+  const max = {
+    percent401k: typed("max" as const),
+    afterTax401kYearly: typed("max" as const),
+    hsaYearly: typed("max" as const),
+  };
+  const savedIn = (
+    start: string,
+    choices: Partial<Person["choices"]> = max,
+    pay: Piece[] = [],
+    age: Person["age"] = null,
+  ) => {
+    const taxYear = Number(start.slice(0, 4));
+    const who = person({ age, earnedElsewhere: typed({ taxYear, amount: 60000 }) }, choices);
+    const what = job("TX", [salary(180000), ...pay], { start: typed(start) });
+    const { result } = inTaxYear(what, taxYear, who);
+    expect(result.warnings.filter((w) => w.includes("capped"))).toEqual([]);
+    const { traditional, roth, mega, hsa } = result.contributions;
+    return [traditional + roth, mega, hsa].map(Math.round);
+  };
+  test("the full 401(k) limits, and an HSA by the month", () => {
+    // 90,000 of pay. 75,000 less 25,500 is 49,500, and 6 twelfths of 4,500 is 2,250.
+    expect(savedIn("2027-07-01")).toEqual([25500, 49500, 2250]);
+    // The first of August is the first month they're covered from the start: 5 twelfths.
+    expect(savedIn("2027-07-15")).toEqual([25500, 49500, 1875]);
+    // 2026: 72,000 less 24,500, and half of 4,400.
+    expect(savedIn("2026-07-01")).toEqual([24500, 47500, 2200]);
+    expect(savedIn("2027-01-01")).toEqual([25500, 49500, 4500]);
+  });
+  test("no more than this job pays in the year", () => {
+    // 30,000 of pay: 25,500, then the 4,500 left. 2 twelfths of an HSA.
+    expect(savedIn("2027-11-01")).toEqual([25500, 4500, 750]);
+    // From age 50 the limit is 34,000, so all of it. The HSA has no extra until 55.
+    expect(savedIn("2027-11-01", max, [], typed(52))).toEqual([30000, 0, 750]);
+  });
+  test("a match counts for the pay in the year", () => {
+    const match: Piece = {
+      kind: "employerSavings",
+      id: "savings",
+      match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+      hsaYearly: null,
+    };
+    // Half of 6% of 90,000 is 2,700.
+    expect(savedIn("2027-07-01", max, [match])).toEqual([25500, 46800, 2250]);
+  });
+  test("amounts they typed are for a full year, so they're still cut to the months worked", () => {
+    const typedIn = {
+      percent401k: typed(10),
+      afterTax401kYearly: typed(10000),
+      hsaYearly: typed(3000),
+    };
+    expect(savedIn("2027-07-01", typedIn)).toEqual([9000, 5000, 1500]);
+  });
+});

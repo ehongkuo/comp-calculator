@@ -11,14 +11,15 @@ import {
   VESTING,
 } from "./answers";
 import { MATCH_AND_PLAN } from "./matchAndPlan";
+import { type CanMax, type Max, maxOf } from "./most";
 import { removeText } from "./words";
 
 // The words and limits of every question on the home page. Questions.tsx draws them.
 
 /** Answers that are a number, a choice from a list, or one of a few options. */
 type Of<T> = { [K in keyof Answers]: [Answers[K]] extends [T | null] ? K : never }[keyof Answers];
-type NumberId = Of<number>;
-type ChoiceId = Exclude<Of<string>, "state" | `${string}Unit`>;
+type NumberId = Of<number> | CanMax;
+type ChoiceId = Exclude<Of<string>, CanMax | "state" | `${string}Unit`>;
 
 export type NumberQuestion = {
   kind: "number";
@@ -37,6 +38,8 @@ export type NumberQuestion = {
   /** What to say when it's left blank, for the few that can't be. */
   required?: string | undefined;
   hint?: string | undefined;
+  /** A button that fills in the most allowed, and keeps it right as other answers change. */
+  max?: Max;
   units?: {
     id: "bonusUnit" | "stockUnit" | "matchUnit";
     chosen: string;
@@ -94,6 +97,12 @@ const needsOrZero = (isNeeded: boolean) => ({
   isAmount: true,
   required: isNeeded ? "Enter a number, or 0 if you put in nothing." : undefined,
 });
+
+/** With the button on, the hint says which limit it used. */
+const canMax = (id: CanMax, a: Answers, hint?: string) => {
+  const max = maxOf(id, a);
+  return { max, hint: max.isOn ? max.says : hint };
+};
 
 const QUESTIONS: Record<
   Exclude<keyof Answers, `${string}Unit`>,
@@ -267,6 +276,7 @@ const QUESTIONS: Record<
     after: "%",
     most: 100,
     example: "10",
+    ...canMax("k401", a),
     // For someone new to it, an after-tax amount is enough by itself.
     ...needsOrZero(saved.k401 != null || (!a.afterTax && a.k401Type != null)),
   }),
@@ -281,14 +291,18 @@ const QUESTIONS: Record<
     ],
     hint: a.k401Type ? undefined : "We’ll assume traditional.",
   }),
-  afterTax: () => ({
+  afterTax: (a) => ({
     kind: "number",
     id: "afterTax",
     label: "Extra after-tax 401(k), per year",
     before: "$",
     most: 1e6,
     example: "10,000 or 10k",
-    hint: "Also called a mega backdoor Roth. Leave it blank if you don’t use one.",
+    ...canMax(
+      "afterTax",
+      a,
+      "Also called a mega backdoor Roth. Leave it blank if you don’t use one.",
+    ),
   }),
   ...MATCH_AND_PLAN,
   hsa: (a, saved) => ({
@@ -298,6 +312,7 @@ const QUESTIONS: Record<
     before: "$",
     most: 1e5,
     example: "3,000 or 3k",
+    ...canMax("hsa", a),
     ...needsOrZero(saved.hsa != null || a.hsaCovers != null),
   }),
   hsaCovers: (a) => ({
