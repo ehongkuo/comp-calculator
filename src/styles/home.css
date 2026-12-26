@@ -163,6 +163,31 @@
   text-align: right;
 }
 
+/* Below the answers, closer to them than to what comes next */
+.start-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-16);
+}
+
+.home-side .start-over {
+  margin-top: calc(-1 * var(--space-16));
+}
+
+/* Beside the title on phones, without making its row taller. */
+.home > header:has(.start-over) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.home > header .start-over {
+  flex: none;
+  margin: calc(-1 * var(--space-8)) 0;
+}
+
 /* Questions */
 .field + .field {
   margin-top: var(--space-24);
