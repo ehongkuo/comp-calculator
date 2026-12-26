@@ -201,7 +201,7 @@
 }
 
 .field-units input,
-.field-choice input {
+.field-choice input:where([type="radio"]) {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -247,8 +247,21 @@
   line-height: 1.3;
 }
 
+.field-choice > div:where([data-row]) {
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+}
+
+.field-choice > div:where([data-row]) label > span {
+  justify-content: center;
+  padding: var(--space-8);
+}
+
 .field-box > span:first-child {
   padding-right: 0;
+}
+
+.field-split .field-box > span {
+  padding: 0 var(--space-8) 0 0;
 }
 
 .field-box > :is(input, select) {
@@ -340,7 +353,7 @@
 }
 
 .field-units input:focus-visible + b,
-.field-choice input:focus-visible + span {
+.field-choice input:where([type="radio"]):focus-visible + span {
   outline: 2px solid var(--color-control);
   outline-offset: 2px;
 }
@@ -361,6 +374,24 @@
 .field-choice i > i {
   width: 6px;
   background: var(--color-stock);
+}
+
+.field-split {
+  margin-top: var(--space-16);
+}
+
+.field-split > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: var(--space-16) var(--space-8);
+}
+
+.home .field-split .field + .field {
+  margin-top: 0;
+}
+
+.field-split .field-box > input {
+  padding-right: var(--space-4);
 }
 
 .field-hint,
@@ -612,7 +643,7 @@
     margin-top: var(--below);
   }
 
-  .field-choice > div {
+  .field-choice > div:not([data-row]) {
     grid-template-columns: 1fr 1fr;
   }
 
