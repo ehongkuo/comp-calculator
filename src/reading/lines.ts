@@ -16,12 +16,13 @@ export const plain = (text: string) =>
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[^\P{C}\t]/gu, "");
 
-/** Pasted text. Two or more spaces count as a gap between columns. */
+/** Pasted text. Two or more spaces, or an upright bar, count as a gap between columns. */
 export const linesOf = (text: string): Line[] =>
   text.split(/\r\n?|\n/).map((line) => ({
     text: plain(line)
       .trim()
-      .replace(/ {2,}|\s*\t\s*/g, "\t"),
+      .replace(/ {2,}|\s*[\t|]\s*/g, "\t")
+      .replace(/^\t+|\t+$/g, ""),
   }));
 
 export type Cell = {

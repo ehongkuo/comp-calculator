@@ -13,7 +13,7 @@ import { type Row, rowsOf } from "./table";
 import { hasOddYear } from "./year";
 
 const PAYSTUB = [
-  /pay ?period|period (?:begin|start|end)/i,
+  /pay(?:roll)? ?period|period (?:begin|start|end)/i,
   /\bytd\b|year[- ]to[- ]date/i,
   /\bnet pay\b|\btake[- ]home pay\b/i,
   /\bgross (?:pay|earnings)\b/i,
@@ -42,7 +42,7 @@ function datesIn(text: string): Date[] {
 
 type Dates = { start?: Date; end?: Date; paid?: Date };
 const DATE_LABEL =
-  /(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay ?period|\bperiod(?=:? \d)/gi;
+  /(?:pay(?:roll)? )?period (?:begin\w*|start\w*|end\w*)|(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay(?:roll)? ?period|\bperiod(?=:? \d)/gi;
 /** Labels and dates pair up in order, in one line or with the dates in the line below. */
 function datesOf(lines: Line[]): Dates[] {
   return lines.flatMap(({ text }, i) => {
@@ -103,7 +103,7 @@ const AFTER_TAX = /after[- ]?tax|\bat\b|mega/i;
 const isPaid = (r: Row) => !r.isSure || !!r.amounts.current;
 /** Every word has to be one we know, so "Base draw" and "Holiday premium" aren't taken for salary. */
 const isRegular = (r: Row) =>
-  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base)\b)(?:\W|\b(?:regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
+  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
     r.label,
   );
 const isLeave = (r: Row) =>
