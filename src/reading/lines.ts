@@ -36,7 +36,7 @@ export type Cell = {
 
 // "401(k)", "2026-05-01" and "1.234,50" aren't amounts. Brackets and minus signs only say it's taken away.
 const NUMBER =
-  /(?<!\S)[-(]?(?:\$ ?)?[-(]?(?!401 ?\(?k)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d{1,6})?\)?(-|%| %)?(?!\S)/gi;
+  /(?<!\S)[-(]?(?:\$ ?)?[-(]?(?!401 ?\(?k)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d{1,6})?\)?(-|%| %)?\)?(?!\S)/gi;
 
 /** A line's words and numbers, in order. */
 export function cellsOf({ text, xs }: Line): Cell[] {
@@ -70,6 +70,29 @@ export function cellsOf({ text, xs }: Line): Cell[] {
   return cells;
 }
 
+/**
+ * Two lists can sit side by side, as in "Base salary $90,000   Vacation 15 days". Each label and its value stand alone.
+ * A note after a value, such as "per year", stays with it.
+ */
+function pairsIn({ text }: Line): string[] {
+  const cells = text.split("\t");
+  const parts: string[][] = [[]];
+  cells.forEach((cell, i) => {
+    const isNewLabel =
+      // "Work site:" can only start something.
+      (i > 0 && /^[A-Z][A-Za-z /()-]{1,30}:/.test(cell)) ||
+      (/^\$?\d[\d,.]*[km%]?$/i.test(cells[i - 1] ?? "") &&
+        /^[A-Z][^\d$]*$/.test(cell) &&
+        /\d/.test(cells[i + 1] ?? "") &&
+        !/\b(?:per|each|every|annual\w*|year\w*|month\w*|week\w*|hour\w*|quarter\w*|over|vest\w*|paid|once)\b/i.test(
+          cell,
+        ));
+    if (isNewLabel) parts.push([cell]);
+    else parts.at(-1)?.push(cell);
+  });
+  return parts.map((p) => p.join("\t"));
+}
+
 const MOST_IN_SENTENCE = 1500;
 /**
  * Sentences and labelled lines, with the line breaks inside a paragraph taken out. A break ends a statement when it
@@ -79,7 +102,7 @@ export function statementsOf(lines: Line[]): string[] {
   const longest = Math.max(0, ...lines.map((l) => l.text.length));
   const blocks: string[] = [];
   let before = "";
-  for (const { text } of lines) {
+  for (const text of lines.flatMap(pairsIn)) {
     const isWrap =
       before.length >= Math.max(50, longest * 0.6) &&
       !/[.:;]$/.test(before) &&
@@ -95,7 +118,9 @@ export function statementsOf(lines: Line[]): string[] {
   }
   return (
     blocks
-      .flatMap((b) => b.replace(/\s+/g, " ").split(/(?<=[.;!?])\s+(?=[A-Z"•])/))
+      .flatMap((b) =>
+        b.replace(/\s+/g, " ").split(/(?<=[.;!?])(?<!\b(?:St|Ft|Mt|Mr|Ms|Mrs|Dr)\.)\s+(?=[A-Z"•])/),
+      )
       // Longer than any sentence, so there is no telling what belongs to what.
       .filter((s) => s && s.length <= MOST_IN_SENTENCE)
   );

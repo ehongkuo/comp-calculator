@@ -8,7 +8,7 @@ import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "
 import { cellsOf, type Line } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
-import { CODE } from "./places";
+import { CODE, statesIn } from "./places";
 import { type Row, rowsOf } from "./table";
 import { hasOddYear } from "./year";
 
@@ -103,7 +103,7 @@ const AFTER_TAX = /after[- ]?tax|\bat\b|mega/i;
 const isPaid = (r: Row) => !r.isSure || !!r.amounts.current;
 /** Every word has to be one we know, so "Base draw" and "Holiday premium" aren't taken for salary. */
 const isRegular = (r: Row) =>
-  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
+  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|full|period|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
     r.label,
   );
 const isLeave = (r: Row) =>
@@ -151,11 +151,20 @@ const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.rou
 const PRINTED =
   /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
 const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
+/** The paystub's own word that it covers a whole pay period. */
+const SAYS_FULL =
+  /(?<!\b(?:not|than|if|for|until)(?: an?| the)? )\b(?:full|complete) (?:pay ?)?(?:period|month)\b(?!s)|\b(\d{1,2}) of \1 (?:working |work |scheduled )?days\b/i;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
   // One that was cancelled or replaced says nothing about what they're paid.
-  if (lines.some((l) => /\bvoid(?:ed)?\b|\breversal\b|\bcorrected\b/i.test(l.text)))
+  if (
+    lines.some((l) =>
+      /(?<!\b(?:becomes?|is|are) )\bvoid(?:ed)?\b(?! (?:after|if|unless))|\breversal\b|\bcorrected\b/i.test(
+        l.text,
+      ),
+    )
+  )
     return unusable("It looks cancelled or corrected.");
   const rows = rowsOf(lines);
   const dates = datesOf(lines);
@@ -192,7 +201,9 @@ export function readPaystub(lines: Line[]): Reading {
       whole,
     );
   const isWhole =
-    !!paychecks && !isShort && (hours ? isFullPeriod(hours, paychecks, all) : isRepeated);
+    !!paychecks &&
+    !isShort &&
+    (hours ? isFullPeriod(hours, paychecks, all) : isRepeated || SAYS_FULL.test(whole));
   const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
@@ -256,7 +267,16 @@ export function readPaystub(lines: Line[]): Reading {
     const code = text.match(new RegExp(`\\b(?:work|tax) state\\s*:?\\s*(${CODE})\\b`, "i"))?.[1];
     if (code) taxed.set(code.toUpperCase(), excerpt(text.replaceAll("\t", " ")));
   }
-  if (!taxed.size)
+  const codes = taxed.size;
+  // Where they work, when it says. A tax line that names another state is a reason to ask.
+  for (const { text } of lines) {
+    const place = text.match(
+      /(?:^|\t)\s*(?:(?:work|job|primary) (?:location|site)|location|taxable state)\s*(?::|\t)\s*(.+)/i,
+    )?.[1];
+    for (const state of place ? statesIn(`, ${place}`) : [])
+      if (!taxed.has(state)) taxed.set(state, excerpt(text.replaceAll("\t", " ")));
+  }
+  if (!codes)
     for (const r of rows) {
       const state = r.from === "employer" || !isPaid(r) ? null : stateTaxed(r.label);
       if (state && !taxed.has(state)) taxed.set(state, r.words);

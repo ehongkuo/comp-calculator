@@ -32,7 +32,7 @@ const HEADINGS: [Column, RegExp][] = [
   ["rate", /(?:(?:hourly|pay|base) )?rate\b/y],
   [
     "current",
-    /(?:(?:current|this) (?:period|check|pay|amount|earnings|total)|current|period amount|amount)\b/y,
+    /(?:(?:current|this) (?:period|month|week|statement|paycheck|check|pay|amount|earnings|total)|current|period amount|amount)\b/y,
   ],
 ];
 type Table = {
@@ -106,7 +106,7 @@ function place(amounts: Cell[], { columns }: Table, hasPositions: boolean): Row[
 }
 
 const EMPLOYER =
-  /\b(?:employer|company|er|us|we|our|firm|corporate|sponsor\w*|non-?elective|profit[- ]sharing|safe harbor|on your behalf|for you)\b|\bmatch/i;
+  /\b(?:employer|company|er|us|we(?! (?:took|withheld|deducted))|our|firm|corporate|sponsor\w*|non-?elective|profit[- ]sharing|safe harbor|on your behalf|for you)\b|\bmatch/i;
 /** Headings over the person's own pay and deductions. Under any other, whose money it is isn't certain. */
 const PERSON =
   /^(?:\W|\b(?:your|my|employee|ee|earnings?|deductions?|tax(?:es|able)?|pay|wages|income|hours|gross|net|description|type|item|code|other|statutory|voluntary|regular|pre|post|before|after|and|withh\w+|contributions|savings|retirement|elections?|details?|summary|federal|state|local)\b)*$/i;
@@ -156,7 +156,10 @@ export function rowsOf(lines: Line[]): Row[] {
       const label = group.cells
         .filter((c) => c.amount == null && c.percent == null)
         .map((c) => c.text)
-        .join(" ");
+        .join(" ")
+        // Dots that lead across to the amount.
+        .replace(/\s*\.{3,}\s*/g, " ")
+        .trim();
       if (!label) return;
       const alone =
         !tables.length && !mentionsYtd && amounts.length === 1 ? amounts[0]?.amount : null;

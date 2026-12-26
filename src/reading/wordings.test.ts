@@ -7,7 +7,13 @@ const foundIn = (text: string) =>
   Object.fromEntries(readPay(linesOf(text)).found.map(({ id, value }) => [id, value]));
 
 const BLANK: Record<string, string[]> = {
+  "someone else’s pay": [
+    "Please share the news with your team member.\nNew base salary: $120,000 per year",
+    "Her new salary is below.\nNew base salary: $120,000 per year",
+  ],
   "a letter that isn’t real": [
+    "Please don't treat this email as an offer.\nYour base salary will be $120,000 per year.",
+    "The candidate and all amounts have been invented for this exercise.\nYour base salary will be $120,000 per year.",
     "Sample letter\nDear Sam,\nYour base salary will be $120,000 per year.",
     "SAMPLE OFFER LETTER\nYour base salary will be $120,000 per year.",
     "Offer letter template\nYour base salary will be $120,000 per year.",
@@ -21,6 +27,8 @@ const BLANK: Record<string, string[]> = {
     "!Sample Pay Stub\nPay Period 08/02/2027 - 08/15/2027\nPay Date 08/20/2027\nEarnings  Hours  Current  YTD\nRegular  80.00  4,000.00  68,000.00",
   ],
   "an offer that is off, or not settled": [
+    "Until they give the green light I can't send a letter.\nYour base salary will be $120,000 per year.",
+    "Here is what I have asked for on your behalf:\nBase salary: $120,000",
     "Your base salary will be $120,000 per year.\nUnfortunately, we are unable to move forward with this offer.",
     "Your base salary will be $120,000 per year.\nWe have decided not to proceed with your hire.",
     "Your base salary will be $120,000 per year.\nThis position has been filled.",
@@ -196,6 +204,36 @@ test.each<[string, Record<string, string>]>([
   [
     "Pay Period 08/02/2027 - 08/15/2027\nPay Date 08/20/2027\nEarnings | Hours | Current | YTD\nSalary | 80.00 | 4,000.00 | 68,000.00\nTaxes | Current | YTD\nColorado State Income Tax | 150.00 | 2,550.00",
     { salary: "$104,000", state: "Colorado" },
+  ],
+  [
+    "Annual base salary   $121,000.00   Vacation   15 days\nHiring bonus   $2,500   Holidays   11 days",
+    { salary: "$121,000", signOn: "$2,500" },
+  ],
+  ["Reports to:   G. Marsh   Work site:   Dayton, OH", { state: "Ohio" }],
+  ["Work location | Boulder, Colorado (hybrid, 3 days on site)", { state: "Colorado" }],
+  ["Office   San Jose, California", { state: "California" }],
+  ["We'd like to offer you the Analyst role in Boise, Idaho.", { state: "Idaho" }],
+  [
+    "We are happy to offer you a position at our St. Paul, Minnesota office.",
+    { state: "Minnesota" },
+  ],
+  ["You will join the bonus plan. Your target is 10% of base salary.", { bonus: "10% of salary" }],
+  ["Your pay: $86,000 annually", { salary: "$86,000" }],
+  [
+    "Your base salary will be $94,500 per year, paid every other Friday, less applicable withholdings.",
+    { salary: "$94,500" },
+  ],
+  [
+    "You'll get RSUs worth $80,000, which vest over four years with a one-year cliff and quarterly after that.",
+    { stock: "$80,000" },
+  ],
+  [
+    "Pay date 09/30/2026\nPay frequency Monthly\nWork location: Houston, Texas\n   This month   Year to date\nMonthly salary, full period   7,250.00   65,250.00\nNet pay   5,317.00   47,861.00",
+    { salary: "$87,000", state: "Texas" },
+  ],
+  [
+    "Pay period 08/02/2027 - 08/15/2027\nPay date 08/20/2027\nEarnings  Hours  Current  YTD\nRegular ......  80.00  4,000.00  68,000.00\nDeductions  Current  YTD\n401(k), employee deferral (5%)  200.00  3,400.00",
+    { salary: "$104,000", k401: "5%, traditional" },
   ],
 ])("read: %s", (text, truth) => {
   expect(foundIn(text)).toEqual(truth);

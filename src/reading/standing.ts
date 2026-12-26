@@ -6,13 +6,14 @@ const PRETEND = "samples?|templates?|specimens?|examples?|mock(?:-?up)?|dummy|fi
 /** Said of the document: "Sample letter", "Offer letter (example)", "for training purposes". Not "for example". */
 const NOT_REAL = new RegExp(
   [
-    `\\b(?:${PRETEND})\\W+(?:\\w+\\W+){0,3}?(?:${PAPER})\\b`,
-    `\\b(?:${PAPER})\\W+(?:\\w+\\W+){0,2}?(?<!\\bfor )(?:${PRETEND})\\b`,
+    `\\b(?<![.@])(?:${PRETEND})\\W+(?:\\w+\\W+){0,3}?(?:${PAPER})\\b`,
+    `\\b(?:${PAPER})\\W+(?:\\w+\\W+){0,2}?(?<!\\bfor |[.@])(?:${PRETEND})\\b`,
     `\\b(?:is|as) (?:only |just )?an? (?:${PRETEND})\\b`,
     "\\b(?:for|as an?) (?:\\w+ ){0,2}?(?:illustrati(?:on|ve)|demonstration|demo|training|reference|discussion|planning|testing)(?: purposes?)?(?: only|\\.|$)",
     "\\b(?:names?|figures?|numbers?|amounts?|persons?|people|details) (?:\\w+ ){0,4}?(?:made up|invented|fictional|fictitious|placeholders?|illustrative)\\b",
     "\\bnot (?:yet )?(?:an? |the )?(?:\\w+ )?(?:real|actual|formal|official|binding|final|live) (?:\\w+ )?(?:offer|letter|document)\\b",
-    "\\b(?:not|n't) (?:\\w+ )?(?:an offer|constitute an? (?:\\w+ )?offer)\\b",
+    "(?:\\bnot|n't) (?:\\w+ )?(?:an offer|constitute an? (?:\\w+ )?offer)\\b",
+    "(?:\\bnot|n't) (?:treat|take|consider|regard|read) (?:this|it|any of this)\\b[^.;]{0,30}\\b(?:offer|final|binding|promise|commitment)\\b",
     "\\bnon-?binding\\b",
     "\\[(?:your|candidate|employee|company|employer|insert|name|date|job|position|manager|first|last|start|amount|salary|title)\\b[^\\]]*\\]|\\{\\{",
   ].join("|"),
@@ -61,15 +62,21 @@ const OTHER_YES =
 const OF_OFFER =
   /\b(?:offer|salary|package|position|role|compensation|headcount|terms|funding|budget|finance|figures?|numbers?)\b/i;
 const UNSETTLED =
-  /\b(?:tentative|preliminary|provisional|proposed (?:terms|salary|offer|package|compensation)|verbal(?:ly)? (?:offer|only)|still (?:finali[sz]ing|working out|being (?:finali[sz]ed|decided|reviewed)))\b/i;
+  /\b(?:(?:until|once|if|unless|before) (?:\w+ ){1,5}?(?:approves?|signs? off|gives? (?:us |me )?(?:the|their|its) (?:green light|go-?ahead|ok|okay|approval|blessing))|(?:asked for|requested|proposed|pushing for) on your behalf|tentative|preliminary|provisional|proposed (?:terms|salary|offer|package|compensation)|verbal(?:ly)? (?:offer|only)|still (?:finali[sz]ing|working out|being (?:finali[sz]ed|decided|reviewed)))\b/i;
 export const isWaiting = (statements: string[]) =>
   statements.some(
     (s) =>
       (WAITING.test(s) &&
         !OTHER_YES.test(s) &&
         (OF_OFFER.test(s) || /^\W*(?:pending|awaiting)\b/i.test(s))) ||
-      UNSETTLED.test(s),
+      (UNSETTLED.test(s) && !/\b(?:rsus?|shares?|stock|grants?|equity|board)\b/i.test(s)),
   );
+
+/** Written to someone about another person's pay, such as a manager. */
+const NOT_THEIRS =
+  /\byour (?:team member|direct report|new hire)\b|\b(?:his|her) (?:\w+ ){0,2}?(?:salary|pay|offer|bonus|compensation|raise)\b|\b(?:the candidate|he|she) (?:will|would|has|is) (?:\w+ )?(?:receive|get|earn|be paid|accept\w*|sign\w*)\b/i;
+export const isAboutSomeoneElse = (statements: string[]) =>
+  statements.some((s) => NOT_THEIRS.test(s));
 
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
 const DATE = new RegExp(
