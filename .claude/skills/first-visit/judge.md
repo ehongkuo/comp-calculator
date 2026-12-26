@@ -2,7 +2,7 @@ You're judging how well two versions of a web page, X and Y, serve people who ha
 visited each. You don't know which version is newer or what anyone hopes for, so don't guess. X and Y are in random order.
 
 Read only the files in `{folder}`. Each visit has a `visit.md` with the person, each action, their thoughts and their
-answers on leaving, and a screenshot for every step. Read all ten. Open the screenshots that settle a score: always the
+answers on leaving, and a screenshot for every step. Read them all. Open the screenshots that settle a score: always the
 first one, the last one, and the first that shows their own numbers. Don't read code, documents or anything else.
 
 ## Score each visit from 0 to 4 on four things
@@ -25,8 +25,8 @@ Then compare the pair of visits by each person, and the two versions as a whole.
 Running the command below is expected, even if the rest of your work is read-only. It only saves your scores, and they
 don't count until you run it.
 
-Every score needs evidence: a step number and what was on screen or a few of their words. Send this JSON, with all
-five people under both X and Y:
+Every score needs evidence: a step number and what was on screen or a few of their words. Send this JSON, with
+everyone under both X and Y:
 
 ```sh
 {go} <<'END'
