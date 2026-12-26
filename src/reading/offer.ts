@@ -275,7 +275,7 @@ const SHORT_TERM =
 const NUMBERS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
 /** Other ways of saying when stock arrives. They count only with a time or a share of it. */
 const ARRIVES =
-  /\b(?:releas\w+|converts?|lands?|schedule|deliver\w*|earn(?:ed|s)?|arrives?|unlock\w*|distribut\w+|transfer\w*|ownership|settles?|become(?:s)? (?:\w+ )?(?:yours|available)|(?:fully|all) yours|is yours|are yours|paid out|issued|in (?:\w+ ){0,3}(?:installments|instalments|tranches))\b/i;
+  /\b(?:releas\w+|over (?:an? )?[\w-]{2,12}[- ](?:year|month|quarter)s?|converts?|lands?|schedule|deliver\w*|earn(?:ed|s)?|arrives?|unlock\w*|distribut\w+|transfer\w*|ownership|settles?|become(?:s)? (?:\w+ )?(?:yours|available)|(?:fully|all) yours|is yours|are yours|paid out|issued|in (?:\w+ ){0,3}(?:installments|instalments|tranches))\b/i;
 const TIME_OR_SHARE =
   /\b(?:years?|months?|quarters?|quarterly|annual(?:ly)?|yearly|anniversar\w+|half|halves|thirds?|fourths?|fifths?|sixths?)\b|\d ?%|\bpercent\b|\d\/\d/i;
 const VESTS = /\bvest|\bcliff\b|\banniversar|\bone[- ]third\b|\bequal (?:parts|portions)\b/i;
