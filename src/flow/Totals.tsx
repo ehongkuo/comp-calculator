@@ -30,6 +30,8 @@ export function Totals(props: {
   const say = (value: number, exact: number) =>
     value === 0 && isShown(exact) ? amount(0, period) : dollars(value);
   const taxMark = missing ? "no state tax yet" : marks.has("taxes") && "estimate";
+  // One line, so the flow below doesn't move when a plan's discount makes this an estimate too.
+  const homeNote = [marks.has("cash") && "estimate", note].filter(Boolean).join(" · ");
   return (
     <dl className="flow-totals">
       <div>
@@ -54,7 +56,7 @@ export function Totals(props: {
         <dd>
           <b>{say(home, homeExact)}</b>{" "}
           {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
-          {note && <small>{note}</small>}
+          {homeNote && <small>{homeNote}</small>}
         </dd>
       </div>
     </dl>

@@ -246,13 +246,43 @@ test("an older version upgrades step by step without losing anything", () => {
   expect(open().get().record).toEqual(upgraded);
 });
 
+/** Records before version 3 didn't say what happens to stock plan shares. */
+const beforeVersion3 = () => {
+  const { whenPlanBuys: _, ...choices } = record.person.choices;
+  return { ...record.person, choices };
+};
+
+test("a complete version 2 record gains what happens to stock plan shares and keeps everything else", () => {
+  const older = saved(2, { ...record, person: beforeVersion3(), extra: "kept" });
+  expect(older).not.toContain("whenPlanBuys");
+  const b = browser(older);
+  const store = b.open();
+  // They were always counted as sold, so nothing on screen changes.
+  expect(store.get()).toEqual({
+    record: { ...record, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  expect(store.get().record.person.choices.whenPlanBuys).toEqual(assumed("sellAll"));
+  expect(b.text()).toBe(older);
+});
+
+test("a damaged version 2 record is left alone", () => {
+  for (const person of [null, "someone", [], { ...record.person, choices: null }]) {
+    const older = saved(2, { ...record, person });
+    const b = browser(older);
+    expect(b.open().get().problem).toBe("damaged");
+    expect(b.text()).toBe(older);
+  }
+});
+
 test("a complete version 1 record gains the New York City question and keeps everything else", () => {
   // Version 1 is the same record without the answer in each place.
   const jobs = record.jobs.map((j) => ({
     ...j,
     places: j.places.map(({ livesInNewYorkCity: _, ...place }) => place),
   }));
-  const older = saved(1, { ...record, jobs, extra: "kept" });
+  const older = saved(1, { ...record, person: beforeVersion3(), jobs, extra: "kept" });
   expect(older).not.toContain("NewYork");
   const b = browser(older);
   const store = b.open();
@@ -263,7 +293,7 @@ test("a complete version 1 record gains the New York City question and keeps eve
   });
   expect(b.text()).toBe(older);
   store.update((r) => ({ ...r }));
-  expect(JSON.parse(b.text() ?? "")).toEqual({ version: 2, ...record, extra: "kept" });
+  expect(JSON.parse(b.text() ?? "")).toEqual({ version: VERSION, ...record, extra: "kept" });
 });
 
 test("a damaged version 1 record is left alone", () => {

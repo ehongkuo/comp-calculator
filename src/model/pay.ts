@@ -143,4 +143,6 @@ export type Choices = {
   /** Percent of salary. */
   stockPurchasePercent: Value<number>;
   whenSharesVest: Value<"sellForTax" | "sellAll" | "keepAll">;
+  /** What happens to shares bought through a stock purchase plan. */
+  whenPlanBuys: Value<"sellAll" | "keepAll">;
 };

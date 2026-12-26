@@ -103,8 +103,10 @@ export function SharePrice(props: {
       />
       {props.onType ? (
         <button type="button" data-type-price onClick={props.onType}>
-          {output}
-          <span className="visually-hidden">, type a share price</span>
+          {output}{" "}
+          <span>
+            Edit<span className="visually-hidden"> share price</span>
+          </span>
         </button>
       ) : (
         output

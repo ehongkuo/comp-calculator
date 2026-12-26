@@ -36,6 +36,8 @@ export type Assumption =
   | "vestsAtGrantPrice"
   | "otherIncomeIsSpousePay"
   | "purchasedSharesSoldRightAway"
+  /** The share price is the same when a stock plan period starts and ends, so looking back changes nothing. */
+  | "planPriceHolds"
   | "onePurchaseAYear"
   /** More than one state taxes this year. Other household income moves with them. */
   | "splitBetweenStates"
@@ -545,8 +547,12 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   function purchasePlan(): Partial<Espp> {
     const plan = pieces("stockPurchasePlan")[0];
     if (!plan || !(person.choices.stockPurchasePercent.value > 0)) return { enabled: false };
-    assumptions.add("purchasedSharesSoldRightAway");
-    const months = plan.purchaseMonths.value.map((m) => calendar.monthOfYear(m) + 1);
+    const isKept = person.choices.whenPlanBuys.value === "keepAll";
+    if (!isKept) assumptions.add("purchasedSharesSoldRightAway");
+    assumptions.add("planPriceHolds");
+    // When no one has said, a year of the job counts them from its first month, so it ends on a purchase.
+    const counts = !isTaxYear && plan.purchaseMonths.source === "assumed";
+    const months = plan.purchaseMonths.value.map((m) => (counts ? m : calendar.monthOfYear(m) + 1));
     const buys = [...new Set(months)].sort((a, b) => a - b);
     const last = buys.at(-1) ?? 12;
     const gap = 12 / Math.max(1, buys.length);
@@ -562,7 +568,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       periodMonths: even ? gap : 12,
       // The first day after last year's final purchase.
       start: isoDate(new Date(utcDate(`${taxYear - 1}-01-01`).setUTCMonth(last))),
-      employmentStart: isTaxYear ? job.start?.value : undefined,
+      // Nothing is set aside before the first paycheck.
+      employmentStart: isTaxYear ? job.start?.value : start === 0 ? `${taxYear}-01-01` : undefined,
+      holdShares: isKept,
       offerPrice: price,
       purchasePrice: price,
       salePrice: price,

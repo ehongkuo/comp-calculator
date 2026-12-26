@@ -182,9 +182,11 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const guessed = guesses(person, job, year);
   const estimated = estimates(guessed);
-  // The same taxes are marked in the totals just above, so the flow doesn't say it again.
+  // The totals just above mark the same taxes, and take-home cash, so the flow doesn't say it again.
   const marks = Object.fromEntries(
-    [...estimated].filter((id) => id !== "taxes").map((id) => [id, "estimate"]),
+    [...estimated]
+      .filter((id) => id !== "taxes" && (id !== "cash" || isShown(flow.parts.spending)))
+      .map((id) => [id, "estimate"]),
   );
   const drawn = {
     picture,

@@ -238,8 +238,13 @@
   border: 0;
   border-radius: var(--space-4);
   background: none;
-  color: var(--color-control);
   text-align: right;
+}
+
+.flow-price button > span {
+  margin-left: var(--space-8);
+  color: var(--color-control);
+  font-weight: var(--weight-medium);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
