@@ -271,10 +271,26 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
     expect(tax(null)?.asks).toEqual(["bonus"]);
     // March 1 comes before a move on March 15, which is what we'd assumed.
     expect(tax("3")).toMatchObject({ tax: tax(null)?.tax, asks: [] });
-    expect(tax("3")?.notes).toContain("paid on the first day of March");
+    expect(tax("3")?.notes).toContain("paid on Mar 1, 2026, before you move later that month.");
+    expect(tax("4")?.notes).toContain("paid on Apr 1, 2026.");
     // $18,000 more is taxed in New York, at a little over 9% for the state and city together.
     expect(tax("3")?.tax).toBe(12796);
     expect(tax("4")?.tax).toBe(14454);
+  });
+
+  test("a first bonus the year after a move says so, and is taxed there", () => {
+    // They start on March 10 and move on March 20, so the first March 1 is in 2027.
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const [first, second] = yearsIn(toCity(bonus, "2026-03-10", "2026-03-20"));
+    expect(first?.notes).toContain("We count your bonus as paid on Mar 1, 2027.");
+    expect(first?.notes).not.toContain("later that month");
+    // $18,000 at a little over 9% for the state and city together, whether it's paid in March or April.
+    const april = say(toCity(bonus, "2026-03-10", "2026-03-20"), "bonus", { bonusMonth: "4" });
+    expect(first?.tax).toBe(yearsIn(april)[0]?.tax);
+    const none = say(base("TX"), "bonus", { bonus: 0.001, bonusMonth: "3" });
+    const without = yearsIn(toCity(none, "2026-03-10", "2026-03-20"))[0]?.tax ?? 0;
+    expect((first?.tax ?? 0) - without).toBeGreaterThan(1500);
+    expect(second?.notes).not.toContain("We count your bonus");
   });
 
   test("the answers count in a real calendar year too", () => {
