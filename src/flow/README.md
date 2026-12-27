@@ -25,6 +25,8 @@ explaining it.
 | `YearDates.tsx`                           | The real dates a year covers, and any move in it                                       |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are             |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                   |
+| `RatesSection.tsx`                        | Loads the rates when they're opened, so the first load stays small                     |
+| `Rates.tsx`, `rateWords.ts`               | The rates that made up each tax, with links to the official pages                      |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                  |
 
 ## Rules
@@ -53,6 +55,8 @@ explaining it.
 - **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.
 - **"Your next $1,000"** is that much more cash, run through the same math, for the chosen year and share price.
   In the year of a move it isn't shown, since it would depend on which side of the move the money is paid.
+- **"Tax rates and official sources"** sits before the table of amounts. The math writes its lines as it works out each
+  tax, so they add up to it. A new rate needs its official page in `src/math/officialSources.ts`.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.
