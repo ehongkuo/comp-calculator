@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { emptyRecord } from "../model/start";
 import { type Answers, read } from "./answers";
-import { type Next, nextQuestion } from "./next";
+import { askFor, backToGrant, type Next, nextQuestion } from "./next";
 
 // Every number here is made up.
 const answers = (some: Partial<Answers>): Answers => ({ ...read(emptyRecord()), ...some });
@@ -32,6 +32,25 @@ test("a match and a stock purchase plan come last, and a match only with a 401(k
   expect(ask(rest, "price", "k401")).toBe("stockPlan");
   expect(ask(matched, "price")).toBe("stockPlan");
   expect(ask({ ...matched, plan: 10 }, "price")).toBeNull();
+});
+
+test("someone whose share price moved is asked about it moving back first", () => {
+  const fell = { ...stock, price: 45, grantPrice: 80 };
+  const back = (some: Partial<Answers>, ...tried: Next[]) =>
+    nextQuestion(answers(some), new Set(tried), true);
+  expect(back(fell)).toBe("grantPrice");
+  expect(back(fell, "price")).toBe("grantPrice");
+  expect(back(fell, "price", "grantPrice")).toBe("bonus");
+  expect(back({ ...fell, grantPrice: 45 })).toBe("price");
+  // Too small a difference to show, or another price being tried.
+  expect(ask(fell)).toBe("price");
+  expect(ask(fell, "price")).toBe("bonus");
+  expect(askFor("grantPrice", answers(fell))).toEqual({
+    question: "What if shares climb back?",
+    button: "Try $80 a share",
+  });
+  expect(askFor("grantPrice", answers({ ...fell, price: 120 })).question).toMatch(/fall back/);
+  expect(45 * (1 + (backToGrant(answers(fell)) ?? 0) / 100)).toBeCloseTo(80, 8);
 });
 
 test("someone without stock isn't asked again, or asked about its price", () => {

@@ -1,9 +1,18 @@
 import { describe, expect, test } from "vitest";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
-import { amounts, income, keepOfNext, takeHome, totalPay, type Year, yearsSoFar } from "./flow";
+import {
+  amounts,
+  atGrantPrices,
+  income,
+  keepOfNext,
+  takeHome,
+  totalPay,
+  type Year,
+  yearsSoFar,
+} from "./flow";
 import { type Added, tell } from "./story";
-import { estimates, guesses, share, whenPaid } from "./words";
+import { estimates, guesses, priceRange, share, whenPaid } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -54,7 +63,7 @@ const saving = (percent: number): Person => ({
 function told(
   who: Person,
   what: Job,
-  more: { last?: [Added, Person, Job]; price?: number; at?: number } = {},
+  more: { last?: [Added, Person, Job]; price?: number; at?: number; isTyped?: boolean } = {},
 ) {
   const { last, price = 0, at = 0 } = more;
   const look = (p: Person, j: Job, change = 0) => {
@@ -64,6 +73,7 @@ function told(
     return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, "month") };
   };
   const { year, missing, shown, now } = look(who, what, price);
+  const then = more.isTyped ? atGrantPrices(what) : null;
   const story = tell({
     person: who,
     job: what,
@@ -71,6 +81,9 @@ function told(
     now,
     period: "month",
     price: price ? { change: price, was: look(who, what).now } : null,
+    typed: then
+      ? { today: priceRange(year.prices), atGrant: "$80", was: look(who, then).now }
+      : null,
     last: last ? { added: last[0], was: look(last[1], last[2], price).now } : null,
     next: keepOfNext(who, shown, at, price / 100),
     missing,
@@ -259,6 +272,37 @@ describe("what the last answer did", () => {
     expect(story.text).toMatch(/ and \$[\d,]+ (less|more) in cash\.$/);
     // The title is the one comparison. A second one beside take-home could point the other way.
     expect(story.note).toBeNull();
+  });
+});
+
+describe("two typed share prices that differ", () => {
+  const at = (today: number, grant: number | null, state = "CA") => ({
+    ...job(state, salary(150000), { ...stock, grantPrice: grant ? typed(grant) : null } as Piece),
+    sharePrice: typed(today),
+  });
+  const last: [Added, Person, Job] = ["stock", person, job("CA", salary(150000))];
+
+  test("say what the difference costs after tax", () => {
+    const what = at(45, 80);
+    const { story, now } = told(person, what, { last, isTyped: true });
+    const { now: then } = told(person, at(80, 80), { last });
+    const lost = [then.stock - now.stock, takeHome(then) - takeHome(now)] as const;
+    expect(lost[0]).toBeGreaterThan(0);
+    expect(story.title).toBe(
+      `At $45 a share, you keep ${money(lost[0] + lost[1])} less a month than at $80`,
+    );
+    expect(story.text).toContain(`After tax, that’s ${money(lost[0])} less in stock`);
+    expect(story.note).toBeNull();
+    expect(told(person, at(120, 80), { last, isTyped: true }).story.title).toMatch(
+      /^At \$120 a share, you keep \$[\d,]+ more a month than at \$80$/,
+    );
+  });
+  test("say nothing when they match, one is missing, or a price is tried on top", () => {
+    for (const what of [at(80, 80), at(45, null)])
+      expect(told(person, what, { last, isTyped: true }).story.title).toMatch(/ in stock$/);
+    expect(told(person, at(45, 80), { last, isTyped: true, price: -30 }).story.title).toMatch(
+      /^With shares 30% lower/,
+    );
   });
 });
 

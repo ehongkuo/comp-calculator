@@ -37,6 +37,9 @@ test("enter pay, read both notes and find the feedback link", async ({
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toEqual(["loaded"]);
+  // The questions come once the page is idle, before anything is entered.
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => requests.filter((r) => /editors-|explain-/.test(r)).length).toBe(2);
   const loaded = requests.length;
 
   await page.getByLabel("Yearly salary").fill("150000");

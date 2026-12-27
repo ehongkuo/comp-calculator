@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { DATE_RANGE } from "./dates";
 import { Field } from "./Fields";
-import { type NumberRules, readTyped, STATE_OPTIONS, showIn } from "./questions";
+import { type NumberRules, readTyped, STATE_OPTIONS, showIn } from "./typed";
 
 // The fields for dates, moves and earlier pay. Each shows what's typed, and its mistake beside it.
 
