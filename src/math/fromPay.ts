@@ -1,4 +1,4 @@
-import type { IsoDate, Job, OrMax, Person, Piece, Place, Step } from "../model/pay";
+import type { IsoDate, Job, MatchStep, OrMax, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
 import { savingsFor } from "./mostSaved";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
@@ -339,13 +339,15 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const match = matches[0];
   const l = limits(taxYear);
   const matchedPay = Math.min(salary, l.compensation);
-  const matchLimit = match?.limit.value;
-  const matchRate = (match?.ratePercent.value ?? 0) / 100;
-  const matchPercent = matchLimit
-    ? matchLimit.unit === "percent"
-      ? matchLimit.amount / 100
-      : matchLimit.amount / matchedPay
-    : 0;
+  /** A step of the match, as shares of the money put in and of pay. */
+  const shares = (step: MatchStep | null | undefined) => {
+    const { unit, amount } = step?.limit.value ?? { unit: "percent", amount: 0 };
+    return {
+      rate: (step?.ratePercent.value ?? 0) / 100,
+      percent: unit === "percent" ? amount / 100 : amount / matchedPay,
+    };
+  };
+  const [first, next] = [shares(match), shares(match?.next)];
   const employerHsa = add(savings.map((s) => s.hsaYearly?.value ?? 0)) * worked;
   const isFamily = choices.hsaCoverage.value === "family";
   const age = person.age?.value ?? 30;
@@ -360,7 +362,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     afterTax: part(choices.afterTax401kYearly.value),
     hsa: part(choices.hsaYearly.value),
     isFamily,
-    matchOn: (own) => Math.min(own, matchedPay * matchPercent) * matchRate,
+    match: [first, next].map((m) => ({ rate: m.rate, upTo: matchedPay * m.percent })),
     employerHsa,
     hsaMonths,
   });
@@ -414,8 +416,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       roth: choices.type401k.value === "roth" ? ownContribution : 0,
       megaEnabled: saves.afterTax > 0,
       mega: saves.afterTax,
-      matchRate,
-      matchPercent,
+      matchRate: first.rate,
+      matchPercent: first.percent,
+      nextMatchRate: next.rate,
+      nextMatchPercent: next.percent,
       // The person's 401(k) percent is of salary.
       bonusEligible: false,
       priorYearWages: paidLastYear,

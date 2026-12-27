@@ -245,7 +245,7 @@ describe("choices and savings", () => {
   const savings: Piece = {
     kind: "employerSavings",
     id: "savings",
-    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }), next: null },
     hsaYearly: typed(1000),
   };
   test("401(k) with a match, HSA and an after-tax 401(k)", () => {
@@ -271,13 +271,42 @@ describe("choices and savings", () => {
   test("a match limit in dollars", () => {
     const dollars: Piece = {
       ...savings,
-      match401k: { ratePercent: typed(100), limit: typed({ unit: "dollars", amount: 4000 }) },
+      match401k: {
+        ratePercent: typed(100),
+        limit: typed({ unit: "dollars", amount: 4000 }),
+        next: null,
+      },
     } as Piece;
     const who = person({}, { percent401k: typed(10) });
     for (const yearly of [180000, 500000]) {
       const { result } = translate(who, job("CA", [salary(yearly), dollars]));
       expect(result.contributions.employer).toBeCloseTo(4000, 2);
     }
+  });
+  // "100% of the first 3% and 50% of the next 2%", the example in 26 CFR 1.401(k)-3(c)(2).
+  test("a match with two steps, by hand", () => {
+    const steps = (unit: "percent" | "dollars", first: number, next: number): Piece => ({
+      ...savings,
+      hsaYearly: null,
+      match401k: {
+        ratePercent: typed(100),
+        limit: typed({ unit, amount: first }),
+        next: { ratePercent: typed(50), limit: typed({ unit, amount: next }) },
+      },
+    });
+    const adds = (yearly: number, percent: number, match = steps("percent", 3, 2)) =>
+      translate(person({}, { percent401k: typed(percent) }), job("TX", [salary(yearly), match]))
+        .result.contributions.employer;
+    // 3,000 + half of 2,000. Putting in more adds nothing.
+    expect(adds(100000, 5)).toBeCloseTo(4000, 2);
+    expect(adds(100000, 10)).toBeCloseTo(4000, 2);
+    // 3,000 + half of 1,000, then only the first step.
+    expect(adds(100000, 4)).toBeCloseTo(3500, 2);
+    expect(adds(100000, 2)).toBeCloseTo(2000, 2);
+    expect(adds(100000, 0)).toBe(0);
+    // Pay counts up to 375,000: 11,250 + half of 7,500.
+    expect(adds(500000, 5)).toBeCloseTo(15000, 2);
+    expect(adds(100000, 5, steps("dollars", 3000, 2000))).toBeCloseTo(4000, 2);
   });
   test("what happens to shares", () => {
     const what = job("CA", [salary(180000), grant(200000, evenly(12, 3, 48))]);

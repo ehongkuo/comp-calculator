@@ -114,6 +114,9 @@ export type Retirement = {
   employerAnnual: number;
   matchRate: number;
   matchPercent: number;
+  /** A second step of the match, on the money after the first. */
+  nextMatchRate: number;
+  nextMatchPercent: number;
   bonusEligible: boolean;
   rsuEligible: boolean;
   contributionGrowth: number;

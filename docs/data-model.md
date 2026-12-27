@@ -28,7 +28,7 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 | Bonus | Percent of salary or dollars, and the month it's paid |
 | One-time cash | Total and payment dates. Covers sign-on and relocation |
 | Stock grant | Dollars or shares, grant price, start date, vesting schedule, how often it arrives and whether the first year's waits |
-| Employer savings | 401(k) match rate and limit, HSA contribution |
+| Employer savings | 401(k) match rate and limit, with a second step if there is one, HSA contribution |
 | Stock purchase plan | Discount, whether it looks back to the earlier price, and purchase months |
 | Paycheck deductions | Amount and whether it comes out before tax, such as health insurance |
 

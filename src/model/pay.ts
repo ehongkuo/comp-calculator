@@ -96,11 +96,15 @@ export type StockGrant = {
   firstYearWaits: Value<boolean> | null;
 };
 
+export type MatchStep = { ratePercent: Value<number>; limit: Value<PercentOrDollars> };
 export type EmployerSavings = {
   kind: "employerSavings";
   id: string;
-  /** "50% of what you put in, up to 6% of salary" is a rate of 50 and a limit of 6 percent. */
-  match401k: { ratePercent: Value<number>; limit: Value<PercentOrDollars> } | null;
+  /**
+   * "50% of what you put in, up to 6% of salary" is a rate of 50 and a limit of 6 percent. `next` is a second step, on
+   * the money after that: "then 50% of the next 2%" is a rate of 50 and a limit of 2 percent.
+   */
+  match401k: (MatchStep & { next: MatchStep | null }) | null;
   /** Dollars per year. */
   hsaYearly: Value<number> | null;
 };
