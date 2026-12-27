@@ -396,9 +396,6 @@ const KEEPS: RegExp[] = [
 /** Whether the grant, or this offer of it, may not hold. Read wherever it's said. */
 const MAY_NOT_HOLD =
   /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
-/** "Dana Merrin will be granted", not "You will be granted" or "RSUs will be granted". */
-const NAMED_PERSON =
-  /^\W*(?!(?:You|RSUs?|Restricted|Stock|Shares|Units|The|This|These|Your|Equity|Award|Grant)\b)(?:[A-Z][\w'-]+,? ){1,3}(?:will|shall|is|has|was)(?: also| then)?(?: been| be)? (?:granted|awarded|given|receive|receiving|get|getting)\b/;
 /** Whether a sentence leaves the grant's amount certain, whatever it says of when it comes. */
 function keepsAmount(said: string): boolean {
   if (KEEPS.some((r) => r.test(said.trim()))) return true;
@@ -485,10 +482,6 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
       isAmountUnclear = true;
     }
     if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
-    if (NAMED_PERSON.test(s) && OF_GRANT.test(plain)) {
-      isUnclear = true;
-      isAmountUnclear = true;
-    }
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
     if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && s.length >= 3 && !NAMES.test(s))
       isAmountUnclear = true;

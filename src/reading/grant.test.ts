@@ -15,7 +15,11 @@ test.each(Object.entries(GRANTS))("no four-year grant: %s", (_, letter) => {
 
 const GRANT =
   "Your base salary will be $171,000 per year.\nYou will receive RSUs worth $210,000. They vest ";
-const idsOf = (vests: string) => readPay(linesOf(GRANT + vests)).found.map((f) => f.id);
+/** What it reads without asking how many years a grant covers. */
+const idsOf = (vests: string) =>
+  readPay(linesOf(GRANT + vests))
+    .found.filter((f) => !f.asks)
+    .map((f) => f.id);
 
 test.each([
   "25% in year one, 25% of the remaining units in year two, 25% in year three and 25% in year four.",
