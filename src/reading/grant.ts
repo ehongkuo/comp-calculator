@@ -294,6 +294,10 @@ function understand(said: string, facts: Facts): boolean {
       years === 3 &&
       /\b(?:remaining|next|following|subsequent|succeeding|over|across|for|then|thereafter,?|in|the)\W*(?:the )?$/i.test(
         before,
+      ) &&
+      // Three years are the rest of four only beside a first one.
+      /\b(?:remain\w*|rest|balance|other|then|thereafter|next|following|subsequent|succeeding|after|first|1st|quarter|one-year|12-month)\b|\b(?:25|75)\b|\bthree[- ]quarters\b/i.test(
+        said,
       )
     )
       facts.isRestOfFour = true;

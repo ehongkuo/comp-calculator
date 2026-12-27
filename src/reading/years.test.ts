@@ -11,6 +11,7 @@ const GRANT = "You will be granted RSUs worth $90,000.";
 
 test.each([
   "The RSUs vest over one year.",
+  "The RSUs vest over three years.\nRSU grant date: first anniversary of your start date",
   "All units vest on your first anniversary.",
   "The RSUs vest in equal annual installments over three years.",
   "They vest 50%, 30% and 20% over three years.",
@@ -56,6 +57,14 @@ test.each([
   ].map((vesting) => `${GRANT} ${vesting}`),
 ])("leaves an unclear amount blank: %s", (text) => {
   expect(stockIn(text)).toBeUndefined();
+});
+
+test.each([
+  "RSUs: 6,000 shares, vesting annually over five years",
+  "You will be granted 6,000 RSUs, which vest monthly over six years.",
+  "You will be granted 6,000 restricted stock units (RSUs) that vest over a two-year period.",
+])("asks for the years when they're in the same sentence: %s", (text) => {
+  expect(stockIn(text)).toMatchObject({ value: "6,000 shares", asks: "years" });
 });
 
 test("plain four-year letters aren't asked about", () => {

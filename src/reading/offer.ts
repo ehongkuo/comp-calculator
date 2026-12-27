@@ -155,6 +155,10 @@ const isRestKnown = (rest: string) =>
     return REST.has(word) || word.split("-").every((part) => REST.has(part));
   });
 
+/** How a grant vests is read word by word in `grant.ts`, for every sentence about it. */
+const restOf = (kind: Kind, rest: string) =>
+  kind === "stock" ? rest.replace(/\bvest(?:s|ing)?\b.*$/is, "") : rest;
+
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
   /^ (?:rsus?|shares?|units?|restricted (?:stock|share) units?)\b(?: of (?:\w+ ){0,2}?stock)?/i;
@@ -405,7 +409,8 @@ export function readOffer(lines: Line[]): Reading {
       if (mine.some((a) => a.isMost))
         doubt(id, "It gives the most you could get, not what to expect.");
       else if (mine.some((a) => a.isPartial)) doubt(id, NOT_PLAIN);
-      else if (mine.some((a) => !a.isPlain || !isRestKnown(text.slice(a.to)))) doubt(id, NOT_KNOWN);
+      else if (mine.some((a) => !a.isPlain || !isRestKnown(restOf(kind, text.slice(a.to)))))
+        doubt(id, NOT_KNOWN);
       // Two amounts are two payments, even when they're the same. Salary is compared below.
       else if (id !== "salary" && units.some((u) => mine.filter((a) => a.unit === u).length > 1))
         doubt(id, "It shows more than one amount.");

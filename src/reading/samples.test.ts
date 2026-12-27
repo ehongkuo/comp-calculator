@@ -667,7 +667,7 @@ const SAMPLES: [string, Truth][] = [
     "You will be granted RSUs worth $200,000, vesting 25% after one year and the rest monthly over the next three years.",
     { stock: "$200,000" },
   ],
-  ["You will be granted RSUs worth $200,000, vesting over five years.", {}],
+  ["You will be granted RSUs worth $200,000, vesting over five years.", { stock: "$200,000" }],
   ["You will be granted 3,000 RSUs, which will become 6,000 after the planned stock split.", {}],
   ["Performance stock units: target value $60,000", {}],
   ["You can buy up to $25,000 of company stock at a 15% discount.", {}],
