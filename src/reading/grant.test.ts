@@ -29,6 +29,11 @@ test.each([
   "25% in the first year, 25% on the second, 25% on the third and 25% on the fourth of each month.",
 ])("not a share for each of four years: %s", (vests) => {
   expect(idsOf(vests)).toEqual(["salary"]);
+  // Asked about at most, with nothing filled in about when it comes.
+  const { found } = readPay(linesOf(GRANT + vests));
+  for (const { answers } of found.filter((f) => f.asks))
+    expect(answers).toEqual({ stock: 210_000, stockUnit: "dollars" });
+  expect(found.map((f) => f.id)).not.toContain("vesting");
 });
 
 test.each([
