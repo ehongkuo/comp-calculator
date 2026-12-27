@@ -1,18 +1,15 @@
-import { movesIn } from "../flow/moves";
 import { dateText, isEarlier, stateName } from "../flow/words";
 import type { IsoDate, Job, PayRecord, Place, Value } from "../model/pay";
 import { type Answers, asksCity, needsRate } from "./answers";
 import { yearBefore } from "./earlierJob";
-import { errorIn, type NumberRules, showNumber } from "./questions";
+import { type DatesForm, readDates } from "./readDates";
+import { errorIn, type NumberRules, showNumber } from "./typed";
 
 // When the job starts, moves to another state, and pay from an earlier job. All optional. Like answers.ts, this turns
 // the saved record into answers and back, and says what's wrong with a date.
 //
 // The first of the job's places is where it starts, with no date of its own. A place dated before the job is where the
 // earlier job was. Any other is a move.
-
-export type DatesForm = { kind: "start" } | { kind: "move"; move: Place | null } | EarlierForm;
-type EarlierForm = { kind: "earlier" };
 
 /** What's in the fields, as typed. A date is blank until it's a whole one. */
 export type Draft = {
@@ -37,22 +34,6 @@ const keep = <T>(value: T, old: Value<T> | null | undefined) =>
   old && old.value === value && old.source !== "assumed" ? old : typed(value);
 const isSame = (a: Place, b: Place | null) => JSON.stringify(a) === JSON.stringify(b);
 const yearOf = (date: IsoDate) => Number(date.slice(0, 4));
-
-export type Dates = {
-  start: IsoDate | null;
-  /** In order. One to where they already are, after another answer changed, is kept but isn't in here. */
-  moves: Place[];
-  earlier: { amount: number; taxYear: number; place: Place | null } | null;
-};
-export function readDates({ person, jobs: [job] }: PayRecord): Dates {
-  const others = job?.places.slice(1) ?? [];
-  const pay = person.earnedElsewhere?.value;
-  return {
-    start: job?.start?.value ?? null,
-    moves: job ? movesIn(job).map((m) => m.place) : [],
-    earlier: pay ? { ...pay, place: others.find((p) => job && isEarlier(job, p)) ?? null } : null,
-  };
-}
 
 export function draftOf(record: PayRecord, form: DatesForm): Draft {
   const { start, earlier } = readDates(record);
@@ -271,11 +252,6 @@ export function writeDates(record: PayRecord, form: DatesForm, next: Entry): Pay
   );
 }
 
-/** Whether they're adding this, not changing it. */
-export function isNew(record: PayRecord, form: DatesForm): boolean {
-  return form.kind === "move" ? !form.move : !readDates(record)[form.kind];
-}
-
 /** Nothing else counts from a start date once the moves and the earlier pay are gone. */
 export function canRemoveDates(record: PayRecord, form: DatesForm): boolean {
   const { start, moves, earlier } = readDates(record);
@@ -289,12 +265,4 @@ export function removeDates(record: PayRecord, form: DatesForm): PayRecord {
   const { person } = record;
   const without = { ...record, person: { ...person, earnedElsewhere: null } };
   return place ? withPlace(without, place, null) : without;
-}
-
-/** What a guess about New York City opens: the earlier job, or the first move that hasn't said. */
-export function formFor(topic: "move" | "earlier", record: PayRecord): DatesForm {
-  if (topic === "earlier") return { kind: "earlier" };
-  const isUnsure = (p: Place) =>
-    asksCity(p.state.value) && (!p.livesInNewYorkCity || p.livesInNewYorkCity.source === "assumed");
-  return { kind: "move", move: readDates(record).moves.find(isUnsure) ?? null };
 }

@@ -26,16 +26,18 @@ import {
   remove,
   type StateAnswers,
 } from "./answers";
+import { basicsIn } from "./basics";
 import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
-import { DatesEditor } from "./DatesEditor";
-import { type DatesForm, formFor, isNew } from "./dates";
-import { type About, Editor, finishTyping } from "./Editor";
-import { Questions } from "./Fields";
+import type { About } from "./Editor";
+import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
-import type { Next } from "./next";
+import { backToGrant, type Next } from "./next";
 import { hasOnlyBegun } from "./onlyBegun";
+import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
+import { useEditors } from "./useEditors";
+import { Waiting } from "./Waiting";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
 /** Wide enough for the questions beside the flow. The same width is in home.css. */
@@ -87,17 +89,27 @@ export function Home() {
   const didTry = (id: Next) => setTried((all) => new Set(all).add(id));
   /** What their latest answer was about. */
   const [changed, setChanged] = useState<Form | null>(null);
+  /** Their two typed prices make a difference worth showing. */
+  const [hasPriceGap, setPriceGap] = useState(false);
   /** The headline is about whichever came last: an answer, or a price they tried. */
   const [isPriceLatest, setPriceLatest] = useState(false);
   const movePrice = (change: number) => {
     setPriceLatest(true);
     setPrice(change);
   };
+  const isTryingPrice = isPriceLatest && price !== 0;
   const onChange = (form: Form, typed: (keyof Answers)[]) => {
     setPriceLatest(false);
     // A price they typed replaces one they tried. Other answers leave it where it is.
-    if (typed.includes("price") || typed.includes("grantPrice")) setPrice(0);
-    setChanged(form);
+    const isPrice = typed.includes("price") || typed.includes("grantPrice");
+    if (isPrice) {
+      setPrice(0);
+      // Going back to the grant price is a new question for new prices.
+      setTried((all) => new Set([...all].filter((id) => id !== "grantPrice")));
+    }
+    // A state's tax changes what the price cost them, so that stays the answer. It isn't a new subject.
+    const isStillPrice = form === "state" && changed === "prices" && hasPriceGap && !isTryingPrice;
+    setChanged(isPrice || isStillPrice ? "prices" : form);
   };
   const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
@@ -120,6 +132,7 @@ export function Home() {
   }, [record, person, job, changed, answers]);
 
   const [open, setOpen] = useState<Open | null>(null);
+  const { editors, hasFailed, load } = useEditors(open != null);
   /** The first two questions stay put until they move on to something else. */
   const [movedOn, setMovedOn] = useState(isOwn && hasState);
   const [wasSample, setWasSample] = useState(!isOwn);
@@ -159,10 +172,13 @@ export function Home() {
   const editor = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
+  const lastEditors = useRef(editors);
   useLayoutEffect(() => {
     const before = lastOpen.current;
+    const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
-    if (open && open !== before) {
+    lastEditors.current = editors;
+    if (open && (open !== before || isNewlyLoaded)) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
@@ -187,10 +203,11 @@ export function Home() {
         break;
       }
     }
-  }, [open]);
+  }, [open, editors]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Once the questions load, theirs is another panel.
   useLayoutEffect(() => {
     const panel = editor.current?.querySelector(".editor");
     if (!open || isWide || !panel) return;
@@ -222,18 +239,7 @@ export function Home() {
       observer.disconnect();
       document.removeEventListener("focusin", onFocus);
     };
-  }, [open, isWide]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      flushSync(finishTyping);
-      setOpen(null);
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
+  }, [open, isWide, editors]);
 
   const show = (next: Open) => {
     setMovedOn(true);
@@ -257,9 +263,21 @@ export function Home() {
   };
   const close = () => {
     setOpen(null);
-    // On phones the next question sits below the picture, so what it changed is out of sight above.
-    if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
+    // On phones the next question and the share price sit below the picture, so what they changed is out of sight above.
+    const isBelow = open?.isAdding || (open?.form === "prices" && changed === "prices");
+    if (isBelow && !isWide) requestAnimationFrame(showResult);
   };
+  // Every time, so it closes with their latest answer in mind.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      flushSync(finishTyping);
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   const putBackPage = useRef(() => {});
   const startOver = () => {
@@ -304,7 +322,7 @@ export function Home() {
       noValidate
       onSubmit={(e) => e.preventDefault()}
     >
-      <Questions form="basics" asking={asking} />
+      <Questions form="basics" ask={basicsIn} asking={asking} />
     </form>
   );
   const listed = !asksBasics && (
@@ -337,21 +355,27 @@ export function Home() {
       key="next"
       answers={answers}
       tried={tried}
+      // With the slider elsewhere, going back could be a rise or a fall.
+      canGoBack={hasPriceGap && !price}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
-      onDropPrice={() => {
+      onTryPrice={(to) => {
+        // Either one shows what moving the price does.
         didTry("price");
+        didTry(to);
         setMovedOn(true);
-        movePrice(DROP);
+        movePrice(to === "price" ? DROP : (backToGrant(answers) ?? 0));
         showResult();
       }}
     />
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      {open.dates ? (
-        <DatesEditor
+      {!editors ? (
+        <Waiting hasFailed={hasFailed} heading={heading} onRetry={load} onClose={close} />
+      ) : open.dates ? (
+        <editors.DatesEditor
           key={open.from}
           form={open.dates}
           about={open.part && about}
@@ -364,7 +388,7 @@ export function Home() {
           }}
         />
       ) : (
-        <Editor
+        <editors.Editor
           key={`${open.form} ${open.part}`}
           form={open.form}
           isAdding={open.isAdding}
@@ -430,6 +454,8 @@ export function Home() {
                 onTypePrice: () => edit("prices", "[data-type-price]"),
                 price,
                 isPriceLatest,
+                isTypedPriceLatest: changed === "prices",
+                onPriceGap: setPriceGap,
                 onPrice: (change) => {
                   didTry("price");
                   movePrice(change);
