@@ -6,7 +6,6 @@ import { utcDate } from "../math/util";
 import type { IsoDate, Job, Person, Place, Step, Value } from "../model/pay";
 import { STATES } from "../model/states";
 import {
-  type Amounts,
   type Flow,
   income,
   isShown,
@@ -27,9 +26,12 @@ const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const dollars = (value: number) =>
   `${value < 0 ? "−" : ""}$${number.format(Math.abs(value))}`;
 /** A share price, which can have cents: $50 or $47.50. */
-const priceOf = (value: number) =>
+/** How far a price moved. Going back to a typed price is rarely a whole percent, and can be less than one. */
+export const movedBy = (change: number) =>
+  `${Math.round(Math.abs(change)) || "under 1"}% ${change < 0 ? "lower" : "higher"}`;
+export const priceOf = (value: number) =>
   `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(".00", "")}`;
-const priceRange = (prices: number[], change = 0) => {
+export const priceRange = (prices: number[], change = 0) => {
   const [low = "", high] = [prices[0], prices.at(-1)].map((p) =>
     priceOf((p ?? 0) * (1 + change / 100)),
   );
@@ -78,14 +80,14 @@ export function share(id: PartId, flow: Flow): string | null {
 }
 
 export const stateName = (code: string) => STATES[code] ?? code;
-const isIn =
+export const isIn =
   (...states: string[]) =>
   (place: Place) =>
     states.includes(place.state.value);
 /** States whose real brackets we use. */
-const hasBrackets = isIn("CA", "NY", "MA");
+export const hasBrackets = isIn("CA", "NY", "MA");
 /** Moving in or out of New York City isn't a move between states. */
-const changesState = ({ places }: Year) => places.length > 1 && !places.every(isIn("NY"));
+export const changesState = ({ places }: Year) => places.length > 1 && !places.every(isIn("NY"));
 const earnedPay: Record<EarnedPay, string> = {
   stock: "stock",
   stockDiscount: "stock discounts",
@@ -93,21 +95,14 @@ const earnedPay: Record<EarnedPay, string> = {
   oneTimeCash: "sign-on cash",
 };
 /** The places taxed at a rate the person typed. */
-const typedRates = (year: Year) =>
+export const typedRates = (year: Year) =>
   year.places.flatMap((p) =>
     p.taxRatePercent ? [{ name: stateName(p.state.value), ...p.taxRatePercent }] : [],
   );
-const joined = (items: string[]) => new Intl.ListFormat("en-US").format([...new Set(items)]);
-const possessive = (name: string) => `${name}’${name.endsWith("s") ? "" : "s"}`;
+export const joined = (items: string[]) => new Intl.ListFormat("en-US").format([...new Set(items)]);
 /** "2027 taxes for a full year", or only "2026 taxes" for a real year, which can start partway through. */
 export const rulesText = ({ taxYear, isCalendar }: Year) =>
   `${taxYear} taxes${isCalendar ? "" : " for a full year"}`;
-/** What each state takes from paychecks. */
-const payrollTaxes: Record<string, string> = {
-  CA: "disability insurance",
-  NY: "family leave and disability insurance",
-  MA: "family and medical leave",
-};
 
 export function sampleTitle(job: Job) {
   const salary = job.pay.find((p) => p.kind === "salary")?.yearly.value ?? 0;
@@ -374,14 +369,15 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
   for (const a of year.assumptions) fromMath[a]();
   const isOneMonth = period === "oneMonth";
   // The day it's paid decides which month it's in, and after a move, who taxes it.
-  if ((year.datesMatter || isOneMonth) && has("bonus") && !saidBonusMonth(job)) {
+  const isLeftOut = isBonusLeftOut(job, year);
+  if (((year.datesMatter || isOneMonth) && has("bonus") && !saidBonusMonth(job)) || isLeftOut) {
     const when = `start of ${bonusMonth(job)}`;
-    const marks: PartId[] = isOneMonth ? ["bonus", "cash"] : [];
+    const marks: PartId[] = isOneMonth ? ["bonus", "cash"] : isLeftOut ? ["cash"] : [];
     ask(
       "bonus",
       "Bonus paid",
       `S${when.slice(1)}`,
-      `your bonus is paid at the ${when}`,
+      `your bonus is paid at the ${when}${isLeftOut ? `, so none is in ${year.taxYear}` : ""}`,
       ...marks,
       ...TAXES,
     );
@@ -401,7 +397,7 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
   // Living in the city is a whole tax of its own, so it's never behind "Show more".
   // Dates that a move makes matter can be worth thousands, so they come next.
   const rank = ({ asks }: Guess) =>
-    !asks || !asks.topic
+    !asks?.topic
       ? 2
       : ["state", "move", "earlier"].includes(asks.topic)
         ? 0
@@ -459,20 +455,6 @@ export function limitText(year: Year): string | null {
   return texts.join(" ") || null;
 }
 
-const stateEstimates: Assumption[] = [
-  "californiaTaxEstimated",
-  "massachusettsTaxEstimated",
-  "newYorkTaxEstimated",
-];
-
-/** Why more than one state taxes the year. */
-function whyStates({ isCalendar, taxYear, places }: Year): string {
-  const moves = places.filter((p) => p.start?.value.startsWith(`${taxYear}-`)).length;
-  // Someone who only moves has one more place than moves.
-  if (!isCalendar || places.length <= moves + 1) return "after a move";
-  return moves ? "for two jobs and a move" : "for your earlier job and this one";
-}
-
 /** When the math counts the bonus. March, until they can say. */
 function bonusMonth(job: Job): string {
   const month = job.pay.flatMap((p) => (p.kind === "bonus" && p.paidInMonth) || [])[0]?.value ?? 3;
@@ -480,6 +462,15 @@ function bonusMonth(job: Job): string {
 }
 const saidBonusMonth = (job: Job) =>
   job.pay.some((p) => p.kind === "bonus" && !isUnsure(p.paidInMonth));
+
+/** Our guess at its month comes before the job starts, so none is counted, but the real month could be after. */
+const isBonusLeftOut = (job: Job, { isCalendar, taxYear, flow }: Year) =>
+  isCalendar &&
+  !isShown(flow.parts.bonus) &&
+  job.pay.some((p) => p.kind === "bonus" && p.amount.value.amount > 0) &&
+  !saidBonusMonth(job) &&
+  // The last month it can be paid is December, on the 1st.
+  (job.start?.value ?? "") < `${taxYear}-12-01`;
 
 /** When this year's stock is counted: its name and value as a row, and how to say it after "We assumed". */
 function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, string] {
@@ -500,16 +491,6 @@ function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, 
   return ["First stock", dateText(when), `the first stock arrives on ${dateText(when)}`];
 }
 
-/** Only the states that take something from this year's paychecks. One they left can still tax stock, but not pay. */
-function payrollText({ payrollStates }: Year): string {
-  const [state, ...others] = [...new Set(payrollStates)];
-  if (!state) return "Social Security and Medicare.";
-  const own = others.length
-    ? `payroll taxes in ${joined([state, ...others].map(stateName))}`
-    : `${possessive(stateName(state))} ${payrollTaxes[state]}`;
-  return `Social Security, Medicare, and ${own}.`;
-}
-
 /** How often sign-on cash is paid. It can be split between years. */
 export function whenPaid(job: Job): string {
   const steps = job.pay.flatMap((p) => (p.kind === "oneTimeCash" ? p.payments.value : []));
@@ -518,92 +499,12 @@ export function whenPaid(job: Job): string {
   return years > 1 ? `Paid in ${years} years, not every year.` : "Paid in parts, in one year only.";
 }
 
-/** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
-export function explain(
-  id: PartId,
-  { job, year, shown, period, person, whose }: Explained,
-): string {
-  const { flow, places, taxYear } = year;
-  const { parts, links } = flow;
-  const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
-  const { months, unit } = ROUNDING[period];
-  const fromStock = Math.min(shown.taxes, Math.round(stockSoldForTax / months / unit) * unit);
-  const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
-  const taxing = joined(
-    places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
-  );
-  const why: Record<PartId, string> = {
-    salary: "Paid in cash through the year.",
-    bonus: "Paid in cash.",
-    oneTimeCash: whenPaid(job),
-    earlierJob: `What an earlier job paid in ${taxYear}, before taxes.`,
-    otherIncome: "Income from outside this job, which changes how much tax is due.",
-    purchasePlan: "What stock plan shares are worth beyond the discounted price paid for them.",
-    match: "Added by the employer for money put into the 401(k).",
-    matchSaved: "It goes straight into the 401(k), so it can’t be spent now.",
-    fromSavings: `More goes out than comes in this ${period === "oneMonth" ? "month" : "year"}, so the rest has to come from somewhere else.`,
-    setAside: "Taken from earlier paychecks for the stock bought that month.",
-    vesting: "Shares are taxed as pay on the day they arrive.",
-    cashPay: "All the cash, before taxes and savings.",
-    taxes:
-      fromStock > 0
-        ? `${amount(shown.taxes - fromStock, period)} comes out of cash and ${dollars(fromStock)} from selling shares.`
-        : "Taken out of cash pay.",
-    spending: "The amount entered for spending.",
-    cash: isShown(parts.spending)
-      ? "What’s left after spending."
-      : "What reaches the bank account.",
-    deductions: "Taken out of paychecks, such as health insurance.",
-    k401:
-      person.choices.type401k.value === "roth"
-        ? "Taxed now, not when it’s taken out."
-        : "Lowers income tax now, and is taxed when it’s taken out.",
-    afterTax401k: "Saved from money that’s already taxed.",
-    hsa: "A health savings account, which isn’t counted for federal income tax.",
-    federal: year.assumptions.includes("federalTaxEstimated")
-      ? `An estimate, because ${taxYear} tax brackets aren’t published.`
-      : `Based on ${taxYear} tax brackets.`,
-    state: changesState(year)
-      ? !isEstimate && !taxing.includes(" and ")
-        ? `${possessive(taxing)} tax on its part of the year.`
-        : `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, ${whyStates(year)}.`
-      : !places.some(hasBrackets)
-        ? `A flat rate, not ${possessive(taxing)} real brackets.`
-        : year.assumptions.includes("massachusettsTaxEstimated")
-          ? "An estimate, because Massachusetts’ figures for the year are still a draft."
-          : isEstimate
-            ? `An estimate, because ${taxing} hasn’t published its ${taxYear} tax brackets.`
-            : `Based on ${possessive(taxing)} ${taxYear} tax ${places.some(isIn("MA")) ? "rates" : "brackets"}.`,
-    city: "On top of New York’s tax, for people who live in the city.",
-    payroll: payrollText(year),
-    waiting: `Taken from paychecks for a stock purchase that happens ${period === "oneMonth" ? "later" : "next year"}.`,
-    planShares: "Their full value on the day they’re bought, with tax due once they’re sold.",
-    stock: isShown(parts.vesting - parts.stock)
-      ? "What’s left after some shares are sold, worth more or less as the share price moves."
-      : "Its value moves with the share price.",
-  };
-  // Settling up happens once, when they file, so a month's tax is only what's withheld in it.
-  if (period === "oneMonth")
-    for (const tax of ["federal", "state", "city"] as const)
-      why[tax] = "What the employer takes out, which can be more or less than the tax due.";
-  const part = share(id, flow);
-  const ofPay = part ? `, ${part} of ${whose} ${pool(flow)}` : "";
-  return `${amount(shown[id], period)} ${per(period)}${ofPay}. ${why[id]}`;
-}
-export type Explained = {
-  job: Job;
-  year: Year;
-  shown: Amounts;
-  period: Period;
-  person: Person;
-  whose: "your" | "this";
-};
 /** Other income isn't pay from this job, so the total needs another name. */
 export const pool = (flow: Flow) => (isShown(flow.parts.otherIncome) ? "income" : "pay");
 
 /** `prices` are the ones before the change. Grants can each have their own. */
 export function priceText(prices: number[], change: number) {
-  const moved = change ? `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"}` : "";
+  const moved = change ? movedBy(change) : "";
   if (!prices.length) return moved || "At grant";
   const now = priceRange(prices, change);
   return moved ? `${now}, ${moved}` : now;
@@ -657,6 +558,10 @@ export function notes(job: Job, year: Year): string[] {
       saidBonusMonth(job)
         ? `We count your bonus as paid on the first day of ${bonusMonth(job)}, so a move later that month comes after it.`
         : `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
+    );
+  if (isBonusLeftOut(job, year))
+    list.push(
+      `We assume your bonus is paid at the start of ${bonusMonth(job)}, so none is counted in ${year.taxYear}.`,
     );
   if (year.datesMatter && year.stockArrives) {
     const [, , text] = stockTiming(year.stockArrives);

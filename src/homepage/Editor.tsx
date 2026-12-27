@@ -3,7 +3,9 @@ import { flushSync } from "react-dom";
 import { payStore } from "../storage/usePay";
 import { AddPay } from "./AddPay";
 import { canRemove, type Form, forgetYears, has, remove, type StateAnswers } from "./answers";
-import { Questions } from "./Fields";
+import { finishTyping, Questions } from "./Fields";
+import { questionsIn } from "./questions";
+import { Split } from "./Split";
 import { useAnswers } from "./useAnswers";
 import { NAMES, removeText } from "./words";
 
@@ -60,7 +62,15 @@ export function Editor(props: {
           if (isFinished()) onClose();
         }}
       >
-        {form && <Questions form={form} asking={asking} attempt={attempt} />}
+        {form && (
+          <Questions
+            form={form}
+            ask={(...all) => questionsIn(form, ...all)}
+            Split={Split}
+            asking={asking}
+            attempt={attempt}
+          />
+        )}
         <div className="editor-actions">
           <button type="submit" className="home-main">
             Done
@@ -95,10 +105,4 @@ export function Editor(props: {
       )}
     </section>
   );
-}
-
-/** Leaving a field finishes what's typed there. */
-export function finishTyping() {
-  const field = document.activeElement;
-  if (field instanceof HTMLInputElement && field.type === "text") field.blur();
 }

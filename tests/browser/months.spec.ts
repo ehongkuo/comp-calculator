@@ -112,18 +112,47 @@ test("the month of the bonus and when stock arrives are guesses until they answe
   await expect(page.getByRole("radio", { name: "Every 6 months" })).toBeChecked();
 });
 
-test("loads when it's opened, and says so if it can't", async ({ page, context }) => {
-  const scripts: string[] = [];
-  page.on("response", (r) => {
-    if (/\.js$/.test(r.url())) scripts.push(r.url());
-  });
+test("a view that can't load says so, and one that loads slowly never replaces a later choice", async ({
+  page,
+}) => {
+  const VIEW = /\/monthView-[^/]*\.js$/;
+  await page.route(VIEW, (route) => route.abort());
   await withStockAndBonus(page);
-  expect(scripts).toHaveLength(1);
-  await context.setOffline(true);
   await button(page, "Each month").click();
   await expect(page.getByText("That didn’t load.")).toBeVisible();
   await expect(button(page, "Average month")).toHaveAttribute("aria-pressed", "true");
-  await expect(title(page)).not.toHaveText(/^A normal month/);
+  await page.unroute(VIEW);
+  let release = () => {};
+  const held = new Promise<void>((go) => {
+    release = go;
+  });
+  await page.route(VIEW, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, "Each month").click();
+  await button(page, "Yearly").click();
+  const loaded = page.waitForResponse(VIEW);
+  release();
+  await (await loaded).finished();
+  await page.waitForTimeout(200);
+  await expect(button(page, "Yearly")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Each month").click();
+  await expect(title(page)).toHaveText(/^A normal month/);
+});
+
+test("as the share price falls, stock shrinks and cash holds still", async ({ page }) => {
+  await withStockAndBonus(page);
+  await button(page, "Each month").click();
+  const tallest = (kind: string) =>
+    page
+      .locator(`.flow-months div [data-kind="${kind}"]`)
+      .evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().height)));
+  const [cash, stock] = [await tallest("cash"), await tallest("stock")];
+  const slider = page.getByRole("slider");
+  for (let i = 0; i < 40; i++) await slider.press("ArrowLeft");
+  await expect.poll(() => tallest("stock")).toBeLessThan(stock * 0.7);
+  expect(Math.abs((await tallest("cash")) - cash)).toBeLessThan(2);
 });
 
 test("isn't offered when every month is the same", async ({ page }) => {

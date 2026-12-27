@@ -35,6 +35,8 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
 | `withholding.test.ts`                       | What's withheld each month against what's owed, by hand                |
+| `bill.ts`                                   | The rates that made up each tax, for showing                           |
+| `officialSources.ts`                        | The official page behind each rate the app shows                       |
 | `taxSources.ts`                             | Splits the tax bill across salary, bonus and stock                     |
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
@@ -51,7 +53,7 @@ the same in both years.
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Federal brackets, standard deduction, gains rates, AMT amounts, health FSA, transit  | 2026: [Rev. Proc. 2025-32](https://www.irs.gov/irb/2025-45_IRB). 2027: [Rev. Proc. 2026-35](https://www.irs.gov/irb/2026-48_irb)                                                                                                            |
 | AMT on long-term gains                                                               | [26 USC 55(b)(3)](https://www.law.cornell.edu/uscode/text/26/55)                                                                                                                                                                            |
-| State and local tax deduction limit                                                  | 2026: [Publication 505](https://www.irs.gov/publications/p505). 2027: 1% more, by [26 USC 164(b)(7)](https://www.law.cornell.edu/uscode/text/26/164)                                                                                        |
+| State and local tax deduction limit                                                  | 2026: [Publication 505](https://www.irs.gov/publications/p505). 2027: 1% more, by [Public Law 119-21, section 70120](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm)                                            |
 | Itemized deduction limit in the top bracket                                          | [26 USC 68](https://www.law.cornell.edu/uscode/text/26/68)                                                                                                                                                                                  |
 | 401(k), after-tax 401(k), catch-up and IRA limits, Roth IRA income range             | 2026: [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf). 2027: [Notice 2026-66](https://www.irs.gov/irb/2026-48_irb)                                                                                                           |
 | Roth IRA phase-out rounding                                                          | [Publication 590-A](https://www.irs.gov/publications/p590a)                                                                                                                                                                                 |
@@ -165,7 +167,9 @@ Massachusetts, losses on shares don't lower the tax on pay.
 is the year's `afterTaxCash`. `withholding.test.ts` works through 2027 by hand.
 
 - **Bonuses and stock often have too little withheld.** The rate is flat, 22% for federal tax, and higher pay owes more.
-- **Two paychecks a month,** so every month is alike. Someone paid every two weeks has two months with an extra one.
+- **Months have two paychecks each,** so every one is alike. Someone paid every two weeks has two months with an extra
+  one. The year itself counts 26. That leaves more or less of the Social Security limit when stock arrives, so the months
+  use the year's count of shares sold for tax (`evenMonths` in [monthsDiffer.ts](../flow/monthsDiffer.ts)).
 - **Cash rises late in the year** once pay passes the Social Security limit.
 - **The person's W-4 is a plain one,** with one job and nothing in steps 2 to 4.
 - **Tax on other household income isn't withheld,** and a raise is spread over its whole year. The page asks for neither.

@@ -394,8 +394,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const input = merge(payDefaults(), {
     taxYear,
     age,
-    // Two paychecks every month, so no month has an extra one.
-    frequency: "semimonthly",
+    // Every two weeks from January 8 is always 26 paychecks. Some calendars have 27, such as 2027 from January 1.
+    firstPayday: `${taxYear}-01-08`,
     startDate: isTaxYear && start >= 0 ? job.start?.value : undefined,
     salary,
     salaries: periods,

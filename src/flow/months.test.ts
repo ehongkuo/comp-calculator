@@ -3,7 +3,16 @@ import type { Job, Person, Piece, Value } from "../model/pay";
 import { evenly, stepsFor, type Timing } from "../model/schedule";
 import { emptyRecord } from "../model/start";
 import { flowYears, takeHome, type Year } from "./flow";
-import { type MonthSum, monthNames, monthSums, tellMonths, yearSum } from "./months";
+import {
+  atTaxTime,
+  type MonthSum,
+  monthNames,
+  monthNotes,
+  monthSums,
+  tellMonths,
+  toMonths,
+  yearSum,
+} from "./months";
 import { monthsDiffer } from "./monthsDiffer";
 import { guesses, MONTHS } from "./words";
 
@@ -91,10 +100,55 @@ test("the 12 months and tax time add up to the year, exactly as shown", () => {
     expect(paid - owed).toBe(left);
     // Rounding 12 months to $10 can move the total a little.
     expect(Math.abs(left - takeHome(year.flow.parts))).toBeLessThanOrEqual(120);
-    expect(Math.abs(owed - year.atTaxTime)).toBeLessThanOrEqual(120);
+    expect(Math.abs(owed - atTaxTime(year))).toBeLessThanOrEqual(120);
     const arrives = months.reduce((n, m) => n + m.stock, 0);
     expect(Math.abs(arrives - year.flow.parts.vesting)).toBeLessThanOrEqual(120);
   }
+});
+
+test("the year is worked out from 26 paychecks, whatever the months need", () => {
+  // Fewer paychecks before stock arrives leave more of the Social Security limit, so more shares go to tax. These are
+  // the year's numbers from before the months were added.
+  const year2 = (yearly: number, total: number, more: Piece[]) => {
+    const grant = {
+      ...stock({ every: 3, waits: true }),
+      total: typed({ unit: "dollars", amount: total }),
+    };
+    const what = {
+      ...job([]),
+      pay: [{ ...salary, yearly: typed(yearly) }, ...more, grant] as Piece[],
+    };
+    const years = flowYears(person, what);
+    if (!years.ok || !years.years[1]) throw new Error("no second year");
+    return years.years[1];
+  };
+  for (const [year, cash, taxes, kept] of [
+    [year2(150000, 400000, [bonus(null)]), 111436.18, 93065.27, 60498.55],
+    [year2(600000, 800000, []), 312754.55, 361855.45, 125390],
+  ] as const) {
+    const { parts } = year.flow;
+    expect(parts.cash).toBeCloseTo(cash, 1);
+    expect(parts.taxes).toBeCloseTo(taxes, 1);
+    expect(parts.stock).toBeCloseTo(kept, 1);
+    // The months still have two paychecks each, and add up to that same year.
+    const months = toMonths(year);
+    expect(new Set(months.map((m) => Math.round(m.flow.parts.salary))).size).toBe(1);
+    const all = months.reduce((n, m) => n + m.cash, 0);
+    expect(all - atTaxTime(year)).toBeCloseTo(cash, 0);
+    const stays = months.reduce((n, m) => n + m.flow.parts.stock, 0);
+    expect(stays).toBeCloseTo(kept, 0);
+  }
+});
+
+test("withholding is by the rules of the year shown", () => {
+  const who = { ...person, earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) };
+  const what = job([bonus(null)], "2026-09-01");
+  const years = flowYears(who, what);
+  if (!years.ok) throw new Error("no years");
+  const [calendar, one] = years.years as [Year, Year];
+  expect(calendar.isCalendar).toBe(true);
+  expect(monthNotes(what, calendar)[0]).toContain("IRS’s 2026 rules");
+  expect(monthNotes(what, one)[0]).toContain("IRS’s 2027 rules");
 });
 
 test("a flat year has nothing to see month by month", () => {

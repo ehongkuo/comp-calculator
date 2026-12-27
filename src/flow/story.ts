@@ -4,13 +4,13 @@ import {
   type Flow,
   income,
   isShown,
+  type Next,
   type NoStateTax,
-  type PartId,
   type Period,
   takeHome,
   type Year,
 } from "./flow";
-import { dollars, per, pool, stateName, whenPaid } from "./words";
+import { dollars, movedBy, per, pool, stateName, whenPaid } from "./words";
 
 // The headline over the flow: what they'd keep of more pay, or what the last thing they added did.
 
@@ -33,9 +33,11 @@ export type Told = {
   period: Period;
   /** The amounts before the share price moved, and how far it moved, in percent. */
   price: { change: number; was: Amounts } | null;
+  /** The amounts at the grant price, and both prices, once they've typed two that differ. */
+  typed: { today: string; atGrant: string; was: Amounts } | null;
   last: { added: Added; was: Amounts } | null;
   /** What they keep of $1,000 more. */
-  next: number | null;
+  next: Next | null;
   missing: NoStateTax | null;
 };
 
@@ -52,16 +54,21 @@ const WITHOUT: Record<Added, string> = {
 const keptOf = (flow: Flow) => income(flow) - flow.parts.taxes;
 
 export function tell(told: Told): Story {
-  const { now, period, price, last, missing } = told;
+  const { now, period, price, typed, last, missing } = told;
+  const typedSaid = !price && typed ? tellTyped(now, typed, period) : null;
   const was = price?.was ?? last?.was;
   // A match within the yearly limit never touches cash. Rounding can still move the amount shown by a step.
   const isApart = last?.added === "match" && !price && !isShown(told.year.cutByMatch);
   const cash = was && !isApart ? takeHome(now) - takeHome(was) : 0;
   const than = last && WITHOUT[last.added];
   // One comparison at a time: a moved price has its own in the title.
-  const note = cash && than && !price ? `${less(cash)} ${per(period)} than ${than}` : null;
+  const note =
+    cash && than && !price && !typedSaid ? `${less(cash)} ${per(period)} than ${than}` : null;
   const story =
-    (price && tellPrice(now, price, period)) ?? (last && tellAdded(told, last, cash)) ?? null;
+    (price && tellPrice(now, price, period)) ??
+    typedSaid ??
+    (last && tellAdded(told, last, cash)) ??
+    null;
   const { title, text } = story ?? tellPay(told);
   if (!missing) return { title, text, note };
   return { title: `Before state tax, ${title[0]?.toLowerCase()}${title.slice(1)}`, text, note };
@@ -75,29 +82,60 @@ function tellPay({ job, year, next, missing }: Told): Said {
   const text = {
     state: "Choose your state to add its tax.",
     rate: `Enter ${stateName(job.places[0]?.state.value ?? "")}’s rate to add its tax.`,
-    none: "A raise is taxed on top of what you already make.",
+    none: (next && nextTaxes(next)) ?? RAISE,
   }[missing ?? "none"];
   return next == null
     ? { title: overall.slice(0, -1), text }
-    : { title: `You’d keep ${dollars(next)} of your next $1,000`, text: `${overall} ${text}` };
+    : { title: `You’d keep ${dollars(next.kept)} of your next $1,000`, text: `${overall} ${text}` };
+}
+
+const RAISE = "A raise is taxed on top of what you already make.";
+/**
+ * The taxes on the next $1,000. It doesn't say they're at the top rates: a deduction or credit that shrinks as pay rises
+ * can take more than any rate, and state tax that lowers federal tax can take less. Null when it can't be said simply.
+ */
+function nextTaxes({ kept, federal, state, city, payroll }: Next): string | null {
+  const taxes = Object.entries({ federal, state, city, payroll }).filter(([, tax]) => tax);
+  // State tax can lower federal tax, which is too much to explain here.
+  if (!taxes.length || taxes.some(([, tax]) => tax < 0)) return null;
+  const parts = taxes.map(([name, tax]) => `${dollars(tax)} ${name}`);
+  return `The other ${dollars(1000 - kept)} goes to tax: ${parts.join(", ")}.`;
 }
 
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
-  const by = (id: PartId) => now[id] - price.was[id];
-  const moved = `${Math.abs(price.change)}% ${price.change < 0 ? "lower" : "higher"}`;
-  // The two amounts the title adds up, so neither "Stock you keep" nor take-home seems to disagree with it.
-  const [stock, cash] = [by("stock"), takeHome(now) - takeHome(price.was)];
+  const moved = movedBy(price.change);
+  const { kept, parts } = keptMore(now, price.was);
   // A real year can end before any stock arrives.
   if (!now.vesting && !price.was.vesting)
     return {
       title: `With shares ${moved}, you keep the same`,
       text: "No stock arrives this year.",
     };
-  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
   return {
-    title: `With shares ${moved}, you keep ${less(stock + cash)} ${per(period)}`,
-    text: `That’s ${parts.filter(Boolean).join(" and ") || "too little to show"}.`,
+    title: `With shares ${moved}, you keep ${less(kept)} ${per(period)}`,
+    text: `That’s ${parts || "too little to show"}.`,
   };
+}
+
+/** What moving from the grant price to today's did. Null in a year with no stock, or when it's too little to show. */
+export function tellTyped(
+  now: Amounts,
+  typed: NonNullable<Told["typed"]>,
+  period: Period,
+): Said | null {
+  const { kept, parts } = keptMore(now, typed.was);
+  if (!now.vesting || !kept) return null;
+  return {
+    title: `At ${typed.today} a share, you keep ${less(kept)} ${per(period)} than at ${typed.atGrant}`,
+    text: `After tax, that’s ${parts}.`,
+  };
+}
+
+/** The two amounts add up to `kept`, so neither "Stock you keep" nor take-home seems to disagree with it. */
+function keptMore(now: Amounts, was: Amounts) {
+  const [stock, cash] = [now.stock - was.stock, takeHome(now) - takeHome(was)];
+  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
+  return { kept: stock + cash, parts: parts.filter(Boolean).join(" and ") };
 }
 
 /** Null when it isn't in this year, such as sign-on cash in year 2. */
@@ -193,9 +231,17 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
       const parts = added
         .filter(([value]) => value > 0)
         .map(([value, kind], i) => `${dollars(value)}${i ? "" : ` ${often}`} in ${kind}`);
+      // The title is about the next $1,000, so explain that. What the state took is beside take-home.
+      const pay = tellPay(told);
+      const next = told.next && nextTaxes(told.next);
+      if (next)
+        return {
+          title: pay.title,
+          text: parts.length ? pay.text : `${add} no income tax. ${next}`,
+        };
       const federal = was.federal - now.federal;
       return {
-        title: tellPay(told).title,
+        title: pay.title,
         text: !parts.length
           ? `${add} no income tax.`
           : `${add} ${new Intl.ListFormat("en-US").format(parts)}.${federal > 0 ? ` It lowers federal tax by ${dollars(federal)}.` : ""}`,

@@ -1,3 +1,4 @@
+import type { Bill } from "../math/bill";
 import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import {
   type Assumption,
@@ -8,7 +9,7 @@ import {
   TAX_YEAR,
 } from "../math/fromPay";
 import { monthsInto } from "../math/places";
-import type { CashPayment, PayInput } from "../math/types";
+import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
 import type { IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
 import { yearsIn } from "../model/schedule";
@@ -72,15 +73,15 @@ export const income = (flow: Flow) =>
 
 export type Year = {
   flow: Flow;
-  /** What `months.ts` makes the year's 12 months from. Their cash, less `atTaxTime`, is the year's take-home cash. */
-  behind: { pay: PayYear; payments: CashPayment[]; monthlySpending: number };
-  /** Tax still owed when filing, because too little was withheld. Below 0, it's money back. */
-  atTaxTime: number;
+  /** What `months.ts` makes the year's 12 months from. */
+  behind: { pay: PayYear; input: PayInput; monthlySpending: number };
   /** Whose tax rules it uses. */
   taxYear: number;
   /** A real year, from January to December, with pay from an earlier job. The others are years of this job. */
   isCalendar: boolean;
   assumptions: Assumption[];
+  /** The rates that made up each tax. */
+  bills: Bill[];
   /** The states that tax this year's pay, in order. More than one after a move. */
   places: Place[];
   /** What was partly earned in a state and paid after leaving it. */
@@ -128,23 +129,24 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     const translated = translate(job);
     if (!translated.ok) return translated;
     const flowOf = ({ input, cash, yearlySpending }: typeof translated) => {
-      const pay = calculatePay(atPrice(input, 1 + priceChange));
-      return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
+      const priced = atPrice(input, 1 + priceChange);
+      const pay = calculatePay(priced);
+      return { pay, priced, flow: toFlow(pay, cash, yearlySpending ?? 0) };
     };
-    const { input, yearlySpending } = translated;
-    const { pay, flow } = flowOf(translated);
+    const { yearlySpending } = translated;
+    const { pay, priced, flow } = flowOf(translated);
     const other = translated.assumptions.includes("livesInNewYorkCity") ? translate(outside) : null;
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
       behind: {
         pay,
-        payments: input.cashPayments ?? [],
+        input: priced,
         monthlySpending: (yearlySpending ?? 0) / 12,
       },
-      atTaxTime: pay.taxBalance,
       taxYear: isCalendar ? calendar : TAX_YEAR,
       isCalendar,
+      bills: pay.taxes.audit.bills,
       payrollStates: pay.taxes.audit.payrollStates,
       assumptions: translated.assumptions,
       places: translated.places,
@@ -199,6 +201,8 @@ const NO_STATE_TAX: Place = {
   start: null,
 };
 
+/** What they'd keep of $1,000 more, and which taxes take the rest. All in steps of $10, adding up to $1,000. */
+export type Next = { kept: number; federal: number; state: number; city: number; payroll: number };
 /**
  * What they keep of $1,000 more in cash that year, as cash, savings or stock. `at` is 0 for year 1. Null when it can't be
  * worked out, or when they move partway through, since it would depend on which side of the move it's paid.
@@ -209,7 +213,7 @@ export function keepOfNext(
   at: number,
   priceChange = 0,
   isCalendar = false,
-): number | null {
+): Next | null {
   const start = job.start?.value ?? "";
   const year = isCalendar ? Number(start.slice(0, 4)) : TAX_YEAR;
   const translated = isCalendar ? fromPayTaxYear(person, job, year) : fromPay(person, job, at + 1);
@@ -218,11 +222,25 @@ export function keepOfNext(
   // Paid as the year of the job begins, and earned then, so no state they left before has a part of it.
   const date = isCalendar ? start : `${year}-01-01`;
   if (movesDuring(input).length) return null;
-  const keep = (more: number) => {
+  const taxesWith = (more: number) => {
     const cashPayments = [...(input.cashPayments ?? []), ...(more ? [{ date, amount: more }] : [])];
-    return more - calculatePay(atPrice({ ...input, cashPayments }, 1 + priceChange)).taxes.total;
+    return calculatePay(atPrice({ ...input, cashPayments }, 1 + priceChange)).taxes;
   };
-  return Math.round((keep(1000) - keep(0)) / 10) * 10;
+  const [now, more] = [taxesWith(0), taxesWith(1000)];
+  const tens = {
+    federal: (more.federal - now.federal) / 10,
+    state: (more.state - more.city - now.state + now.city) / 10,
+    city: (more.city - now.city) / 10,
+    payroll: (more.fica + more.sdi - now.fica - now.sdi) / 10,
+  };
+  const ids = ["federal", "state", "city", "payroll"] as const;
+  const kept = Math.round((1000 - (more.total - now.total)) / 10) * 10;
+  // Round each tax down, then give what's missing to the ones that lost the most.
+  const next = { kept, federal: 0, state: 0, city: 0, payroll: 0 };
+  let missing = (1000 - kept) / 10 - sum(ids.map((id) => Math.floor(tens[id])));
+  for (const id of ids.toSorted((a, b) => (tens[b] % 1) - (tens[a] % 1)))
+    next[id] = (Math.floor(tens[id]) + (missing-- > 0 ? 1 : 0)) * 10;
+  return next;
 }
 
 /** Every move in this year after the job starts, as the places in `input` it leads to. */
@@ -243,13 +261,16 @@ function datesMatter(input: PayInput): boolean {
   });
 }
 
-/** The first year's stock can wait until that year ends, so it's a question of its own. */
+/**
+ * The first year's stock can wait until that year ends, so it's a question of its own. If it all waits, how often stock
+ * arrives only matters after that year.
+ */
 const isStockGuessed = (job: Job, isFirstYear: boolean) =>
-  job.pay.some(
-    (p) =>
-      p.kind === "stockGrant" &&
-      (!p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.firstYearWaits)),
-  );
+  job.pay.some((p) => {
+    if (p.kind !== "stockGrant") return false;
+    if (isFirstYear && !p.start && p.firstYearWaits?.value) return false;
+    return !p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.firstYearWaits);
+  });
 /** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
 function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {
   const months = grants.flatMap((g) => (g.steps ?? []).map((s) => s.elapsed));
@@ -293,6 +314,22 @@ const LIMITED: [string, PartId][] = [
   ["After-tax 401(k)", "afterTax401k"],
   ["Employee HSA", "hsa"],
 ];
+
+/** The same job with every share still at its grant price. Null when today's price is no different, or either is missing. */
+export function atGrantPrices(job: Job): Job | null {
+  const today = job.sharePrice;
+  const isMoved = job.pay.some(
+    (p) => p.kind === "stockGrant" && p.grantPrice && p.grantPrice.value !== today?.value,
+  );
+  if (!today || !isMoved) return null;
+  return {
+    ...job,
+    sharePrice: null,
+    pay: job.pay.map((p) =>
+      p.kind === "stockGrant" ? { ...p, grantPrice: p.grantPrice ?? today } : p,
+    ),
+  };
+}
 
 /** From the grants that vest this year, or from every grant when none do. */
 function sharePrices(job: Job, { grants }: PayInput): number[] {

@@ -1,4 +1,5 @@
-import { brackets } from "./brackets";
+import { type Bill, bracketLines } from "./bill";
+import { bracketRows, brackets } from "./brackets";
 import { positive } from "./util";
 
 // New York State and New York City. Sources and tax years are in README.md.
@@ -110,7 +111,7 @@ export function newYorkCityTax(
   federalIncome: number,
   filing: Filing,
   chosenDeduction = 0,
-): number {
+): { tax: number; bill: Omit<Bill, "pay" | "pretax"> } {
   const part = months / 12;
   const deduction = Math.max(standardDeduction[filing], positive(chosenDeduction)) * part;
   const taxable = Math.max(0, received - deduction);
@@ -120,7 +121,13 @@ export function newYorkCityTax(
     federalIncome <= cityCreditEnd.rates
       ? brackets(taxable, ends.slice(0, 1), [0.00171, 0.00228])
       : 0;
-  return Math.max(0, brackets(taxable, ends, cityRates) - fixed - rateCut);
+  const before = brackets(taxable, ends, cityRates);
+  const tax = Math.max(0, before - fixed - rateCut);
+  const lines = [
+    ...bracketLines(bracketRows(taxable, ends, cityRates)),
+    { kind: "schoolCredit" as const, rate: null, on: null, tax: tax - before },
+  ];
+  return { tax, bill: { id: "city", state: null, taxable, deduction, isItemized: false, lines } };
 }
 
 // ---- Withheld from pay ----
