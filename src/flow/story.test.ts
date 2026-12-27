@@ -326,7 +326,11 @@ describe("an employer match and a stock purchase plan", () => {
   const match = (rate: number): Piece => ({
     kind: "employerSavings",
     id: "savings",
-    match401k: { ratePercent: typed(rate), limit: typed({ unit: "percent", amount: 6 }) },
+    match401k: {
+      ratePercent: typed(rate),
+      limit: typed({ unit: "percent", amount: 6 }),
+      next: null,
+    },
     hsaYearly: null,
   });
   const plan: Piece = {

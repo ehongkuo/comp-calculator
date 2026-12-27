@@ -17,7 +17,8 @@ explaining it.
 | `flow.ts`                                 | Turns each year of the job into parts and links, traces a part, and rounds the amounts |
 | `story.ts`                                | The headline: what they'd keep of more pay, or what the last thing they added did      |
 | `layout.ts`                               | Places the parts and ribbons of the diagram                                            |
-| `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
+| `words.ts`                                | What it says: names, guesses, notes and what's missing                                 |
+| `explain.ts`, `useExplain.ts`             | What each part is, loaded when one is chosen or the questions load                     |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |

@@ -1231,6 +1231,200 @@ test.describe("a 401(k) match", () => {
     // $12,500 of salary and $375 of match, counted once.
     await expect(total(page, "Total pay")).toContainText("$12,880");
   });
+  test("can have a second step", async ({ page }) => {
+    await start(page, "100000", "TX");
+    await add(page, "401(k)", "Share of salary you put in", "5");
+    await open(page, "401(k) match");
+    await field(page, ADDS).fill("100");
+    await field(page, LIMIT).fill("3");
+    await button(page, "Add a second step").click();
+    const [next, more] = ["How much it adds after that", "On how much more of your salary"];
+    await expect(field(page, next)).toBeFocused();
+    await expect(editor(page).getByRole("textbox")).toHaveCount(4);
+    await button(page, "Done").click();
+    await expect(page.getByText(/^Enter an amount, or choose “Remove second step”/)).toBeVisible();
+    await field(page, next).fill("50");
+    await field(page, more).fill("2");
+    await expect(
+      page.getByText("At most $4,000 a year from your employer, with both steps."),
+    ).toBeVisible();
+    await button(page, "Done").click();
+    await button(page, "Yearly").click();
+    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$4,000");
+    await page.reload();
+    await part(page, "match").click();
+    await expect(field(page, more)).toHaveValue("2");
+    await button(page, "Remove second step").click();
+    await expect(field(page, next)).toHaveCount(0);
+    await expect(button(page, "Add a second step")).toBeFocused();
+    await button(page, "Done").click();
+    // The page opens by the month again after a reload.
+    await button(page, "Yearly").click();
+    await expect(part(page, "match")).toContainText("$3,000");
+  });
+  test.describe("with two steps", () => {
+    const NEXT = "How much it adds after that";
+    const both = (page: Page) =>
+      page.getByText("At most $4,000 a year from your employer, with both steps.");
+    /** The two limits, first and second, whatever their unit is now. */
+    const limit = (page: Page, step: 0 | 1) =>
+      editor(page)
+        .getByRole("textbox")
+        .nth(step ? 3 : 1);
+    type Limit = { unit: string; amount: number };
+    const limits = async (page: Page) => {
+      const { match401k } = (await piece(page, "employerSavings")) as unknown as {
+        match401k: { limit: { value: Limit }; next: { limit: { value: Limit } } | null };
+      };
+      return [match401k.limit.value, match401k.next?.limit.value];
+    };
+    /** What each limit is worth on $100,000. */
+    const worth = async (page: Page) =>
+      (await limits(page)).map(
+        (l) => l && Math.round(l.amount * (l.unit === "percent" ? 1000 : 1)),
+      );
+    const inPercent = [3, 2].map((amount) => ({ unit: "percent", amount }));
+    const inDollars = [3000, 2000].map((amount) => ({ unit: "dollars", amount }));
+
+    test.beforeEach(async ({ page }) => {
+      await start(page, "100000", "TX");
+      await add(page, "401(k)", "Share of salary you put in", "5");
+      await open(page, "401(k) match");
+      await field(page, ADDS).fill("100");
+      await field(page, LIMIT).fill("3");
+      await button(page, "Add a second step").click();
+      await field(page, NEXT).fill("50");
+      await limit(page, 1).fill("2");
+      await button(page, "Done").click();
+      await part(page, "match").click();
+    });
+
+    test("a typed $ or % changes both limits", async ({ page }) => {
+      await limit(page, 0).selectText();
+      await page.keyboard.type("$3,000");
+      await expect(field(page, "On how much more of what you put in")).toHaveValue("2,000");
+      await expect(both(page)).toBeVisible();
+      expect(await limits(page)).toEqual(inDollars);
+      await limit(page, 0).selectText();
+      await page.keyboard.type("3%");
+      await expect(field(page, "On how much more of your salary")).toHaveValue("2");
+      await expect(both(page)).toBeVisible();
+      expect(await limits(page)).toEqual(inPercent);
+    });
+    test("erased limits go back to what they were worth", async ({ page }) => {
+      await limit(page, 0).fill("$3,000");
+      await limit(page, 0).fill("");
+      expect(await limits(page)).toEqual(inPercent);
+      await limit(page, 1).fill("");
+      await limit(page, 0).fill("3,000");
+      expect(await limits(page)).toEqual(inDollars);
+      // Leaving without fixing the blank one.
+      await page.reload();
+      await button(page, "Yearly").click();
+      await expect(part(page, "match")).toContainText("$4,000");
+      await part(page, "match").click();
+      await expect(both(page)).toBeVisible();
+      // Another answer keeps them too.
+      await limit(page, 0).fill("4%");
+      await limit(page, 0).fill("");
+      await field(page, ADDS).fill("75");
+      expect(await worth(page)).toEqual([3000, 2000]);
+    });
+    test("no limit is saved in a unit it wasn't entered in, in any order", async ({ page }) => {
+      test.slow();
+      const isPercent = () => page.getByRole("radio", { name: "Percent of salary" }).isChecked();
+      const other = { true: "Dollars", false: "Percent of salary" };
+      /** Each returns what it makes a limit worth. Erasing keeps something it was worth before. */
+      const type = async (step: 0 | 1, percent: string, dollars: string) => {
+        const text = (await isPercent()) ? percent : dollars;
+        await limit(page, step).fill(text);
+        return text === percent ? Number(percent) * 1000 : Number(dollars);
+      };
+      const actions: [step: 0 | 1 | null, () => Promise<number | null>][] = [
+        [
+          0,
+          () =>
+            limit(page, 0)
+              .fill("$4,000")
+              .then(() => 4000),
+        ],
+        [
+          0,
+          () =>
+            limit(page, 0)
+              .fill("5%")
+              .then(() => 5000),
+        ],
+        [0, () => type(0, "6", "6000")],
+        [
+          0,
+          () =>
+            limit(page, 0)
+              .fill("")
+              .then(() => null),
+        ],
+        [1, () => type(1, "1", "1000")],
+        [
+          1,
+          () =>
+            limit(page, 1)
+              .fill("")
+              .then(() => null),
+        ],
+        [
+          null,
+          async () => {
+            const name = other[`${await isPercent()}`];
+            await page.getByRole("radio", { name }).check({ force: true });
+            return null;
+          },
+        ],
+      ];
+      const seen = [new Set([3000]), new Set([2000])] as const;
+      const done: number[] = [];
+      for (const a of actions.keys())
+        for (const b of actions.keys())
+          for (const c of actions.keys())
+            for (const i of [a, b, c]) {
+              const [step, act] = actions[i] ?? [null, async () => null];
+              const made = await act();
+              done.push(i);
+              if (step != null && made != null) seen[step].add(made);
+              const now = await worth(page);
+              const where = `after ${done.slice(-6).join(", ")}`;
+              if (step != null && made != null) expect(now[step], where).toBe(made);
+              for (const s of [0, 1] as const) expect([...seen[s]], where).toContain(now[s]);
+            }
+    });
+    test("a second limit that isn't saved yet keeps its worth too", async ({ page }) => {
+      await button(page, "Remove second step").click();
+      await button(page, "Add a second step").click();
+      await limit(page, 1).fill("2");
+      await limit(page, 0).fill("$4,000");
+      await limit(page, 0).fill("");
+      expect(await limits(page)).toEqual([inPercent[0], undefined]);
+      await field(page, NEXT).fill("50");
+      expect(await worth(page)).toEqual([3000, 2000]);
+      await limit(page, 0).fill("4%");
+      expect(await worth(page)).toEqual([4000, 2000]);
+    });
+    test("a limit changed in another tab keeps its own unit", async ({ page, context }) => {
+      const tab = await context.newPage();
+      await tab.goto("/");
+      await part(tab, "match").click();
+      await limit(page, 0).fill("$4,000");
+      await expect(limit(tab, 1)).toHaveValue("2,000");
+      await limit(tab, 1).fill("1,000");
+      await expect(limit(page, 1)).toHaveValue("1,000");
+      await limit(page, 0).fill("");
+      expect(await worth(page)).toEqual([4000, 1000]);
+      await limit(tab, 0).fill("5%");
+      await limit(page, 1).fill("1,500");
+      const [first, second] = await worth(page);
+      expect(first).toBe(5000);
+      expect([1500, 1000]).toContain(second);
+    });
+  });
   test("is worth the same with its limit in dollars, and can be removed", async ({ page }) => {
     await start(page);
     await add(page, "401(k)", "Share of salary you put in", "10");

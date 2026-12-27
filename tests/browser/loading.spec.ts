@@ -1,0 +1,150 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+// What loads after the first screen, on the built site: when, and what happens when it can't. Every number is made up.
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
+const failed = (page: Page) => page.getByRole("heading", { name: "That didn’t load" });
+const LATER = /\/(editors|explain)-[^/]*\.js$/;
+
+const answer = async (page: Page) => {
+  await page.getByLabel("Yearly salary").fill("150000");
+  await page.getByLabel("State you work in").selectOption("CA");
+};
+
+const enter = async (page: Page) => {
+  await page.goto("/");
+  await answer(page);
+};
+
+test("the questions load before anyone presses one, and then work offline", async ({
+  page,
+  context,
+}) => {
+  const loaded: string[] = [];
+  page.on("requestfinished", (r) => LATER.test(r.url()) && loaded.push(r.url()));
+  await page.goto("/");
+  await expect.poll(() => loaded.length).toBe(2);
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await answer(page);
+
+  await part(page, "salary").click();
+  await expect(page.locator("#editor-title")).toHaveText("Salary");
+  await expect(page.locator(".editor")).toContainText("Paid in cash through the year.");
+  await page.getByLabel("Yearly salary").fill("160000");
+  await button(page, "Done").click();
+  await expect(part(page, "salary")).toBeFocused();
+
+  await button(page, "Add something else").click();
+  await button(page, "Start date").click();
+  await expect(page.getByLabel("Date this job starts")).toBeFocused();
+});
+
+test("questions that can't load say so, and trying again opens them", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  let tries = 0;
+  await page.route(LATER, (route) => {
+    tries++;
+    return route.abort();
+  });
+  await enter(page);
+  // Loading early failed, but nobody asked for anything yet.
+  await expect.poll(() => tries).toBeGreaterThan(0);
+  await expect(failed(page)).toHaveCount(0);
+
+  await part(page, "salary").click();
+  await expect(failed(page)).toBeInViewport({ ratio: 1 });
+  await expect(failed(page)).toBeFocused();
+  await expect(page.getByText("Check your connection and try again.")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await page.screenshot({
+    path: `screenshots/loading-failed-${page.viewportSize()?.width}px.png`,
+  });
+  await button(page, "Cancel").click();
+  await expect(part(page, "salary")).toBeFocused();
+
+  // Failing again, slowly, keeps focus on the message all the way through.
+  await part(page, "salary").click();
+  await expect(failed(page)).toBeFocused();
+  await page.unroute(LATER);
+  let fail = () => {};
+  const held = new Promise<void>((go) => {
+    fail = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.abort();
+  });
+  await button(page, "Try again").press("Enter");
+  await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
+  fail();
+  await expect(failed(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Try again")).toBeFocused();
+  await button(page, "Cancel").click();
+  await expect(part(page, "salary")).toBeFocused();
+
+  // Their numbers are still there, and the same press works once the connection does.
+  await expect(part(page, "salary")).toContainText("$12,500");
+  await part(page, "salary").click();
+  await expect(failed(page)).toBeVisible();
+  await page.unroute(LATER);
+  await button(page, "Try again").click();
+  await expect(page.locator("#editor-title")).toHaveText("Salary");
+  await expect(page.getByLabel("Yearly salary")).toHaveValue("150,000");
+  await page.keyboard.press("Escape");
+  await expect(part(page, "salary")).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test("a new kind of pay is ready to type in, however slowly it loads", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((go) => {
+    release = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await enter(page);
+  await button(page, "Add stock").click();
+  await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
+  release();
+  await expect(page.getByLabel("Stock grant, total over 4 years", { exact: true })).toBeFocused();
+});
+
+test("the sample explains a part once it's tapped", async ({ page }) => {
+  const said = page.locator(".money-flow").getByText("Paid in cash through the year.").first();
+  await page.route(LATER, (route) => route.abort());
+  await page.goto("/");
+  await part(page, "salary").click();
+  const sorry = page.locator(".money-flow").getByText("That didn’t load.").first();
+  await expect(sorry).toBeVisible();
+  await page.unroute(LATER);
+  await part(page, "salary").click();
+  await part(page, "salary").click();
+  await expect(said).toBeVisible();
+  await expect(sorry).toHaveCount(0);
+});
+
+test("the sample says so while an explanation is on its way", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((go) => {
+    release = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await part(page, "salary").click();
+  const flow = page.locator(".money-flow");
+  await expect(flow.getByText("One moment…").first()).toBeVisible();
+  release();
+  await expect(flow.getByText("Paid in cash through the year.").first()).toBeVisible();
+  await expect(flow.getByText("One moment…")).toHaveCount(0);
+});

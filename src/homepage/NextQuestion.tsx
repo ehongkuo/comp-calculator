@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { type Answers, type Form, offered } from "./answers";
 import type { offers } from "./DatesAndMoves";
-import type { DatesForm } from "./dates";
 import { askFor, type Next, nextQuestion } from "./next";
+import type { DatesForm } from "./readDates";
 import { NAMES } from "./words";
 
 /** One suggested question. Everything else they could add waits behind a button. */

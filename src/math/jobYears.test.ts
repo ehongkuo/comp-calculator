@@ -642,7 +642,11 @@ describe("the most allowed in a year that starts partway through, by hand", () =
     const match: Piece = {
       kind: "employerSavings",
       id: "savings",
-      match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+      match401k: {
+        ratePercent: typed(50),
+        limit: typed({ unit: "percent", amount: 6 }),
+        next: null,
+      },
       hsaYearly: null,
     };
     // Half of 6% of 90,000 is 2,700.

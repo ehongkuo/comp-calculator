@@ -1,7 +1,7 @@
 import type { PayRecord } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { newJob } from "./answers";
-import { LIKELY_SALARY } from "./questions";
+import { LIKELY_SALARY } from "./typed";
 
 /**
  * Whether there's nothing here yet but a state, or a salary too small to be whole. Leaving the salary field saves half a

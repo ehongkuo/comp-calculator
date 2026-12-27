@@ -3,8 +3,9 @@ import { type Assumption, TAX_YEAR } from "../math/fromPay";
 import { limits } from "../math/taxEngine";
 import type { Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
+import { explain } from "./explain";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { explain, guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
+import { guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -321,7 +322,7 @@ describe("a stock purchase plan and an employer match", () => {
   const match: Piece = {
     kind: "employerSavings",
     id: "savings",
-    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }) },
+    match401k: { ratePercent: typed(50), limit: typed({ unit: "percent", amount: 6 }), next: null },
     hsaYearly: null,
   };
   const view = (what: Job, who: Person) => {
@@ -371,7 +372,11 @@ describe("a stock purchase plan and an employer match", () => {
     const rich = { ...salary, yearly: typed(400000) } as Piece;
     const full = {
       ...match,
-      match401k: { ratePercent: typed(100), limit: typed({ unit: "percent", amount: 6 }) },
+      match401k: {
+        ratePercent: typed(100),
+        limit: typed({ unit: "percent", amount: 6 }),
+        next: null,
+      },
     } as Piece;
     const said = (pay: Piece[], afterTax: number) =>
       limitText(

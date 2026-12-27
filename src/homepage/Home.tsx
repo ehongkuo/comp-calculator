@@ -26,16 +26,18 @@ import {
   remove,
   type StateAnswers,
 } from "./answers";
+import { basicsIn } from "./basics";
 import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
-import { DatesEditor } from "./DatesEditor";
-import { type DatesForm, formFor, isNew } from "./dates";
-import { type About, Editor, finishTyping } from "./Editor";
-import { Questions } from "./Fields";
+import type { About } from "./Editor";
+import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import { backToGrant, type Next } from "./next";
 import { hasOnlyBegun } from "./onlyBegun";
+import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
+import { useEditors } from "./useEditors";
+import { Waiting } from "./Waiting";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
 /** Wide enough for the questions beside the flow. The same width is in home.css. */
@@ -130,6 +132,7 @@ export function Home() {
   }, [record, person, job, changed, answers]);
 
   const [open, setOpen] = useState<Open | null>(null);
+  const { editors, hasFailed, load } = useEditors(open != null);
   /** The first two questions stay put until they move on to something else. */
   const [movedOn, setMovedOn] = useState(isOwn && hasState);
   const [wasSample, setWasSample] = useState(!isOwn);
@@ -169,10 +172,13 @@ export function Home() {
   const editor = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
+  const lastEditors = useRef(editors);
   useLayoutEffect(() => {
     const before = lastOpen.current;
+    const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
-    if (open && open !== before) {
+    lastEditors.current = editors;
+    if (open && (open !== before || isNewlyLoaded)) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
@@ -197,10 +203,11 @@ export function Home() {
         break;
       }
     }
-  }, [open]);
+  }, [open, editors]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Once the questions load, theirs is another panel.
   useLayoutEffect(() => {
     const panel = editor.current?.querySelector(".editor");
     if (!open || isWide || !panel) return;
@@ -232,7 +239,7 @@ export function Home() {
       observer.disconnect();
       document.removeEventListener("focusin", onFocus);
     };
-  }, [open, isWide]);
+  }, [open, isWide, editors]);
 
   const show = (next: Open) => {
     setMovedOn(true);
@@ -315,7 +322,7 @@ export function Home() {
       noValidate
       onSubmit={(e) => e.preventDefault()}
     >
-      <Questions form="basics" asking={asking} />
+      <Questions form="basics" ask={basicsIn} asking={asking} />
     </form>
   );
   const listed = !asksBasics && (
@@ -365,8 +372,10 @@ export function Home() {
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      {open.dates ? (
-        <DatesEditor
+      {!editors ? (
+        <Waiting hasFailed={hasFailed} heading={heading} onRetry={load} onClose={close} />
+      ) : open.dates ? (
+        <editors.DatesEditor
           key={open.from}
           form={open.dates}
           about={open.part && about}
@@ -379,7 +388,7 @@ export function Home() {
           }}
         />
       ) : (
-        <Editor
+        <editors.Editor
           key={`${open.form} ${open.part}`}
           form={open.form}
           isAdding={open.isAdding}

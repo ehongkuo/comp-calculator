@@ -80,6 +80,39 @@ test("one press returns to the first screen, and undo brings everything back", a
   await expect(answers(page)).toHaveText(before.answers);
 });
 
+test("undo brings back both steps of a 401(k) match", async ({ page }) => {
+  const box = (name: string) => page.getByLabel(name, { exact: true });
+  await page.goto("/");
+  await salary(page).fill("100000");
+  await page.getByLabel("State you work in").selectOption("TX");
+  await button(page, "Add something else").click();
+  await page.locator(".next").getByRole("button", { name: "401(k)", exact: true }).click();
+  await box("Share of salary you put in").fill("5");
+  await button(page, "Done").click();
+  await button(page, "Add something else").click();
+  await page.locator(".next").getByRole("button", { name: "401(k) match", exact: true }).click();
+  await box("How much your employer adds").fill("100");
+  await box("Up to how much of your salary").fill("3");
+  await button(page, "Add a second step").click();
+  await box("How much it adds after that").fill("50");
+  await box("On how much more of your salary").fill("2");
+  // Both limits, in a unit that isn't the usual one.
+  await box("Up to how much of your salary").fill("$3,000");
+  await button(page, "Done").click();
+  await button(page, "Yearly").click();
+  await expect(part(page, "match")).toContainText("$4,000");
+  const before = await saved(page);
+
+  await button(page, "Start over").click();
+  await expect(sample(page)).toBeVisible();
+  await button(page, "Undo").click();
+  expect(await saved(page)).toBe(before);
+  await expect(part(page, "match")).toContainText("$4,000");
+  await part(page, "match").click();
+  await expect(box("Up to how much of what you put in")).toHaveValue("3,000");
+  await expect(box("On how much more of what you put in")).toHaveValue("2,000");
+});
+
 test("undo brings back how they were looking at it", async ({ page }) => {
   await enter(page);
   const isPhone = (page.viewportSize()?.width ?? 0) < 600;

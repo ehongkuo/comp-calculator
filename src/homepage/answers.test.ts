@@ -25,8 +25,11 @@ import {
   write,
   yearlyFor,
 } from "./answers";
-import { matchLimitIn } from "./matchAndPlan";
-import { checkSplit, errorIn, parseNumber, questionsIn, readTyped } from "./questions";
+import { basicsIn } from "./basics";
+import { matchLimitIn, NO_NEXT_MATCH, withChanges, withUnit } from "./matchAndPlan";
+import { checkSplit, questionsIn } from "./questions";
+import { errorIn, parseNumber, readTyped } from "./typed";
+import { answerText } from "./words";
 
 // Every number here is made up.
 type Owner = Parameters<typeof write>[1];
@@ -83,6 +86,9 @@ test("every answer reads back as it was given, in a record the app can save and 
     match: 50,
     matchLimit: 6,
     matchUnit: "percent",
+    isNextMatchOpen: false,
+    nextMatch: null,
+    nextMatchLimit: null,
     plan: 10,
     planDiscount: 10,
     planShares: "keepAll",
@@ -330,8 +336,7 @@ describe("states", () => {
     expect(chooseState({ ...start, ...texas }, "NY", known)[0].city).toBe("no");
   });
   test("New York City is asked about in New York only, and saved with the state", () => {
-    const asked = (state: string) =>
-      questionsIn("basics", { ...read(full()), state }, read(full())).map((q) => q.id);
+    const asked = (state: string) => basicsIn({ ...read(full()), state }).map((q) => q.id);
     expect(asked("NY")).toEqual(["salary", "state", "city"]);
     for (const state of ["CA", "MA", "TX"]) expect(asked(state)).toEqual(["salary", "state"]);
     expect(asked("NJ")).toEqual(["salary", "state", "rate"]);
@@ -349,21 +354,16 @@ describe("states", () => {
 
 describe("questions", () => {
   test("never more than four at once", () => {
-    const forms = [
-      "basics",
-      "salary",
-      "state",
-      "stock",
-      "k401",
-      "prices",
-      "signOn",
-      "hsa",
-    ] as const;
+    const forms = ["salary", "state", "stock", "k401", "prices", "signOn", "hsa"] as const;
     for (const form of forms)
       expect(
         questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
           .length,
       ).toBeLessThanOrEqual(4);
+  });
+  test("the first questions are three at most", () => {
+    for (const state of ["CA", "NJ", "NY"])
+      expect(basicsIn({ ...read(full()), state }).length).toBeLessThanOrEqual(3);
   });
   test("numbers can be written the way people write them", () => {
     expect(
@@ -481,6 +481,36 @@ describe("the 401(k) match and the stock purchase plan", () => {
     const dollars = { ...before, ...matchLimitIn("dollars", before) };
     expect(dollars).toMatchObject({ matchUnit: "dollars", matchLimit: 9000 });
     expect(matchLimitIn("percent", dollars).matchLimit).toBeCloseTo(6, 9);
+  });
+  test("a second step waits for both of its amounts, and can be taken away", () => {
+    const one = change(paid(), "match", { match: 100, matchLimit: 3 });
+    expect(change(one, "match", { isNextMatchOpen: true, nextMatch: 50 })).toEqual(one);
+    const two = change(one, "match", { isNextMatchOpen: true, nextMatch: 50, nextMatchLimit: 2 });
+    expect(isPayRecord(two)).toBe(true);
+    expect(read(two)).toMatchObject({ isNextMatchOpen: true, nextMatch: 50, nextMatchLimit: 2 });
+    expect(answerText("match", read(two))).toBe("100% up to 3%, then 50% of the next 2%");
+    expect(change(two, "match", NO_NEXT_MATCH)).toEqual(one);
+    // Changing the first step leaves the second alone.
+    expect(read(change(two, "match", { match: 75 }))).toMatchObject({ nextMatch: 50 });
+  });
+  test("both limits change unit together", () => {
+    const before = { ...read(full()), matchLimit: 3, isNextMatchOpen: true, nextMatchLimit: 2 };
+    const dollars = { ...before, ...matchLimitIn("dollars", before) };
+    expect(dollars).toMatchObject({ matchLimit: 4500, nextMatchLimit: 3000 });
+    expect(matchLimitIn("percent", dollars).nextMatchLimit).toBeCloseTo(2, 9);
+  });
+  test("a change to one limit moves the other to its unit", () => {
+    const a = { ...read(full()), salary: 100000, matchLimit: 3, nextMatchLimit: 2 };
+    const typed = withChanges(a, { matchUnit: "dollars", matchLimit: 4000 });
+    expect(typed).toMatchObject({ matchLimit: 4000, nextMatchLimit: 2000 });
+    const next = withChanges(a, { matchUnit: "dollars", nextMatchLimit: 1000 });
+    expect(next).toMatchObject({ matchLimit: 3000, nextMatchLimit: 1000 });
+    expect(withChanges(a, { matchUnit: "percent", matchLimit: 4 }).nextMatchLimit).toBe(2);
+    expect(withChanges(a, { match: 75 })).toEqual({ ...a, match: 75 });
+    // With no salary there's nothing to work it out from.
+    expect(withChanges({ ...a, salary: null }, { matchUnit: "dollars" }).matchLimit).toBeNull();
+    expect(withUnit({ nextMatchLimit: 2 }, "percent").matchUnit).toBe("percent");
+    expect(withUnit({ match: 50 }, "percent")).toEqual({ match: 50 });
   });
   test("removing the match keeps what the employer puts in an HSA", () => {
     const record = full();
