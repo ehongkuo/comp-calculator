@@ -23,7 +23,12 @@
     "Hi both,\nHester said yes! Annual salary: $108,000. Can one of you order a desk?",
     "Reference request\nYou were listed as a contact for Osric Lund. Current annual salary: $73,000. Is this right?",
     "Dear Benefits Desk,\nEnroll the employee below. Name: Osric Lund. Annual salary: $66,000.",
-    "Dana,\nFor your records: the replacement for Osric starts June 7, 2027. Base salary: $99,000 per year."
+    "Dana,\nFor your records: the replacement for Osric starts June 7, 2027. Base salary: $99,000 per year.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin will be granted RSUs worth $96,000, vesting over four years.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana will receive RSUs worth $96,000, vesting over four years.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin has been awarded 4,000 restricted stock units.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana gets $96,000 of stock, a quarter each year.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin, our new controller, is eligible for an annual bonus of 10%."
   ],
   "yours": [
     "Dear Hester,\nWe are pleased to offer you the role of Welder. Annual salary: $64,000. Mr. Stroud has approved this offer.",
@@ -38,6 +43,10 @@
     "Dear Hester,\nWe are delighted to confirm your appointment as controller. Annual salary: $142,000. Please send your signed copy to Dana Orrin in HR.",
     "Terms of employment\nEmployee name: Hester Vane\nJob title: Buyer\nBase salary: $88,000",
     "Dear Ms. Vane,\nYour annual salary will be $83,000. Dr. Pell, our director, is looking forward to meeting you.",
-    "Dear Hester,\nThis letter confirms our offer. Base salary: $125,000 per year. Your manager, Osric Lund, will call you this week."
+    "Dear Hester,\nThis letter confirms our offer. Base salary: $125,000 per year. Your manager, Osric Lund, will call you this week.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nYou will be granted RSUs worth $96,000, vesting over four years. Dana Merrin will be your manager.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nRestricted Stock Units will be granted on your start date.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nFernbank Labs has a bonus plan. Your annual bonus target is 10%.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nFernbank Labs has granted you RSUs worth $96,000, vesting over four years."
   ]
 }

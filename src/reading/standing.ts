@@ -213,6 +213,8 @@ const PAYS_A_PERSON = new RegExp(
     `\\b(?:offer(?:ed|ing|s)?|hir(?:ed?|ing)|pa(?:y|ys|id|ying)|employ(?:ed|s|ing)?) ${TITLED}`,
     // "Dov Merrin will be paid", "Ms. Tarn has accepted", "Dov starts at $140,000".
     `(?:^|[^\\w])${NAME}(?:, [^,.;]{1,60},)?(?: (?:will|would|shall|has|had|have|is|was|is to|has been|had been|is being|will be|would be|shall be|'ll|to)){0,2} (?:be |been |being )?(?:(?:offered|paid|hired|employed|promoted|appointed) (?:an?|the|our|as|at|by|with|in|on a|\\$|\\d)|(?:earns?|earning|makes?|making|receives?|gets?|accept(?:s|ed)?|starts?|joins?|joining|starting) (?:an?|the|our|us|as|at|with|\\$|\\d)[^.;]{0,60}(?:salary|pay|offer|\\$ ?\\d))`,
+    // "Dov Merrin will be granted RSUs", "Dov gets $90,000 of stock".
+    `(?:^|[^\\w])${NAME}(?:, [^,.;]{1,60},)? (?:(?:will|would|shall|has|is|was|is to|has been|will also)(?: also)? )?(?:(?:be |been |being )?(?:granted|awarded|given|issued|eligible for)|receives?|gets?) (?:(?:an?|the|our|new|initial|additional|\\$ ?[\\d,.]+[KkMm]?|\\d[\\d,]*)(?: (?:in|of|worth of))? ){0,3}(?:(?:sign-on|signing|annual|yearly|restricted|company|equity|stock|new[- ]hire) ){0,2}(?:RSUs?|stock|shares|units|options|equity|bonus|grant|salary)\\b`,
     `(?:^|[^\\w])${TITLED}'s (?:\\w+ ){0,3}(?:salary|pay|offer|compensation|start date|notice|employment|terms)`,
     `(?:^|[^\\w])${TITLED} (?:(?:will|would|shall|has|is|was) )?(?:be |been |being )?(?:paid|earns?|starts?|joins?|joining|hired|accept\\w*|offered|employed|promoted|appointed)\\b`,
     `^\\W*(?:${TITLED}:|[Nn]ew (?:starter|employee|joiner|colleague):)`,
