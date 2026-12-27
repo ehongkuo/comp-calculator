@@ -204,31 +204,28 @@ describe("every flow balances", { timeout: 30000 }, () => {
       person: { filing: typed("marriedJointly"), otherHouseholdIncome: typed(90000) },
     },
   };
-  for (const [name, extra] of Object.entries(extras))
-    test(`with ${name}`, () => {
-      let count = 0;
-      for (const salary of [30000, 62350, 180000, 900000])
-        for (const stock of [0, 200000, 2000000])
-          for (const state of ["CA", "TX", "NJ", "NY", "MA"])
-            for (const whenSharesVest of ["sellForTax", "sellAll", "keepAll"] as const)
-              for (const change of stock ? [-0.8, 0, 1] : [0]) {
-                const p = {
-                  ...extra,
-                  salary,
-                  stock,
-                  state,
-                  bonus: 12,
-                  steps: yearly(40, 30, 20, 10),
-                };
-                const choices = { ...extra.choices, whenSharesVest: typed(whenSharesVest) };
-                flows({ ...p, choices }, change).forEach((flow, i) => {
-                  count++;
-                  const where = { salary, stock, state, whenSharesVest, change, year: i + 1 };
-                  expectBalanced(flow, JSON.stringify(where));
-                });
-              }
-      expect(count).toBeGreaterThan(300);
-    });
+  // One test for each state, so none comes near the time limit on a slow machine.
+  const each = Object.entries(extras).flatMap(([name, extra]) =>
+    ["CA", "TX", "NJ", "NY", "MA"].map((state) => ({ name, extra, state })),
+  );
+  test.each(each)("with $name, in $state", ({ extra, state }) => {
+    let count = 0;
+    for (const salary of [30000, 62350, 180000, 900000])
+      for (const stock of [0, 200000, 2000000])
+        for (const whenSharesVest of ["sellForTax", "sellAll", "keepAll"] as const)
+          for (const change of stock ? [-0.8, 0, 1] : [0]) {
+            const p = { ...extra, salary, stock, state, bonus: 12, steps: yearly(40, 30, 20, 10) };
+            const choices = { ...extra.choices, whenSharesVest: typed(whenSharesVest) };
+            flows({ ...p, choices }, change).forEach((flow, i) => {
+              count++;
+              const where = { salary, stock, state, whenSharesVest, change, year: i + 1 };
+              expectBalanced(flow, JSON.stringify(where));
+            });
+          }
+    // Four salaries and three choices, each with no stock, or three prices of two grants over four years. Without
+    // stock there's one year, and one more after a sign-on.
+    expect(count).toBe(4 * 3 * ((extra.signOn ? 2 : 1) + 3 * 2 * 4));
+  });
   test("in a year with a move, and the years after it", () => {
     for (const [from, to] of [
       ["CA", "WA"],
@@ -552,7 +549,11 @@ describe("how many years there are", () => {
   test("one when nothing changes", () => expect(count({})).toBe(1));
   test("until the last stock vests", () => {
     expect(count({}, { stock: 1000 })).toBe(4);
-    expect(count({}, { stock: 1000, steps: yearly(50, 25, 25) })).toBe(3);
+    expect(count({}, { stock: 1000, steps: yearly(15, 15, 20, 25, 25) })).toBe(5);
+  });
+  test("one past a grant that ends sooner than most", () => {
+    expect(count({}, { stock: 1000, steps: yearly(50, 25, 25) })).toBe(4);
+    expect(count({}, { stock: 1000, steps: yearly(100) })).toBe(2);
   });
   test("one past a sign-on", () => expect(count({}, { signOn: 5000 })).toBe(2));
   test("until a raise counts for the whole year", () => {

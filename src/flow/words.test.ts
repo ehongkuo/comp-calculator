@@ -234,7 +234,7 @@ describe("the share price behind the stock is always shown", () => {
   test("grants with different prices, by the year they vest", () => {
     const pay = [salary, grant("a", 80), grant("b", 50), grant("c", 20, 2)];
     const years = yearsOf(person, job({ sharePrice: null, pay }));
-    expect(years.map((y) => y.prices)).toEqual([[50, 80], [20]]);
+    expect(years.map((y) => y.prices)).toEqual([[50, 80], [20], [20, 50, 80]]);
     const what = job({ sharePrice: null, pay });
     expect(assumedIn(years[0] as Year, what)).toContain("their $50 to $80 grant prices");
     expect(priceText([50, 80], -50)).toBe("$25 to $40, 50% lower");
