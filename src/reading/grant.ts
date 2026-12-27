@@ -80,10 +80,10 @@ const PARTS: [RegExp, "quarter" | "month" | "rest"][] = [
 ];
 
 const NTH = ["one|1|first|1st", "two|2|second|2nd", "three|3|third|3rd", "four|4|fourth|4th"];
-const YEAR_NAMED = `(?:(?:in|after|at|on|by|during|for|upon|at the end of|after the end of|by the end of|on completing|after completing) )?(?:(?:the|your) )?(?:(?:end of )?year (one|two|three|four|[1-4])|(first|second|third|fourth|1st|2nd|3rd|4th)(?: year| anniversary)?(?! (?:month|quarter|half)))\\b(?: of (?:employment|service|the grant(?: date)?|your start date|vesting))?`;
-/** "5% in year one", "40% after the first year", "Year 1: 25%". */
+const YEAR_NAMED = `(?:(?:in|after|at|on|by|during|for|upon|at the end of|after the end of|by the end of|on completing|after completing) )?(?:(?:the|your) )?(?:(?:end of )?year (one|two|three|four|[1-4])|(first|second|third|fourth|1st|2nd|3rd|4th)(?: year| anniversary|(?! (?:month|quarter|half|day|week|of)\\b)))\\b(?: of (?:employment|service|the grant(?: date)?|your start date|vesting))?`;
+/** "5% in year one", "40% after the first year", "Year 1: 25%". A share of what's left is another amount, so it isn't one. */
 const SHARE_IN_YEAR = new RegExp(
-  `(\\d{1,3}(?:\\.\\d+)?) ?(?:%|percent)(?: \\(\\d+%\\))?(?: (?:of (?:the|your) (?:\\w+ )?(?:rsus?|units|shares|grant|award|total)|vests?|vesting|will vest|more|another)){0,2},? ${YEAR_NAMED}`,
+  `(\\d{1,3}(?:\\.\\d+)?) ?(?:%|percent)(?: \\(\\d+%\\))?(?: (?:of (?:the|your) (?:(?:total|full|entire|original|initial|granted|restricted|stock|equity|rsu|new[- ]hire) ){0,2}(?:rsus?|units|shares|grant|award|total)|vests?|vesting|will vest|more|another)){0,2},? ${YEAR_NAMED}`,
   "gi",
 );
 const YEAR_THEN_SHARE = new RegExp(
@@ -101,7 +101,9 @@ function withoutYears(text: string): string | null {
     const isInTurn = all.every((m, i) =>
       (NTH[i] ?? "").split("|").includes((m[year] ?? m[year + 1] ?? "").toLowerCase()),
     );
-    if (all.length === 4 && isInTurn && Math.abs(total - 100) < 0.01)
+    // "The first" and "the fourth" can be days of the month, so one of them has to say it's a year.
+    const saysYear = all.some((m) => /year|anniversar/i.test(m[0]));
+    if (all.length === 4 && isInTurn && saysYear && Math.abs(total - 100) < 0.01)
       return text.replace(pattern, " ");
   }
   return null;

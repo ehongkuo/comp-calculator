@@ -213,7 +213,10 @@ const PAYS_A_PERSON = new RegExp(
     `\\b(?:offer(?:ed|ing|s)?|hir(?:ed?|ing)|pa(?:y|ys|id|ying)|employ(?:ed|s|ing)?) ${TITLED}`,
     // "Dov Merrin will be paid", "Ms. Tarn has accepted", "Dov starts at $140,000".
     `(?:^|[^\\w])${NAME}(?:, [^,.;]{1,60},)?(?: (?:will|would|shall|has|had|have|is|was|is to|has been|had been|is being|will be|would be|shall be|'ll|to)){0,2} (?:be |been |being )?(?:(?:offered|paid|hired|employed|promoted|appointed) (?:an?|the|our|as|at|by|with|in|on a|\\$|\\d)|(?:earns?|earning|makes?|making|receives?|gets?|accept(?:s|ed)?|starts?|joins?|joining|starting) (?:an?|the|our|us|as|at|with|\\$|\\d)[^.;]{0,60}(?:salary|pay|offer|\\$ ?\\d))`,
-    `(?:^|[^\\w])${TITLED}(?:'s)? (?:(?:will(?! (?:be your|contact|call|reach|meet|send|email|answer|help))|would|shall|has|is(?! your)|was|starts?|joins?|earns?|receives?|accept\\w*)\\b|(?:\\w+ ){0,3}(?:salary|pay|offer|compensation|start date|notice|employment|role|position|terms))`,
+    // "Dov Merrin will be granted RSUs", "Dov gets $90,000 of stock".
+    `(?:^|[^\\w])${NAME}(?:, [^,.;]{1,60},)? (?:(?:will|would|shall|has|is|was|is to|has been|will also)(?: also)? )?(?:(?:be |been |being )?(?:granted|awarded|given|issued|eligible for)|receives?|gets?) (?:(?:an?|the|our|new|initial|additional|\\$ ?[\\d,.]+[KkMm]?|\\d[\\d,]*)(?: (?:in|of|worth of))? ){0,3}(?:(?:sign-on|signing|annual|yearly|restricted|company|equity|stock|new[- ]hire) ){0,2}(?:RSUs?|stock|shares|units|options|equity|bonus|grant|salary)\\b`,
+    `(?:^|[^\\w])${TITLED}'s (?:\\w+ ){0,3}(?:salary|pay|offer|compensation|start date|notice|employment|terms)`,
+    `(?:^|[^\\w])${TITLED} (?:(?:will|would|shall|has|is|was) )?(?:be |been |being )?(?:paid|earns?|starts?|joins?|joining|hired|accept\\w*|offered|employed|promoted|appointed)\\b`,
     `^\\W*(?:${TITLED}:|[Nn]ew (?:starter|employee|joiner|colleague):)`,
     // "A salary of $140,000 for Mr. Merrin", "offered to Dov Merrin".
     `\\b(?:salary|pay|compensation|offer|package|terms|wages?)\\b[^.;]{0,40} (?:for|to|of) ${TITLED}`,
@@ -228,30 +231,53 @@ const OF_THEIRS =
   /\b(?:his|her) (?:\w+ ){0,2}?(?:notice|start date|employment|references?|background|role|position|tenure|departure|last day|duties)\b/i;
 /** "Return the signed letter to Dana Orrin" is what the reader does. */
 const SENT_BACK = /\b(?:return|send|email|forward|submit|deliver)\b[^.;]{0,60}\bto\b[^.;]*/i;
-/** Speaks to the reader, or calls them "Employee" as a contract does. "You" in a letter to a manager is caught above, by what it says of the other person. */
-const TO_THE_READER =
-  /\b(?:[Yy]ou(?:rs?|'(?:ll|d|re|ve))?)\b|\b(?:Employee|Executive) (?:shall|will|agrees)\b/;
-/** A sentence, not a label or a signature, with someone's name in it. */
+// A list of ways to write about someone else always misses some, so this asks the opposite: does it say the reader is the
+// one hired or paid? A bare list of terms can't, and is taken as theirs. Anything that speaks to someone or of someone has
+// to.
+
+const THEIR_JOB =
+  "(?:salary|pay|base|role|position|job|title|appointment|compensation|bonus|start date|first day|start|employment|manager|supervisor|package|sign-on|signing|equity|grant|rsus|offer(?! to)|offer letter|promotion|raise|new hire (?:grant|award|equity)|office|work location|place of work|duties|paychecks?|home)";
+/** Said to the one being hired or paid. */
+const HIRES_THE_READER = new RegExp(
+  [
+    "\\b(?:offer(?:ing|ed)?|hire|hiring|employ|employing|appoint|promote|promoting|pay|paying|award|grant|bring|bringing|start|starting|welcome|welcoming|have|having) you(?! (?:some|any|more|help|advice|to (?:approve|review|confirm|sign off|process|look)|back|for|know|asked|requested))\\b",
+    `\\byour (?:(?!(?:of|the|a|an|for|on|to|in|and|or|with|about|hires?|employees?|team|staff|candidates?|colleagues?|approv\\w*|review|reports?|open)\\b)[\\w-]+ ){0,3}${THEIR_JOB}\\b(?! (?:budget|range|proposal|request|approval|opening|posting|requisition|offered|for (?:the|a|an|our)|filled|to (?:Mr|Ms|Mrs|Dr|[A-Z])))`,
+    "\\byou(?:'ll| will| would|'d| shall| can)(?: also)? (?:be (?:paid|based|working|joining|starting|reporting|eligible|granted|awarded|employed|earning|our|an?|the|entitled|part of|responsible|receiving)|receive|earn|start|begin|join|report|work|make|get|lead|serve|have)\\b(?! (?:a (?:copy|call|chance|reminder|note)|an? (?:email|alert)|the (?:signed|chance|final say)|to (?:approve|sign off|budget)))",
+    "\\byou (?:are|be|have been|were)(?: also)? (?:being )?(?:offered|hired|selected|promoted|appointed|awarded|eligible (?:for|to)|granted|joining|employed)\\b|\\byou're (?:hired|in|joining|getting|promoted|eligible|our (?:new|next|first))\\b|\\byou got (?:the|this) (?:job|role|position)\\b",
+    "\\b(?:join|joining|join up with|be part of|coming (?:to|on board)) (?:us|our|the (?:team|company|firm|family|crew))\\b|\\b(?:love|like|thrilled|happy|excited|delighted|want|glad|pleased)\\b[^.;]{0,20}\\bfor you to (?:join|be|work|start|come)\\b",
+    "\\bwelcome (?:to|aboard)\\b|^\\W*welcome\\W*$|\\bcongrat(?:s|ulations)\\b(?! (?:on (?:your|the|a) (?:\\w+ )?(?:hire|team|addition)|to (?!you)))",
+    "\\b(?:confirms?|repeats?|outlines|summari[sz]es|contains|is|here's|here is|below is|see|accept|sign) (?:our|the|this|your) (?:(?:formal|written|official|full|verbal) )?offer\\b(?! (?:to|for|we (?:made|sent)|that (?:went|was)|approval|form))|\\b(?:to accept|accepting) this offer\\b",
+    "\\bI (?:will|shall|agree to) (?:be paid|earn|receive|start|accept)\\b|\\bI accept\\b",
+  ].join("|"),
+  "i",
+);
+/** A contract calls the reader by their part in it. */
+const PARTY =
+  /\b(?:Employee|Executive|EMPLOYEE|EXECUTIVE) (?:shall|will|agrees|is|SHALL|WILL|AGREES)\b/;
+/** Its heading says it's an offer or terms, not a form about one. */
+const TITLE =
+  /^\W*(?:(?:subject|re)\W+)?(?:(?:[\w&'.-]+ ){0,4}?(?:offer|job offer|offer letter|offer summary|offer of employment|offer details|offer terms|summary of (?:terms|offer)|terms of (?:employment|offer)|employment (?:agreement|contract|offer|terms|letter)|compensation (?:summary|details|package|statement|overview)|total (?:rewards|compensation)(?: summary)?|pay summary|promotion letter))\b(?!.*\b(?:approv\w*|request\w*|form|requisition|review|draft|panel|accepted|declined|extended|to (?:Mr|Ms|Mrs|Dr|[A-Z])))/i;
+/** Written to a part of the company, or to anyone at all. */
+const TO_A_DESK =
+  /^\W*(?:(?:dear|hi|hello|hey|to|attn|attention)\W+)(?:the )?(?:[\w&]+ ){0,2}?(?:payroll|hr|human resources|finance|accounting|accounts|benefits|it|operations|recruiting|talent|legal|counsel|registrar|records|desk|help ?desk|department|team|office|committee|board|all|both|everyone|managers?|hiring manager|supervisor|colleagues|sirs?|madam|landlord|lender|underwriter|officer|whom)\b/i;
+/** Speaks to someone, asks for something, or speaks of someone. */
+const SPEAKS =
+  /^\W*(?:dear|hi|hello|hey|to|from|cc|re|attn|subject|good (?:morning|afternoon|evening))\b|^[A-Z][a-z]+(?: [A-Z][a-z]+)?,$|\b(?:you|your|yours|you'\w+|please|kindly|my|mine|i|i'm|he|she|his|her|hers|him|they|their|them|someone|(?<!in[- ])person|people|individual|employees?|staff|new hire|hired?|starter|joiner|candidate|applicant|appointee|headcount|replacement|successor|worker|incumbent|colleague|contractor|graduate|tenant|borrower|client|spouse|approved|approve|requisition|ticket|minutes|memo|confirm\w*|process|enroll?|filled|appointment|appointed|named?)\b/i;
+/** Someone's name. A company or a town can look like one, which only leaves a list blank. */
 const NAMES_A_PERSON = new RegExp(
   `(?:^|[^\\w])(?:${TITLED}|${NOT_A_PERSON}[A-Z][a-z'-]+ ${NOT_A_PERSON}[A-Z][a-z'-]+(?! (?:Inc|LLC|Ltd|Corp|Co|Company|Group|Labs?|Holdings)\\b)|${NOT_A_PERSON}[A-Z][a-z]+ (?:joins|starts|begins|reports|moves|accepted|signed|earns)\\b)`,
 );
-const isNamedInstead = (statements: string[]) => {
+const isNotToldTheirs = (statements: string[]) => {
   const all = statements.map((s) => s.replace(/’/g, "'"));
-  return (
-    !all.some((s) => TO_THE_READER.test(s)) &&
-    all.some(
-      (s) =>
-        /[a-z].*\.$/.test(s) &&
-        !/^\W*(?:dear|hi|hello|hey|sincerely|regards|best|thanks|signed)\b/i.test(s) &&
-        !/\$/.test(s) &&
-        s.split(" ").length > 4 &&
-        NAMES_A_PERSON.test(s),
-    )
-  );
+  if (all.some((s) => HIRES_THE_READER.test(s) || PARTY.test(s)))
+    // A desk can be told about its own reader's pay by no one but a mistake.
+    return all.some((s) => TO_A_DESK.test(s)) && !all.some((s) => /\boffer(?:ing)? you\b/i.test(s));
+  if (all.slice(0, 4).some((s) => TITLE.test(s))) return false;
+  return all.some((s) => SPEAKS.test(s) || NAMES_A_PERSON.test(s.replace(US_CITY, " ")));
 };
 
 export const isAboutSomeoneElse = (statements: string[]) =>
-  isNamedInstead(statements) ||
+  isNotToldTheirs(statements) ||
   statements.some(
     (s) =>
       // What a family gets from the job is about the reader's own offer.
