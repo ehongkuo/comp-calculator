@@ -181,9 +181,30 @@ const hasLead = (text: string) =>
 const REASON =
   /^(?:because|as a member|to help|in recognition|in addition to)\b[^,$\d]{0,120}, (?=(?:you|we)\b)/i;
 
+/** The same before a grant, where the company can be named: "In connection with your hire, Alder Foods will grant you". */
+const GRANT_REASON =
+  /^(?:as (?:part of your (?:package|offer)|an inducement)|in connection with your (?:hire|employment)|to recogni[sz]e|upon joining|we want|on the first)\b[^,$\d]{0,90},? (?=(?:so )?(?:you|you'll|we|(?:the company|[A-Z][\w&'.-]*(?: [A-Z&][\w&'.-]*){0,4}) will)\b)/i;
+/** Who gives it, which every letter says. */
+const GIVER =
+  /^\s*(?:the company|[A-Z][\w&'.-]*(?:,? [A-Z&][\w&'.-]*){0,4}),? (?=(?:will|is) (?:grant|award|issu|giv|mak)\w* you\b)/;
+
 function amountsIn(all: string): Amount[] {
   // Blanked out, so places in the sentence stay the same.
-  const text = all.replace(REASON, (reason) => " ".repeat(reason.length));
+  const blank = (words: string) => " ".repeat(words.length);
+  const isGrant =
+    /\b(?:rsus?|restricted stock)\b/i.test(all) && !/\b(?:salary|bonus|cash)\b/i.test(all);
+  const text = isGrant
+    ? all
+        .replace(REASON, blank)
+        .replace(GRANT_REASON, blank)
+        .replace(GIVER, blank)
+        .replace(/\bwill (?=(?:grant|award|issue|give|make) you\b)/i, "We'd ".slice(0, 5))
+        .replace(/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/gi, blank)
+        .replace(
+          /\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi,
+          blank,
+        )
+    : all.replace(REASON, blank);
   const mentions = mentionsIn(text);
   const found: Amount[] = [];
   for (const m of text.matchAll(AMOUNT)) {
@@ -616,14 +637,14 @@ function hasAnotherGrant(about: { text: string; amounts: Amount[] }[]): boolean 
   const seen = new Set<string>();
   return about.some(({ text, amounts }) => {
     if (
-      /\b(?:another|second|additional|further|separate|two|both|refresh\w*|extra|more)(?: [\w$,.-]+){0,3} (?:grants?|awards?|rsus?|shares?|equity|stock|units?)\b/i.test(
+      /\b(?:another|second(?! anniversar)|additional|further|separate|two|both|refresh\w*|extra|more)(?: [\w$,.-]+){0,3} (?:grants?|awards?|rsus?|shares?|equity|stock|units?)\b/i.test(
         text,
       )
     )
       return true;
     return [...text.matchAll(/\$?\d[\d,]*(?:\.\d+)?(?! ?\(?k\b)/gi)].some((m) => {
       const n = Number(m[0].replace(/[$,]/g, ""));
-      const isYear = /^(?:19|20)\d\d$/.test(m[0]);
+      const isYear = /^(?:19|20)\d\d,?$/.test(m[0]);
       const isOther = amounts.some(
         (a) =>
           m.index >= a.from &&

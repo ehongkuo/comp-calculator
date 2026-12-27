@@ -20,6 +20,14 @@ test.each([
   "The award vests in full on the third anniversary of the grant date.",
   "The RSUs vest over five years with a one-year cliff.",
   "They vest 20% a year.",
+  "The units vest 20% per year over five years, beginning on the first anniversary of the grant date.",
+  "Forty percent vest on the second anniversary of your start date, and a further twenty percent on each of the third, fourth and fifth anniversaries.",
+  "One-third of the units vest on the second anniversary of the grant date, one-third on the fourth and the final third on the sixth.",
+  "They vest monthly over 24 months, with no cliff.",
+  "The grant date is June 1, 2027, and all units vest on June 1, 2028.",
+  "They vest over three years.\nLet me know by Friday!",
+  "They vest over three years.\nUnvested units are forfeited if you resign or are dismissed.",
+  "They vest over three years.\nLet me know by Friday!\nIf a disagreement comes up that we cannot settle by talking, both sides agree to try mediation first.",
   "10% vests after one year, 20% after two years, 30% after three years and 40% after four years.",
   "The RSUs vest 25% after 12 months and the rest in equal quarterly installments over the following two years.",
   "The RSUs vest over 60 months, subject to your continued employment.",
@@ -52,6 +60,9 @@ test.each([
     "The RSUs vest over three years. The amount will be reduced by your sign-on bonus.",
     "The RSUs vest over three years. That figure is still being negotiated.",
     "The RSUs vest over three years. You can choose between this and cash.",
+    "The RSUs vest over three years. You may instead ask for three times as many options.",
+    "The RSUs vest over three years. Should you resign before then, you will owe back everything you received.",
+    "The RSUs vest over three years. Or half that.",
     "The RSUs vest 60% in year one and 60% in year two.",
     "You will also be granted RSUs worth $30,000, vesting over two years.",
   ].map((vesting) => `${GRANT} ${vesting}`),
@@ -61,6 +72,8 @@ test.each([
 
 test.each([
   "RSUs: 6,000 shares, vesting annually over five years",
+  "Subject to Board approval, you will be granted 6,000 RSUs, vesting over three years.",
+  "In connection with your hire, Alder Vane Foods will grant you 6,000 restricted stock units, vesting in 20 equal quarterly installments over five (5) years.",
   "You will be granted 6,000 RSUs, which vest monthly over six years.",
   "You will be granted 6,000 restricted stock units (RSUs) that vest over a two-year period.",
 ])("asks for the years when they're in the same sentence: %s", (text) => {
