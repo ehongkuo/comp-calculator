@@ -3,8 +3,9 @@ import { type Assumption, TAX_YEAR } from "../math/fromPay";
 import { limits } from "../math/taxEngine";
 import type { Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
+import { explain } from "./explain";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { explain, guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
+import { guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });

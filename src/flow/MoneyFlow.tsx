@@ -34,13 +34,13 @@ import {
 import { GuessList } from "./GuessList";
 import { type Last, tell } from "./story";
 import { Totals } from "./Totals";
+import { useExplain } from "./useExplain";
 import { useMotion } from "./useMotion";
 import { useSize } from "./useSize";
 import {
   amount,
   dollars,
   estimates,
-  explain,
   guesses,
   label,
   limitText,
@@ -243,7 +243,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
   /** Bars are all that fits on phones. Wider screens can choose. */
   const isBars = isPhone || choseBars;
-  const about = selected ? explain(selected, { job, year, shown, period, person, whose }) : null;
+  const explain = useExplain(selected != null);
+  const about = selected
+    ? (explain?.(selected, { job, year, shown, period, person, whose }) ?? "")
+    : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {

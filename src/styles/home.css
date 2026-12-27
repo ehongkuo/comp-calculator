@@ -513,6 +513,15 @@
 }
 
 /* One group of questions */
+/* Only a slow connection shows this, so nothing flashes by on a fast one. */
+.editor-waiting {
+  animation: editor-waiting 0s 0.2s both;
+}
+@keyframes editor-waiting {
+  from {
+    opacity: 0;
+  }
+}
 .editor > h2 {
   font-size: var(--text-24);
 }

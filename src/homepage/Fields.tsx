@@ -1,32 +1,35 @@
-import { type ReactNode, useId, useRef, useState } from "react";
-import type { Form } from "./answers";
+import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import type { Answers, Form } from "./answers";
+import type { SplitProps } from "./Split";
 import {
   type ChoiceQuestion,
-  checkSplit,
   errorIn,
   LIKELY_SALARY,
   type NumberQuestion,
-  questionsIn,
+  type Question,
   readTyped,
   STATE_OPTIONS,
   type StateQuestion,
   showIn,
-  showNumber,
-} from "./questions";
+} from "./typed";
 import type { Asking } from "./useAnswers";
 
 type Props = {
   form: Form | "basics";
+  /** What the group asks right now. `opened` is the answers when it opened. */
+  ask: (answers: Answers, saved: Answers, opened: Answers) => Question[];
+  /** Asks for each year's percent. Only the groups that load later need it. */
+  Split?: ComponentType<SplitProps>;
   asking: Asking;
   /** Goes up each time they press Done, which shows what still needs fixing. */
   attempt?: number;
 };
 
 /** A group of questions in one column, each with its label above it. */
-export function Questions({ form, asking, attempt = 0 }: Props) {
+export function Questions({ form, ask, Split, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
   const [opened] = useState(saved);
-  return questionsIn(form, answers, saved, opened).map((q) => {
+  return ask(answers, saved, opened).map((q) => {
     if (q.kind === "state")
       return (
         <StateField
@@ -40,7 +43,7 @@ export function Questions({ form, asking, attempt = 0 }: Props) {
     if (q.kind === "choice")
       return (
         <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={change}>
-          {q.splitInto && (
+          {q.splitInto && Split && (
             <Split
               key={q.splitInto}
               years={q.splitInto}
@@ -258,72 +261,6 @@ export function ChoiceField(props: {
   );
 }
 
-/** A year they left blank, or that we couldn't read, is NaN. */
-const showPercent = (n = NaN) => showNumber(Number.isNaN(n) ? null : n, 3);
-/** The percent that arrives in each year. The record takes it once the years add up to 100%. */
-function Split(props: {
-  years: number;
-  value: number[] | null;
-  attempt: number;
-  onChange: (yearly: number[]) => void;
-}) {
-  const { years, attempt } = props;
-  const id = useId();
-  const [texts, setTexts] = useState(() =>
-    Array.from({ length: years }, (_, i) => showPercent(props.value?.[i])),
-  );
-  const [left, setLeft] = useState(false);
-  const [seen, setSeen] = useState(attempt);
-  if (seen !== attempt) {
-    setSeen(attempt);
-    setLeft(true);
-  }
-
-  const { isDone, isBad, text } = checkSplit(texts);
-  const isWrong = left && !isDone;
-  return (
-    <fieldset
-      className="field-split"
-      aria-label="Percent that arrives each year"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) afterClick(() => setLeft(true));
-      }}
-    >
-      <div>
-        {texts.map((typed, year) => (
-          <Field
-            // biome-ignore lint/suspicious/noArrayIndexKey: One field for each year, always in this order.
-            key={year}
-            id={`${id}-${year}`}
-            label={`Year ${year + 1}`}
-            bad={isWrong && !!isBad[year]}
-          >
-            <input
-              id={`${id}-${year}`}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={typed}
-              aria-invalid={isWrong && isBad[year]}
-              aria-describedby={`${id}-sum`}
-              onChange={(e) => {
-                const next = texts.with(year, e.target.value);
-                setTexts(next);
-                setLeft(false);
-                props.onChange(checkSplit(next).yearly);
-              }}
-            />
-            <span aria-hidden="true">%</span>
-          </Field>
-        ))}
-      </div>
-      <p className={isWrong ? "field-error" : "field-hint"} id={`${id}-sum`}>
-        {text}
-      </p>
-    </fieldset>
-  );
-}
-
 function StateField(props: {
   q: StateQuestion;
   value: string | null;
@@ -367,4 +304,10 @@ function StateField(props: {
       </svg>
     </Field>
   );
+}
+
+/** Leaving a field finishes what's typed there. */
+export function finishTyping() {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement && field.type === "text") field.blur();
 }

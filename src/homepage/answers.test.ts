@@ -25,8 +25,10 @@ import {
   write,
   yearlyFor,
 } from "./answers";
-import { matchLimitIn } from "./matchAndPlan";
-import { checkSplit, errorIn, parseNumber, questionsIn, readTyped } from "./questions";
+import { basicsIn } from "./basics";
+import { matchLimitIn } from "./matchAndPlanQuestions";
+import { checkSplit, questionsIn } from "./questions";
+import { errorIn, parseNumber, readTyped } from "./typed";
 
 // Every number here is made up.
 type Owner = Parameters<typeof write>[1];
@@ -330,8 +332,7 @@ describe("states", () => {
     expect(chooseState({ ...start, ...texas }, "NY", known)[0].city).toBe("no");
   });
   test("New York City is asked about in New York only, and saved with the state", () => {
-    const asked = (state: string) =>
-      questionsIn("basics", { ...read(full()), state }, read(full())).map((q) => q.id);
+    const asked = (state: string) => basicsIn({ ...read(full()), state }).map((q) => q.id);
     expect(asked("NY")).toEqual(["salary", "state", "city"]);
     for (const state of ["CA", "MA", "TX"]) expect(asked(state)).toEqual(["salary", "state"]);
     expect(asked("NJ")).toEqual(["salary", "state", "rate"]);
@@ -349,21 +350,16 @@ describe("states", () => {
 
 describe("questions", () => {
   test("never more than four at once", () => {
-    const forms = [
-      "basics",
-      "salary",
-      "state",
-      "stock",
-      "k401",
-      "prices",
-      "signOn",
-      "hsa",
-    ] as const;
+    const forms = ["salary", "state", "stock", "k401", "prices", "signOn", "hsa"] as const;
     for (const form of forms)
       expect(
         questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
           .length,
       ).toBeLessThanOrEqual(4);
+  });
+  test("the first questions are three at most", () => {
+    for (const state of ["CA", "NJ", "NY"])
+      expect(basicsIn({ ...read(full()), state }).length).toBeLessThanOrEqual(3);
   });
   test("numbers can be written the way people write them", () => {
     expect(
