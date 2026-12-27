@@ -1,9 +1,15 @@
 // Whether a letter's stock plainly arrives bit by bit over four years. A list of wordings to refuse always misses some,
 // so this works the other way round: every sentence about the grant has to be made only of words known here, and any
 // other sentence with a time or a condition in it has to be clearly about something else.
+//
+// When it isn't plainly four years, the person is asked how many. The amount still has to be certain, so the same goes
+// for its sentences, except that their times and shares can be any.
 
-/** "plain" is said to be four years. "silent" says nothing at all of when it arrives. */
-export type Timing = "plain" | "silent" | "unclear";
+/**
+ * "plain" is said to be four years. "silent" says nothing at all of when it arrives. "ask" is some other time, with
+ * nothing that puts the amount in doubt.
+ */
+export type Timing = "plain" | "silent" | "ask" | "unclear";
 
 const OF_GRANT =
   /\b(?:rsus?|stock|shares?|equity|vest\w*|unvested|cliffs?|tranches?|grants?|granted|grantees?|awards?|awarded|units?)\b/i;
@@ -156,12 +162,12 @@ const STEP_OF_FOUR = new RegExp(
   "gi",
 );
 
-/** Takes out everything understood in a sentence about the grant. Null when something in it isn't. */
-function understand(said: string, facts: Facts): true | null {
+/** A sentence about the grant without its small print, other pay and amounts. */
+function withoutAsides(said: string): string {
   let text = said.replace(/[’]/g, "'").replace(NOT_STOCK, " ");
   for (const pattern of SMALL_PRINT) text = text.replace(pattern, " ");
   // Other pay in the same sentence.
-  text = text
+  return text
     .replace(
       /\b(?:target(?:ed)? )?(?:annual |yearly |performance |cash |target )*bonus(?: target| opportunity)?(?: (?:is|of|at|equal to|targeted at))*:? \(?(?:up to )?\d[\d.]*%\)?(?: of (?:your |annual |base |eligible )*(?:salary|pay|earnings))?/gi,
       " ",
@@ -172,8 +178,36 @@ function understand(said: string, facts: Facts): true | null {
     )
     .replace(/(?:US)?\$ ?\d[\d,.]*\d(?: ?[km]\b)?|\$ ?\d+ ?[km]?\b/gi, " ")
     .replace(/\b\d{1,3}(?:,\d{3})+\b|\b\d{3,6}\b(?! ?%)/g, " ");
+}
 
-  text = text
+/** Whether every word left is one we know, or only a name. Any number left is one we haven't explained. */
+function isAllKnown(text: string): boolean {
+  const words = text.match(/[A-Za-z][\w'-]*/g) ?? [];
+  const isKnown = words.every((word, i) => {
+    const plain = word.toLowerCase().replace(/^'|'s?$/g, "");
+    if (KNOWN.has(plain) || plain.split("-").every((p) => KNOWN.has(p) || /^\d*$/.test(p)))
+      return true;
+    // A name, such as of a plan or a company. A lone word that starts the sentence may not be one.
+    const isName = /^[A-Z]/.test(word) && !TELLING.test(word);
+    return (
+      isName &&
+      (i > 0 || /^[A-Z]/.test(words[1] ?? "") || /^(?:is|will|would|has)$/.test(words[1] ?? ""))
+    );
+  });
+  return (
+    isKnown &&
+    !/\d/.test(
+      text.replace(
+        /\b(?:401 ?\(?k?\)?|20\d\d|\d{1,2}\/\d{1,2}\/\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2})/g,
+        "",
+      ),
+    )
+  );
+}
+
+/** Takes out everything understood in a sentence about the grant. False when something in it isn't. */
+function understand(said: string, facts: Facts): boolean {
+  let text = withoutAsides(said)
     .replace(STEP_OF_FOUR, () => {
       facts.isFour = true;
       facts.hasSteps = true;
@@ -276,7 +310,7 @@ function understand(said: string, facts: Facts): true | null {
     else isUnclear = true;
     return " ";
   });
-  if (isUnclear) return null;
+  if (isUnclear) return false;
   text = text
     .replace(
       /\b(?:after|at the end of|following|through) (?:your )?(?:year one|(?:the |your )?first year)\b/gi,
@@ -320,29 +354,76 @@ function understand(said: string, facts: Facts): true | null {
     )
     .replace(/\bthereafter\b|\bafter that\b|\bfully[- ]vested\b(?= (?:at|on|by))/gi, " ");
 
-  const words = text.match(/[A-Za-z][\w'-]*/g) ?? [];
-  const isKnown = words.every((word, i) => {
-    const plain = word.toLowerCase().replace(/^'|'s?$/g, "");
-    if (KNOWN.has(plain) || plain.split("-").every((p) => KNOWN.has(p) || /^\d*$/.test(p)))
-      return true;
-    // A name, such as of a plan or a company. A lone word that starts the sentence may not be one.
-    const isName = /^[A-Z]/.test(word) && !TELLING.test(word);
-    return (
-      isName &&
-      (i > 0 || /^[A-Z]/.test(words[1] ?? "") || /^(?:is|will|would|has)$/.test(words[1] ?? ""))
-    );
-  });
-  // Any number left is one we haven't explained.
-  return isKnown &&
-    !/\d/.test(
-      text.replace(
-        /\b(?:401 ?\(?k?\)?|20\d\d|\d{1,2}\/\d{1,2}\/\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2})/g,
-        "",
-      ),
-    )
-    ? true
-    : null;
+  return isAllKnown(text);
 }
+
+const ORDINAL = "first|second|third|fourth|fifth|sixth|\\d{1,2}(?:st|nd|rd|th)";
+/** Any time or share of the grant, whatever it comes to. */
+const ANY_TIME: RegExp[] = [
+  /\b\d{1,3}(?:\.\d+)? ?(?:%|percent\b)/gi,
+  /\b\d{1,2}\/\d{1,3}(?:ths?|rds?)?\b/gi,
+  LENGTH,
+  /\b(?:(?:one|two|three|four|a|1|2|3|4)[- ])?(?:half|halves|thirds?|fourths?|fifths?|sixths?|eighths?|twelfths?|sixteenths?)\b/gi,
+  new RegExp(`\\b(?:${ORDINAL}|final|last)\\b`, "gi"),
+  /\b(?:semi-?annual(?:ly)?|twice a year|half-yearly|bi-?annually)\b/gi,
+  new RegExp(`\\b(?:years? |months? )?${COUNT}\\b`, "gi"),
+  /\b(?:after|upon|following|on|until|through|then|once|when(?= (?:you|they|it) (?:vest|reach)))\b/gi,
+  /\b(?:fully|full|gradually|slowly|sooner|later|earlier|early|late|front-loaded|back-loaded|staggered|completed?|completing|completion|end|ends|mark)\b/gi,
+];
+/** Said near a grant, these can change how much it is, not only when it comes. */
+const CHANGES_AMOUNT =
+  /\b(?:refresh\w*|perform\w*|targets?|max\w*|min|minimum|most|least|options?|cash|approximate\w*|tentative\w*|similar|top-?up|retention|existing|current|old|repeat\w*|again|renew\w*|per|salary|bonus|plus|extra|more|only|if|unless|provided|depend\w*|subject)\b/i;
+const OFTEN = /\b(?:each|every|annual(?:ly)?|yearly|(?:a|per) year)\b/i;
+const VEST = /\b(?:vest\w*|unvested|schedule|installments?|instalments?|tranches?)\b/i;
+/** "Annual base salary" says nothing of how often stock comes. */
+const YEARLY_PAY =
+  /\b(?:annual|yearly) (?:(?:base|gross|target|cash|performance) )*(?:salary|pay|bonus|compensation)\b|\b(?:per|a|each) year(?=,? (?:and|plus|with)\b)/gi;
+/** Remarks that leave the amount alone. What isn't here has to be understood word by word. */
+const KEEPS: RegExp[] = [
+  /^any (?:units|rsus|shares) that (?:have not|haven't|are not|aren't) (?:yet )?vested (?:when|if) you leave (?:will be|are) (?:forfeited|cancell?ed|lost)\W*$/i,
+  /^you must still be (?:working for us|employed|working here)(?: by us)? on (?:a|each|the) vesting date to receive the (?:units|rsus|shares) that vest(?: that day| then)?\W*$/i,
+  /^you are responsible for any taxes due on the (?:award|grant)(?:, and we will (?:hold back|withhold) (?:shares|units) to pay them)?\W*$/i,
+  /^you will be able to (?:view|see) the (?:award|grant) in your brokerage account(?: (?:after|once) you accept it)?\W*$/i,
+  /^the board is expected to (?:act on|approve) the (?:grant|award) at its next (?:regular )?meeting\W*$/i,
+  /^the terms of the (?:[A-Z\d][\w&'-]* ){1,8}(?:and the related agreement )?apply\W*$/i,
+];
+/** Whether the grant, or this offer of it, may not hold. Read wherever it's said. */
+const MAY_NOT_HOLD =
+  /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
+/** "Dana Merrin will be granted", not "You will be granted" or "RSUs will be granted". */
+const NAMED_PERSON =
+  /^\W*(?!(?:You|RSUs?|Restricted|Stock|Shares|Units|The|This|These|Your|Equity|Award|Grant)\b)(?:[A-Z][\w'-]+,? ){1,3}(?:will|shall|is|has|was)(?: also| then)?(?: been| be)? (?:granted|awarded|given|receive|receiving|get|getting)\b/;
+/** Whether a sentence leaves the grant's amount certain, whatever it says of when it comes. */
+function keepsAmount(said: string): boolean {
+  if (KEEPS.some((r) => r.test(said.trim()))) return true;
+  const plain = said.replace(/[\u2019]/g, "'").replace(YEARLY_PAY, " ");
+  const at = plain.search(VEST);
+  // "RSUs worth $60,000 every year" is a grant a year. Only vesting can happen every year.
+  if (
+    OFTEN.test(at < 0 ? plain : plain.slice(0, at)) &&
+    !/^\W*(?:\S+ ){0,6}anniversar/i.test(plain)
+  )
+    return false;
+  // "$60,000 will vest each year for three years" could be the whole or a part.
+  if (/\d[^.;%\d]{0,60}\bvest\w* (?:each|every|per)\b/i.test(plain) && !SHARE.test(plain))
+    return false;
+  let text = withoutAsides(said).replace(YEARLY_PAY, " ");
+  // A share of it has to be one that vests, not one that's paid some other way.
+  if (SHARE.test(text) && !VEST.test(text) && !/\b(?:years?|months?|anniversar\w+)\b/i.test(text))
+    return false;
+  if (CHANGES_AMOUNT.test(text)) return false;
+  // Shares that come to more than all of it.
+  const shares = [...text.matchAll(/(\d{1,3}(?:\.\d+)?) ?(?:%|percent)/gi)].map(([, n]) =>
+    Number(n),
+  );
+  if (shares.reduce((sum, n) => sum + n, 0) > 100.5) return false;
+  for (const pattern of ANY_TIME) text = text.replace(pattern, " ");
+  return isAllKnown(text);
+}
+const SHARE = /\d ?%|\bpercent\b|\b(?:half|thirds?|fourths?|fifths?|sixths?|quarter of)\b|\d\/\d/i;
+/** Points at something said elsewhere, so it could be the grant. */
+const POINTS =
+  /\b(?:it|its|this|that|these|those|they|them|above|below|figures?|numbers?|amounts?|totals?|package|piece|values?|former|latter|offer)\b|[$%]/i;
 
 /** Any time, share or condition. */
 const TIMED =
@@ -364,6 +445,9 @@ const POINTS_BACK =
 const SAYS_IT = /\b(?:it|it's|they|them|these|those)\b/i;
 const OF_OFFER = /\b(?:offer|letter|accept\w*|sign|questions?|benefits?|policy|policies)\b/i;
 
+/** A short heading or label, such as "Benefits" or a name under the letter. */
+const NAMES = /^\W*(?:[A-Z][\w'&-]*(?![\w'&-])[\s,:.]*){1,5}$/;
+
 /** The sentences about the grant, and what they come to. */
 export function timingOf(statements: string[]): { timing: Timing; about: string[] } {
   const facts: Facts = {
@@ -377,6 +461,8 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   };
   const about: string[] = [];
   let isUnclear = false;
+  /** Whether something puts the amount in doubt, not only when it arrives. */
+  let isAmountUnclear = false;
   let isOtherLength = false;
   let wasGrant = false;
   for (const s of statements) {
@@ -388,22 +474,38 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
       OF_GRANT.test(plain) &&
       !isRetirement &&
       (CLEARLY_STOCK.test(plain) || !OTHER_PAY.test(plain));
-    if (DEAL.test(s) || NOT_SURE.test(s.replace(/’/g, "'"))) isUnclear = true;
+    if (DEAL.test(s) || NOT_SURE.test(s.replace(/’/g, "'"))) {
+      isUnclear = true;
+      isAmountUnclear = true;
+    }
+    if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
+    if (NAMED_PERSON.test(s) && OF_GRANT.test(plain)) {
+      isUnclear = true;
+      isAmountUnclear = true;
+    }
+    // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
+    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && s.length >= 3 && !NAMES.test(s))
+      isAmountUnclear = true;
     if (isRetirement && /\bvest|\byears?\b|\bschedule\b/i.test(s)) isOtherLength = true;
     if (
       isGrant ||
       (wasGrant && (POINTS_BACK.test(s) || (SAYS_IT.test(s) && TIMED.test(s) && !OF_OFFER.test(s))))
     ) {
       about.push(s);
-      if (!isRemark(s) && !understand(s, facts)) isUnclear = true;
+      if (!isRemark(s)) {
+        if (!understand(s, facts)) isUnclear = true;
+        if (!keepsAmount(s)) isAmountUnclear = true;
+      }
     } else if (
       TIMED.test(s.replace(/\belectronic delivery\b/i, " ")) &&
       !ELSE.test(s) &&
       // An amount for each year on its own is a salary, unless it follows the grant.
       (wasGrant ||
         !/^[^a-z]*(?:[a-z']+\W+){0,3}\$[\d,.]+k? ?(?:\/|an?|per) ?(?:year|yr|annum)\W*$/i.test(s))
-    )
+    ) {
       isUnclear = true;
+      if (wasGrant || POINTS.test(s)) isAmountUnclear = true;
+    }
     // A heading, a value under it or a sentence that carries on.
     wasGrant = isGrant || (wasGrant && s.length < 30);
   }
@@ -413,9 +515,10 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     (facts.hasQuarter && facts.isEveryYear);
   const saysAny =
     facts.hasWait || facts.isRestOfFour || facts.hasQuarter || facts.isAtEnd || facts.hasSteps;
-  if (isUnclear) return { timing: "unclear", about };
+  const other = isAmountUnclear ? "unclear" : "ask";
+  if (isUnclear) return { timing: other, about };
   if (isPlain && (!facts.isRestOfFour || facts.hasWait || facts.hasQuarter))
     return { timing: "plain", about };
   const mentionsVesting = statements.some((s) => /\bvest|\bcliff\b/i.test(s));
-  return { timing: saysAny || mentionsVesting || isOtherLength ? "unclear" : "silent", about };
+  return { timing: saysAny || mentionsVesting || isOtherLength ? other : "silent", about };
 }

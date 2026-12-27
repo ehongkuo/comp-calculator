@@ -321,6 +321,74 @@ test("adding from a document puts the headline back to all their pay", async ({ 
   expect(before).toMatch(/^You’d keep/);
 });
 
+const THREE_YEARS = `Your base salary will be $168,000 per year.
+You will work from our office in Austin, Texas.
+You will be granted RSUs worth $90,000. The RSUs vest 50%, 30% and 20% over three years.`;
+
+test("asks how many years a grant covers when it isn’t plainly four", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(THREE_YEARS);
+  await button(page, "Read this text").click();
+  const stock = dialog(page).getByRole("listitem").filter({ hasText: "Stock grant, total" });
+  await expect(stock).toContainText("$90,000");
+  await expect(stock).toContainText("The RSUs vest 50%, 30% and 20% over three years.");
+  await expect(stock).not.toContainText("over 4 years");
+  await expect(stock).toContainText("Tick it to enter how many years it covers.");
+  const years = page.getByLabel("Years the grant covers");
+  await expect(years).toHaveCount(0);
+
+  // By keyboard alone. Nothing is filled in for them, and it can't be added without an answer.
+  await box(page, "Yearly salary").check();
+  await box(page, "State").check();
+  await box(page, "Stock grant").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(years).toBeFocused();
+  await expect(years).toHaveValue("");
+  await expect(years).toHaveAccessibleDescription(/^From 1 to 6\./);
+  await expectSound(page);
+  await picture(page, "5-years");
+  for (const wrong of ["", "0", "7", "2.5", "three"]) {
+    await years.fill(wrong);
+    await button(page, "Add 3 values").press("Enter");
+    await expect(years).toBeFocused();
+    await expect(years).toHaveAttribute("aria-invalid", "true");
+    await expect(years).toHaveAccessibleDescription("Enter a whole number of years, from 1 to 6.");
+  }
+  await picture(page, "6-years-missing");
+  await expectSound(page);
+  expect(await saved(page)).toBeNull();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("3");
+  await expect(years).toHaveAttribute("aria-invalid", "false");
+  await button(page, "Add 3 values").press("Enter");
+  await expect(result(page)).toBeVisible();
+  const { jobs } = JSON.parse((await saved(page)) ?? "");
+  const grant = jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
+  expect(grant.total).toEqual({ value: { unit: "dollars", amount: 90_000 }, source: "document" });
+  expect(grant.vesting.source).toBe("assumed");
+});
+
+test("asks for the years and then a price when the grant is in shares", async ({ page }) => {
+  await open(page);
+  await page
+    .getByLabel("Or paste its text")
+    .fill("Base salary: $168,000\nRSUs: 6,000 shares, vesting annually over five years");
+  await button(page, "Read this text").click();
+  await box(page, "Yearly salary").check();
+  await box(page, "Stock grant").check();
+  await button(page, "Add 2 values").click();
+  await expect(page.getByLabel("Years the grant covers")).toBeFocused();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Share price today")).toBeFocused();
+  await button(page, "Add 2 values").click();
+  await expect(page.getByLabel("Share price today")).toBeFocused();
+  await page.keyboard.type("40");
+  await button(page, "Add 2 values").click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test("pasted text works by keyboard, and says what it would replace", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Yearly salary").fill("150000");

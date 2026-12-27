@@ -370,7 +370,7 @@ export function readOffer(lines: Line[]): Reading {
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
   const { timing } = timingOf(statements);
-  const isFourYears = timing !== "unclear";
+  const isFourYears = timing === "plain" || timing === "silent";
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -540,18 +540,20 @@ export function readOffer(lines: Line[]): Reading {
           answers: {
             stock: a.n,
             stockUnit: a.unit === "shares" ? "shares" : "dollars",
-            grantYears: USUAL_YEARS,
+            ...(isFourYears && { grantYears: USUAL_YEARS }),
           },
           words: [quote(a), ...vestingWords.filter((v) => v !== text).map((v) => excerpt(v))].join(
             " … ",
           ),
+          ...(timing === "ask" && { asks: "years" as const }),
           ...(timing === "silent" && {
             how: "It doesn’t say when it arrives, so we use 4 years",
           }),
         });
     }
 
-    if (/\bvest/i.test(text)) {
+    // The person says how many years, and starts from the same amount each year.
+    if (timing !== "ask" && /\bvest/i.test(text)) {
       const vesting = vestingIn(text, isFourYears);
       if (vesting) findings.push(vesting);
     }
@@ -584,8 +586,8 @@ export function readOffer(lines: Line[]): Reading {
   const grant = findings.find((f) => f.id === "stock" && "value" in f);
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
-  if (grant && !isFourYears)
-    doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
+  if (grant && timing === "unclear")
+    doubt("stock", "It doesn’t clearly arrive over 4 years, or something about it isn’t clear.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))

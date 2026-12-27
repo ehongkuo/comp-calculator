@@ -5,7 +5,12 @@ import SENTENCES from "./sentences.json";
 
 // Invented wordings, one idea each. The document-wide checks are in standing.ts.
 const foundIn = (text: string) =>
-  Object.fromEntries(readPay(linesOf(text)).found.map(({ id, value }) => [id, value]));
+  Object.fromEntries(
+    readPay(linesOf(text)).found.map(({ id, value, asks }) => [
+      asks ? "stock to ask about" : id,
+      value,
+    ]),
+  );
 
 const BLANK: Record<string, string[]> = {
   "someone else's pay, whoever is named": [
@@ -187,7 +192,13 @@ const BLANK: Record<string, string[]> = {
 };
 for (const [what, texts] of Object.entries(BLANK))
   test.each(texts)(`${what} is left blank: %s`, (text) => {
-    expect(foundIn(text)).toEqual({});
+    const found = foundIn(text);
+    // The person is asked how long it takes, and the amount is still right.
+    if (what === "stock that doesn’t take four years" && "stock to ask about" in found)
+      expect(found).toEqual({ "stock to ask about": "$200,000" });
+    else if (text.includes("vests over 3 yrs"))
+      expect(found).toEqual({ "stock to ask about": "$60,000" });
+    else expect(found).toEqual({});
   });
 
 // The usual small print doesn't get in the way.

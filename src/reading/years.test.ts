@@ -1,0 +1,97 @@
+import { expect, test } from "vitest";
+import { type Answers, read } from "../homepage/answers";
+import { emptyRecord } from "../model/start";
+import { confirm } from "./confirm";
+import { linesOf } from "./lines";
+import { readPay } from "./read";
+
+// A grant whose amount is certain and whose length isn't plainly four years. The person is asked how many.
+const stockIn = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
+const GRANT = "You will be granted RSUs worth $90,000.";
+
+test.each([
+  "The RSUs vest over one year.",
+  "All units vest on your first anniversary.",
+  "The RSUs vest in equal annual installments over three years.",
+  "They vest 50%, 30% and 20% over three years.",
+  "One third vests on each anniversary of your start date.",
+  "Vesting: 3 years, quarterly",
+  "The award vests in full on the third anniversary of the grant date.",
+  "The RSUs vest over five years with a one-year cliff.",
+  "They vest 20% a year.",
+  "10% vests after one year, 20% after two years, 30% after three years and 40% after four years.",
+  "The RSUs vest 25% after 12 months and the rest in equal quarterly installments over the following two years.",
+  "The RSUs vest over 60 months, subject to your continued employment.",
+  "They vest over two years.\nOur 401(k) match vests over four years.",
+  "They vest over two years.\nAny units that have not vested when you leave will be forfeited.",
+])("asks for the years: %s", (vesting) => {
+  const stock = stockIn(`${GRANT}\n${vesting}`);
+  expect(stock).toMatchObject({ value: "$90,000", asks: "years" });
+  // Nothing about its length is guessed.
+  expect(stock?.answers).toEqual({ stock: 90_000, stockUnit: "dollars" });
+  expect(stock?.words).toContain("RSUs worth $90,000");
+  expect(readPay(linesOf(`${GRANT}\n${vesting}`)).found.map((f) => f.id)).not.toContain("vesting");
+});
+
+test.each([
+  "You will be granted RSUs worth $90,000 each year for three years.",
+  "Every year for three years, you will be granted RSUs worth $90,000.",
+  "RSUs worth $90,000 will vest each year for three years.",
+  "You will be granted RSUs worth up to $90,000, vesting over three years.",
+  "You will be granted RSUs worth about $90,000, vesting over three years.",
+  "You will be granted options worth $90,000, vesting over three years.",
+  "You will be granted a refresher of RSUs worth $90,000, vesting over three years.",
+  "Dana Merrin will be granted RSUs worth $90,000, vesting over three years.",
+  ...[
+    "The RSUs vest over three years. Half of it is paid in cash.",
+    "The RSUs vest over three years. That applies to the first $20,000.",
+    "The RSUs vest over three years. We make a new grant like it every year.",
+    "The RSUs vest over three years if targets are met.",
+    "The RSUs vest over three years once the company is sold.",
+    "The RSUs vest over three years. The amount will be reduced by your sign-on bonus.",
+    "The RSUs vest over three years. That figure is still being negotiated.",
+    "The RSUs vest over three years. You can choose between this and cash.",
+    "The RSUs vest 60% in year one and 60% in year two.",
+    "You will also be granted RSUs worth $30,000, vesting over two years.",
+  ].map((vesting) => `${GRANT} ${vesting}`),
+])("leaves an unclear amount blank: %s", (text) => {
+  expect(stockIn(text)).toBeUndefined();
+});
+
+test("plain four-year letters aren't asked about", () => {
+  for (const vesting of ["The RSUs vest over four years.", ""]) {
+    const stock = stockIn(`${GRANT}\n${vesting}`);
+    expect(stock).toMatchObject({ value: "$90,000", answers: { grantYears: "4" } });
+    expect(stock).not.toHaveProperty("asks");
+  }
+});
+
+test("the years they typed are saved as theirs, starting even", () => {
+  const asked: Partial<Answers> = {
+    stock: 90_000,
+    stockUnit: "dollars",
+    vesting: null,
+    yearly: null,
+  };
+  const save = (grantYears: Answers["grantYears"], before = emptyRecord()) =>
+    confirm(before, { ...asked, grantYears }, { hasYears: true });
+  const grantIn = (record: ReturnType<typeof save>) => record.jobs[0]?.pay[0];
+  expect(read(save("3"))).toMatchObject({ stock: 90_000, grantYears: "3", vesting: null });
+  expect(grantIn(save("3"))).toMatchObject({
+    total: { source: "document" },
+    vesting: { source: "assumed" },
+  });
+  expect(grantIn(save("1"))).toMatchObject({
+    total: { source: "document" },
+    vesting: { source: "typed" },
+  });
+  // A split they had for another grant doesn't stay.
+  const own = confirm(emptyRecord(), {
+    stock: 50_000,
+    stockUnit: "dollars",
+    grantYears: "2",
+    vesting: "own",
+    yearly: [70, 30],
+  });
+  expect(read(save("5", own))).toMatchObject({ grantYears: "5", vesting: null, yearly: null });
+});

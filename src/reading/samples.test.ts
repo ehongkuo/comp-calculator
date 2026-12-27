@@ -786,7 +786,7 @@ const SAMPLES: [string, Truth][] = [
   ["We will pay a sign-on bonus of $20,000 to the agency that placed you.", {}],
   ["You will be granted 900 RSUs annually, each grant vesting over four years.", {}],
   ["You will receive $50,000 in RSUs at hire and $50,000 in RSUs after your first review.", {}],
-  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", {}],
+  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", { stock: "$120,000" }],
   ["Your stock grant is worth $120,000 at our hoped-for IPO price.", {}],
   [
     "You will be based in Omaha, Nebraska. Your team is based in Austin, Texas.",

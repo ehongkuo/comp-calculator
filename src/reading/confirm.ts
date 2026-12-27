@@ -5,9 +5,13 @@ type Saved = Parameters<typeof write>[1];
 
 /**
  * The record with the values someone confirmed, marked as read from a document. Everything else stays as it was.
- * `price` is what they typed, since shares are worth nothing here without one.
+ * `typed` is what they said themselves: a share price, since shares are worth nothing here without one, and a grant's years.
  */
-export function confirm(record: PayRecord, confirmed: Partial<Answers>, price?: number): PayRecord {
+export function confirm(
+  record: PayRecord,
+  confirmed: Partial<Answers>,
+  { price, hasYears = false }: { price?: number; hasYears?: boolean } = {},
+): PayRecord {
   const before = read(record);
   const changes: Partial<Answers> = { ...confirmed, ...(price != null && { price }) };
   // A tax rate and a city belong to their state.
@@ -23,14 +27,25 @@ export function confirm(record: PayRecord, confirmed: Partial<Answers>, price?: 
     after = { ...after, person: { ...person, choices: { ...person.choices, percent401k } } };
   }
   const marked = fromDocument(record, after) as PayRecord;
-  if (price == null) return marked;
+  if (price == null && !hasYears) return marked;
   const jobs = marked.jobs.map((job, i) =>
-    i > 0 || !job.sharePrice
+    i > 0
       ? job
-      : { ...job, sharePrice: { ...job.sharePrice, source: "typed" as const } },
+      : {
+          ...job,
+          ...(price != null &&
+            job.sharePrice && { sharePrice: { ...job.sharePrice, source: "typed" as const } }),
+          ...(hasYears && { pay: job.pay.map(withTypedYears) }),
+        },
   );
   return { ...marked, jobs };
 }
+
+/** How long a grant takes came from them, not the document. A split we assumed stays our guess. */
+const withTypedYears = (pay: PayRecord["jobs"][number]["pay"][number]) =>
+  "vesting" in pay && pay.vesting?.source === "document"
+    ? { ...pay, vesting: { ...pay.vesting, source: "typed" as const } }
+    : pay;
 
 /** `write` saves an answer as typed. Each one that's new came from the document instead. */
 function fromDocument(before: unknown, after: unknown): unknown {

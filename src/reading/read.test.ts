@@ -106,6 +106,9 @@ TX`;
   expect(get(text("$190,000.00"))).toEqual({ blank: ["salary", "state"] });
 });
 
+/** Whether it's read as four years without asking. */
+const isFour = (text: string) =>
+  readPay(linesOf(text)).found.some((f) => f.id === "stock" && !f.asks);
 const why = (text: string, id: string) =>
   readPay(linesOf(text)).blank.find((b) => b.id === id)?.why;
 
@@ -233,7 +236,7 @@ test("what an offer leaves unclear is blank, with the reason", () => {
     ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
-    ["RSUs: $90,000\nThe RSUs vest over three years.", "stock", /4 years/],
+    ["RSUs: $90,000\nHow the RSUs vest is confidential.", "stock", /4 years/],
     ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
@@ -498,7 +501,7 @@ test("shares are saved with the price they typed", () => {
   const after = confirm(
     emptyRecord(),
     { stock: 12_000, stockUnit: "shares", vesting: "later" },
-    40,
+    { price: 40 },
   );
   expect(read(after)).toMatchObject({
     stock: 12_000,
@@ -580,7 +583,7 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "They vest after four years.",
     "They vest in full on your fourth anniversary.",
   ])
-    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
+    expect(isFour(`${grant}\n${vesting}`), vesting).toBe(false);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
   expect(read(`${grant}\nThey vest over 48 months with a one-year cliff.`)).toMatchObject({
     value: "4,000 shares",
@@ -691,5 +694,5 @@ test("a share for each of four years in turn is a plain four-year grant", () => 
     "The RSUs vest 25% in the first quarter, 25% in the second quarter, 25% in the third quarter and 25% in the fourth quarter.",
     "The RSUs vest 25% in month one, 25% in month two, 25% in month three and 25% in month four.",
   ])
-    expect(get(`${grant} ${words}`), words).not.toHaveProperty("stock");
+    expect(isFour(`${grant} ${words}`), words).toBe(false);
 });

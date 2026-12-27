@@ -1,11 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dollars } from "../flow/words";
-import { type Answers, type Form, has, read } from "../homepage/answers";
+import { type Answers, type Form, GRANT_YEARS, has, read } from "../homepage/answers";
 import { parseNumber } from "../homepage/questions";
 import { answerText, share401k } from "../homepage/words";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm } from "./confirm";
-import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
+import {
+  type Doubt,
+  type Found,
+  type Id,
+  isUnsettled,
+  LABELS,
+  labelOf,
+  type Reading,
+} from "./found";
 import type { Line } from "./lines";
 import type { Trouble } from "./pdf";
 import { readAway } from "./readAway";
@@ -252,10 +260,11 @@ const FORMS: Record<Id, Form | null> = {
   hsa: "hsa",
   filing: "filing",
 };
+const isIn = (now: Answers, answers: Partial<Answers>) =>
+  Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
 /** What confirming this would take the place of. */
 function replaces({ id, answers }: Found, now: Answers): string | null {
-  const isSame = Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
-  if (isSame) return "Already in your pay";
+  if (isIn(now, answers)) return "Already in your pay";
   if (id === "vesting") return now.vesting && "Replaces the schedule you have now";
   if (id === "k401") {
     if (now.k401 == null) return null;
@@ -276,21 +285,42 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const now = useMemo(() => read(record), [record]);
   const [ticked, setTicked] = useState<Id[]>([]);
   const [price, setPrice] = useState("");
+  const [years, setYears] = useState("");
   const [isTried, setIsTried] = useState(false);
+  const yearsField = useRef<HTMLInputElement>(null);
   const priceField = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const chosen = found.filter((f) => ticked.includes(f.id));
-  const answers: Partial<Answers> = Object.assign({}, ...chosen.map((f) => f.answers));
+  const typedYears = GRANT_YEARS.find((n) => n === years.trim());
+  /** With the years they typed. A new grant starts as the same amount each year. The one they have keeps its split. */
+  const answersOf = (f: Found): Partial<Answers> => {
+    if (!f.asks) return f.answers;
+    const mine = { ...f.answers, grantYears: typedYears ?? null };
+    return isIn(now, mine) ? mine : { ...mine, vesting: null, yearly: null };
+  };
+  const answers: Partial<Answers> = Object.assign({}, ...chosen.map(answersOf));
+  const isYearsBad = !typedYears && chosen.some((f) => f.asks);
   const needsPrice = answers.stockUnit === "shares" && now.price == null;
   const typedPrice = parseNumber(price.replace("$", ""));
   const isPriceBad = needsPrice && !(typedPrice > 0 && typedPrice <= 1e6);
   const hasStock = answers.stock != null || now.stock != null;
 
+  /** An error goes once they start to fix it. */
+  const typing = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setIsTried(false);
+  };
   const add = () => {
     setIsTried(true);
+    if (isYearsBad) return yearsField.current?.focus();
     if (isPriceBad) return priceField.current?.focus();
-    payStore.update((latest) => confirm(latest, answers, needsPrice ? typedPrice : undefined));
+    payStore.update((latest) =>
+      confirm(latest, answers, {
+        ...(needsPrice && { price: typedPrice }),
+        hasYears: chosen.some((f) => f.asks),
+      }),
+    );
     props.onAdd(chosen.length);
   };
   return (
@@ -298,7 +328,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
       <p className="home-quiet">Tick the ones that are right. Only those are added to your pay.</p>
       <ul className="reader-found">
         {found.map((f) => {
-          const note = replaces(f, now);
+          const note = replaces({ ...f, answers: answersOf(f) }, now);
           const isWaiting = f.id === "vesting" && !hasStock;
           return (
             <li key={f.id}>
@@ -320,45 +350,43 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                   }
                 />
                 <span>
-                  <span>{LABELS[f.id]}</span>
+                  <span>{labelOf(f)}</span>
                   <b>{f.value}</b>
                 </span>
               </label>
               <div id={`${id}-${f.id}`}>
                 <q>{f.words}</q>
                 {f.how && <p>{f.how}</p>}
+                {f.asks && !ticked.includes(f.id) && (
+                  <p>Tick it to enter how many years it covers.</p>
+                )}
                 {note && <p>{note}</p>}
                 {isWaiting && <p>Tick the stock grant first.</p>}
               </div>
+              {f.asks && ticked.includes(f.id) && (
+                <Ask
+                  ref={yearsField}
+                  label="Years the grant covers"
+                  value={years}
+                  onChange={typing(setYears)}
+                  isBad={isTried && isYearsBad}
+                  hint="From 1 to 6. It starts as the same amount each year, and you can change that later."
+                  error="Enter a whole number of years, from 1 to 6."
+                  inputMode="numeric"
+                />
+              )}
               {f.id === "stock" && needsPrice && (
-                <div className="field">
-                  <label htmlFor={`${id}-price`}>Share price today</label>
-                  <div className="field-box" data-bad={(isTried && isPriceBad) || undefined}>
-                    <span aria-hidden="true">$</span>
-                    <input
-                      ref={priceField}
-                      id={`${id}-price`}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={price}
-                      aria-invalid={isTried && isPriceBad}
-                      aria-describedby={`${id}-price-help`}
-                      onChange={(e) => {
-                        setPrice(e.target.value);
-                        setIsTried(false);
-                      }}
-                    />
-                  </div>
-                  <p
-                    id={`${id}-price-help`}
-                    className={isTried && isPriceBad ? "field-error" : "field-hint"}
-                  >
-                    {isTried && isPriceBad
-                      ? "Enter a share price, like 50."
-                      : "Turns your shares into dollars."}
-                  </p>
-                </div>
+                <Ask
+                  ref={priceField}
+                  label="Share price today"
+                  before="$"
+                  value={price}
+                  onChange={typing(setPrice)}
+                  isBad={isTried && isPriceBad}
+                  hint="Turns your shares into dollars."
+                  error="Enter a share price, like 50."
+                  inputMode="decimal"
+                />
               )}
             </li>
           );
@@ -384,6 +412,43 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
         </button>
       </div>
     </>
+  );
+}
+
+/** Something only they can say, under the value that needs it. */
+function Ask(props: {
+  ref: Ref<HTMLInputElement>;
+  label: string;
+  before?: string;
+  value: string;
+  onChange: (value: string) => void;
+  isBad: boolean;
+  hint: string;
+  error: string;
+  inputMode: "numeric" | "decimal";
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <div className="field-box" data-bad={props.isBad || undefined}>
+        {props.before && <span aria-hidden="true">{props.before}</span>}
+        <input
+          ref={props.ref}
+          id={id}
+          type="text"
+          inputMode={props.inputMode}
+          autoComplete="off"
+          value={props.value}
+          aria-invalid={props.isBad}
+          aria-describedby={`${id}-help`}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      </div>
+      <p id={`${id}-help`} className={props.isBad ? "field-error" : "field-hint"}>
+        {props.isBad ? props.error : props.hint}
+      </p>
+    </div>
   );
 }
 

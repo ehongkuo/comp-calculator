@@ -3,23 +3,24 @@
 Optional, and off the main path. Someone picks a PDF or pastes its text, ticks each value that's right, and only those
 are saved, marked as from a `document`.
 
-| File          | Does                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `ReadPay.tsx` | The link on the home page. All that's in the first load                              |
-| `Reader.tsx`  | The panel: choose or paste, then check each value                                    |
-| `pdf.ts`      | A PDF's text as lines, using [PDF.js](https://mozilla.github.io/pdf.js/) in a worker |
-| `lines.ts`    | Lines, the words and numbers in one, and sentences                                   |
-| `table.ts`    | A paystub's tables, and which column each amount is in                               |
-| `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`     |
-| `offer.ts`    | What an offer letter says                                                            |
-| `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person   |
-| `places.ts`   | Which states some words name                                                         |
-| `money.ts`    | Signs of money that isn't US dollars                                                 |
-| `only.ts`     | Whether text is made only of known words, in one pass                                |
-| `readAway.ts` | Runs the reading in a worker (`read.worker.ts`), and stops it after 5 seconds        |
-| `year.ts`     | Signs that a year of pay isn't 12 plain months                                       |
-| `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                   |
-| `confirm.ts`  | Puts confirmed values in the record                                                  |
+| File          | Does                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `ReadPay.tsx` | The link on the home page. All that's in the first load                                |
+| `Reader.tsx`  | The panel: choose or paste, then check each value                                      |
+| `pdf.ts`      | A PDF's text as lines, using [PDF.js](https://mozilla.github.io/pdf.js/) in a worker   |
+| `lines.ts`    | Lines, the words and numbers in one, and sentences                                     |
+| `table.ts`    | A paystub's tables, and which column each amount is in                                 |
+| `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`       |
+| `offer.ts`    | What an offer letter says                                                              |
+| `grant.ts`    | Whether a grant is plainly four years, needs its years asked, or has a doubtful amount |
+| `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person     |
+| `places.ts`   | Which states some words name                                                           |
+| `money.ts`    | Signs of money that isn't US dollars                                                   |
+| `only.ts`     | Whether text is made only of known words, in one pass                                  |
+| `readAway.ts` | Runs the reading in a worker (`read.worker.ts`), and stops it after 5 seconds          |
+| `year.ts`     | Signs that a year of pay isn't 12 plain months                                         |
+| `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                     |
+| `confirm.ts`  | Puts confirmed values in the record                                                    |
 
 ## Rules
 
@@ -28,6 +29,9 @@ are saved, marked as from a `document`.
 - **Nothing is kept but what's ticked.** The file and its text live in the open panel and go when it closes.
 - **Nothing starts ticked,** and each value shows the document's own words and any sum we did.
 - **Blank beats wrong.** Two answers, "up to", an unclear column or an unusual schedule leaves it blank and says why.
+- **A grant that isn't plainly four years is asked about.** When its amount is certain, the person says how many years
+  it covers, and nothing is filled in for them. It starts even, and they can change that in the stock section. When
+  anything puts the amount in doubt, the grant stays blank.
 - **Only wording we know counts.** An amount in a letter is used when every word around it is on our lists, and a paystub
   line when its label is. A list of wording to refuse always misses some.
 - **A salary or a savings rate comes only from a full, ordinary paycheck:** regular pay, a whole pay period and nothing
