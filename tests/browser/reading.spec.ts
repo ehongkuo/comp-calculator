@@ -231,6 +231,46 @@ const paste = async (page: Page, text: string, ...names: string[]) => {
   await expect(dialog(page)).toHaveCount(0);
 };
 
+test("reads a start date, a 401(k) match and a stock purchase plan, and asks what they’ll put in", async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .getByLabel("Or paste its text")
+    .fill(
+      "Your base salary will be $120,000 per year.\nYour work location is Austin, Texas.\nYour start date is June 7, 2027.\nWe match 100% of the first 3% and 50% of the next 2% of salary you put in the 401(k).\nOur ESPP lets you buy company stock at a 10% discount.",
+    );
+  await button(page, "Read this text").click();
+  // There's no job to start without one.
+  await expect(box(page, "Start date")).toBeDisabled();
+  await expect(dialog(page)).toContainText("Counts once you put money in a 401(k).");
+  for (const name of [
+    "Yearly salary",
+    "State you work in",
+    "Start date",
+    "401(k) match",
+    "Stock purchase plan discount",
+  ])
+    await box(page, name).check();
+  await button(page, "Add 5 values").click();
+  const plan = page.getByLabel("Share of salary you’ll put in");
+  await expect(plan).toBeFocused();
+  await expect(dialog(page)).toContainText("Enter a percent, like 10.");
+  await expectSound(page);
+  await picture(page, "3-more");
+  await plan.fill("8");
+  await button(page, "Add 5 values").click();
+  await expect(dialog(page)).toHaveCount(0);
+  const { jobs, person } = JSON.parse((await saved(page)) ?? "");
+  expect(jobs[0].start).toEqual({ value: "2027-06-07", source: "document" });
+  expect(person.choices.stockPurchasePercent).toEqual({ value: 8, source: "typed" });
+  expect(jobs[0].pay.map((p: { kind: string }) => p.kind).sort()).toEqual([
+    "employerSavings",
+    "salary",
+    "stockPurchasePlan",
+  ]);
+});
+
 test("a document with no state shows a result before state tax, and asks for the state", async ({
   page,
 }) => {
