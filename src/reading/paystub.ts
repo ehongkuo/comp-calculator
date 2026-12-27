@@ -9,6 +9,7 @@ import { cellsOf, type Line } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
 import { CODE, statesIn } from "./places";
+import { isForeignStub } from "./standing";
 import { type Row, rowsOf } from "./table";
 import { hasOddYear } from "./year";
 
@@ -466,6 +467,9 @@ export function readPaystub(lines: Line[]): Reading {
   if (hasOtherMoney(whole))
     for (const id of ["salary", "afterTax", "hsa"] as const)
       if (findings.some((f) => f.id === id)) doubt(id, NOT_US);
+  if (isForeignStub(lines.map((l) => l.text)))
+    for (const id of ["salary", "k401", "afterTax", "hsa"] as const)
+      if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);
   return settle(findings, ["salary", "state"]);
 }
 

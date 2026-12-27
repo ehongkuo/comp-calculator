@@ -102,7 +102,7 @@ type Amount = {
   after: string;
 };
 const AMOUNT =
-  /(?:(?<![A-Z\d.,])(?:US)?\$ ?|\bUSD ?\$?|(?<=^[^:\d]{2,30}: ?)(?=\d{2,3}k\b))(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?: ?(k|m|thousand|million)\b)?(?![\d,]*\d)|(?<![\d.,$])(\d{1,3}(?:\.\d{1,3})?) ?(?:%|percent\b)|(?<![\d.,$])(\d{1,3}(?:,\d{3})+|\d+)(?= (?:\w+ ){0,2}?(?:shares|units|rsus?|restricted (?:stock|share))\b)/gi;
+  /(?:(?<![A-Z\d.,])(?:US)?\$ ?|\bUSD ?\$?|(?<=^[^:\d]{2,30}(?::| -) ?)(?=\d{2,3}k\b))(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?: ?(k|m|thousand|million)\b)?(?![\d,]*\d)|(?<![\d.,$])(\d{1,3}(?:\.\d{1,3})?) ?(?:%|percent\b)|(?<![\d.,$])(\d{1,3}(?:,\d{3})+|\d+)(?= (?:\w+ ){0,2}?(?:shares|units|rsus?|restricted (?:stock|share))\b)/gi;
 const OTHER_MONEY = /^ ?(?:CAD|AUD|NZD|SGD|HKD|C\$)/;
 // The only wordings we accept around an amount. A list of what to refuse would always miss some, and a wrong value is
 // worse than a blank one.

@@ -9,6 +9,11 @@ const foundIn = (text: string) =>
 
 const BLANK: Record<string, string[]> = {
   "words like ordinary layouts, that mean something else": [
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nCPP   170.00   1,700.00\nNet pay   2,300.00   23,000.00",
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nEI   50.00   500.00\nNet pay   2,300.00   23,000.00",
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nOntario tax   200.00   2,000.00\nNet pay   2,300.00   23,000.00",
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nRRSP   100.00   1,000.00\nNet pay   2,300.00   23,000.00",
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nYour T4 will be mailed in February.\nNet pay   2,300.00   23,000.00",
     "NOW HIRING: Site Analyst\nBase salary: $80,000 per year\nLocation: Dayton, Ohio",
     "Base salary: $80,000 per year\nApply online with a resume.",
     "Pay schedule: twice a month\nPaid June 15, 2027\nWhat you earned\nCommission ........ $4,125.00   (YTD $45,375.00)\nNet pay ........ $2,883.52   (YTD $31,718.72)",
@@ -405,6 +410,12 @@ test.each<[string, Record<string, string>]>([
   ["You will receive $3,500.00 semi-monthly, or $84,000 per year.", { salary: "$84,000" }],
   ["The company will pay you $91,250 per year in 26 equal installments.", { salary: "$91,250" }],
   ["Sign-on: $7,500 (first paycheck)", { signOn: "$7,500" }],
+  [
+    "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nMedicare   44.62   446.20\nNet pay   2,300.00   23,000.00",
+    { salary: "$80,000" },
+  ],
+  ["Base salary: $101,400\nWork site: Warsaw, IN", { salary: "$101,400", state: "Indiana" }],
+  ["Base - 107k\nSign on - 10k", { salary: "$107,000", signOn: "$10,000" }],
 ])("read: %s", (text, truth) => {
   expect(foundIn(text)).toEqual(truth);
 });

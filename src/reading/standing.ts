@@ -1,3 +1,6 @@
+import { STATES } from "../model/states";
+import { CODE } from "./places";
+
 // Whether a document can be gone by at all: a real one, still on, and settled. Any sign it isn't leaves everything blank.
 
 const PAPER =
@@ -274,12 +277,23 @@ export function isPayLater(statements: string[]): boolean {
 /** Signs a job is outside the US, where "$" can mean something else. Only used when no US state is given. */
 const ABROAD =
   /\b(?:Canada|Ontario|British Columbia|Alberta|Qu[ée]bec|Manitoba|Saskatchewan|Nova Scotia|Toronto|Vancouver|Montr[ée]al|Calgary|Ottawa|United Kingdom|UK|England|Scotland|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Poland|Warsaw|Switzerland|Zurich|Israel|Tel Aviv|India|Bangalore|Bengaluru|Hyderabad|Mumbai|Pune|Australia|Sydney|Melbourne|Brisbane|New Zealand|Auckland|Singapore|Hong Kong|Japan|Tokyo|Mexico City|Guadalajara|Brazil|Hamburg|Seoul|Korea|Taipei|Taiwan|Shanghai|Beijing|Shenzhen|China|Stockholm|Sweden|Copenhagen|Denmark|Oslo|Norway|Helsinki|Finland|Lisbon|Portugal|Milan|Italy|Vienna|Austria|Brussels|Belgium|Prague|Budapest|Hungary|Bucharest|Romania|Manila|Philippines|Dubai|Abu Dhabi|Kuala Lumpur|Malaysia|Jakarta|Indonesia|Bogot[áa]|Buenos Aires|Argentina|Chile|S[ãa]o Paulo|Cape Town|Johannesburg|South Africa|Nairobi|Lagos|Nigeria|Cairo|Istanbul|Bangkok|Thailand|Vietnam|Hanoi|Edinburgh|Chennai|Krak[óo]w|GmbH|Labour|T4 slip|KiwiSaver|Skilled Worker|superannuation|PAYE|National Insurance|CPP|Bermuda|Jamaica)\b|\b(?:Jamaican|Bermud(?:a|ian)|Bahamian|Barbadian|Trinidad(?:ian)?|Fijian|Namibian|Taiwan(?:ese)?|Belize|Cayman) dollars\b|\b(?:German|French|Dutch|British|Irish|Indian|Japanese|Korean|Canadian|Australian|Mexican|Spanish|Italian|Swiss|Polish|Swedish|Brazilian|Chinese|Israeli) (?:subsidiary|entity|payroll|tax(?:es)?|law|contract|labou?r|pension)\b|\b[a-z]+-denominated\b|, (?:ON|BC|AB|QC)\b/;
+/** "Warsaw, IN" and "Dublin, Ohio" are here. */
+const US_CITY = new RegExp(
+  `\\b[A-Z][\\w.]*(?: [A-Z][\\w.]*){0,2}, (?:${Object.values(STATES).join("|")}|${CODE})\\b`,
+  "g",
+);
+/** Taxes and savings only another country's paystub has. */
+const FOREIGN_STUB =
+  /\b(?:CPP2?|QPP|RRSP|EI (?:premiums?|contributions?|\$?\d)|T4|PAYE|KiwiSaver|HMRC|TFN)\b|(?:^|\t|[([|/,] ?)EI(?=\t|$|[ \])|/,])|\b(?:employment insurance|canada pension|national insurance|superannuation|provident fund|provincial tax)\b|\b(?:Ontario|Qu[ée]bec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland)\b/i;
+export const isForeignStub = (lines: string[]) => lines.some((l) => FOREIGN_STUB.test(l));
 /** Offices and colleagues elsewhere say nothing about where this job is. */
 const ELSEWHERE =
   /\b(?:travel\w*|visit\w*|trips?|colleagues|teammates|counterparts|(?:additional|other) (?:sites|offices|locations)|(?:sites|offices) in)\b/i;
 export const isAbroad = (statements: string[]) =>
   statements.some(
-    (s) => ABROAD.test(s) && !(ELSEWHERE.test(s) && !/\b(?:based|paid|pay|payroll)\b/i.test(s)),
+    (s) =>
+      ABROAD.test(s.replace(US_CITY, " ")) &&
+      !(ELSEWHERE.test(s) && !/\b(?:based|paid|pay|payroll)\b/i.test(s)),
   );
 
 /** An equity figure that's for one year, so it isn't the whole grant. */
