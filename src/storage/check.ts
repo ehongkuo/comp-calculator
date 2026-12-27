@@ -78,7 +78,13 @@ const pieces: { [K in Piece["kind"]]: Check<Extract<Piece, { kind: K }>> } = {
   employerSavings: shape({
     kind: oneOf("employerSavings"),
     id: text,
-    match401k: maybe(shape({ ratePercent: amount, limit: percentOrDollars })),
+    match401k: maybe(
+      shape({
+        ratePercent: amount,
+        limit: percentOrDollars,
+        next: maybe(shape({ ratePercent: amount, limit: percentOrDollars })),
+      }),
+    ),
     hsaYearly: maybe(amount),
   }),
   stockPurchasePlan: shape({

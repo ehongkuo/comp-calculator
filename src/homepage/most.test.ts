@@ -63,6 +63,11 @@ describe("the most allowed in 2027, by hand", () => {
     // Only 375,000 of pay is matched: half of 22,500 is 11,250.
     expect(saved({ salary: 500000, match: 50, matchLimit: 6 })).toEqual([25500, 38250, 4500]);
   });
+  test("a match with two steps uses up room for both", () => {
+    // All of 3% of 180,000 is 5,400, and half of the next 2% is 1,800.
+    const steps = { match: 100, matchLimit: 3, isNextMatchOpen: true, nextMatch: 50 };
+    expect(saved({ ...steps, nextMatchLimit: 2 })).toEqual([25500, 42300, 4500]);
+  });
   test("a smaller 401(k) leaves more room for after-tax money", () => {
     // 10% of 180,000 is 18,000, and 75,000 less that is 57,000.
     expect(contributions(change(emptyRecord(), { ...base, k401: 10, afterTax: "max" })).mega).toBe(

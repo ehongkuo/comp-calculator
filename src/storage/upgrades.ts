@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 4;
+export const VERSION = 5;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -27,6 +27,18 @@ export const UPGRADES: Record<number, Upgrade> = {
   }),
   // Savings can be "max" as well as an amount. Amounts mean what they did.
   3: (older) => older,
+  // An employer match gained a second step. No one has given one yet.
+  4: (older) => ({
+    ...older,
+    jobs: each(older.jobs, (job) => ({
+      ...job,
+      pay: each(job.pay, (piece) =>
+        piece.kind === "employerSavings"
+          ? { ...piece, match401k: inside(piece.match401k, (match) => ({ next: null, ...match })) }
+          : piece,
+      ),
+    })),
+  }),
 };
 
 type Details = Record<string, unknown>;
