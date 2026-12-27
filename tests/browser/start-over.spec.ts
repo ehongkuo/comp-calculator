@@ -112,12 +112,26 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   await expect(page.getByRole("slider")).toHaveValue("-30");
   await picture(page, "4-view-undone");
 
+  // The month they picked comes back too.
+  await button(page, "Each month").click();
+  if (isPhone) await button(page, "Next month").click();
+  else await page.getByRole("button", { name: /^February:/ }).click();
+  const month = await look();
+  expect(month.controls).not.toBe(before.controls);
+  await button(page, "Start over").click();
+  await expect(sample(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Each month" })).toHaveCount(0);
+  await button(page, "Undo").click();
+  await expect.poll(look).toEqual(month);
+  await expect(page.locator(".flow-totals")).toContainText("in February");
+
   // A new start doesn't take the old view with it.
   await button(page, "Start over").click();
   await salary(page).fill("150000");
   await page.getByLabel("State you work in").selectOption("CA");
   await expect(page.locator("details[open]")).toHaveCount(0);
-  expect((await look()).controls).not.toBe(before.controls);
+  expect((await look()).controls).not.toBe(month.controls);
+  await expect(page.getByRole("region", { name: "Each month" })).toHaveCount(0);
 });
 
 /** Everything back as `enter` left it. */

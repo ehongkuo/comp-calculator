@@ -1,6 +1,13 @@
 import type { PartId } from "../flow/flow";
-import { dollars, stateName } from "../flow/words";
-import { type Answers, asksCity, type Form, needsRate, USUAL_YEARS } from "./answers";
+import { dollars, MONTHS, stateName } from "../flow/words";
+import {
+  type Answers,
+  asksCity,
+  type Form,
+  needsRate,
+  type StockEvery,
+  USUAL_YEARS,
+} from "./answers";
 import { showNumber } from "./questions";
 
 /** Each group's name in the list of answers, and as a heading. */
@@ -9,6 +16,11 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
   state: { name: "State" },
   bonus: { name: "Bonus", intro: "Cash paid once a year, on top of salary." },
   stock: { name: "Stock", intro: "Shares your employer gives you over time, also called RSUs." },
+  stockDates: {
+    name: "Stock arrives",
+    title: "When stock arrives",
+    intro: "A grant arrives a part at a time, and each part is taxed when it does.",
+  },
   signOn: { name: "Sign-on cash", intro: "One-time cash for joining or moving." },
   k401: { name: "401(k)", intro: "Retirement savings that come out of your paycheck." },
   match: {
@@ -72,6 +84,7 @@ export const PART_OF: Record<Form, PartId | null> = {
   state: "state",
   bonus: "bonus",
   stock: "vesting",
+  stockDates: "vesting",
   signOn: "oneTimeCash",
   k401: "k401",
   match: "match",
@@ -85,6 +98,12 @@ export const PART_OF: Record<Form, PartId | null> = {
   shortfall: "fromSavings",
 };
 
+const OFTEN: Record<StockEvery, string> = {
+  1: "Every month",
+  3: "Every 3 months",
+  6: "Every 6 months",
+  12: "Once a year",
+};
 /** " over 3 years". Blank for a schedule longer than we ask about. */
 export const overYears = (years: Answers["grantYears"]) =>
   years ? ` over ${years} ${years === "1" ? "year" : "years"}` : "";
@@ -105,11 +124,17 @@ export function answerText(form: Form, a: Answers): string {
         (a.rate != null && needsRate(a.state) ? `, ${showNumber(a.rate, 3)}%` : "")
       );
     case "bonus":
-      return a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0);
+      return `${a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0)}${a.bonusMonth ? ` in ${MONTHS[Number(a.bonusMonth) - 1]}` : ""}`;
     case "stock": {
       const amount =
         a.stockUnit === "shares" ? `${showNumber(a.stock)} shares` : dollars(a.stock ?? 0);
       return a.grantYears === USUAL_YEARS ? amount : `${amount}${overYears(a.grantYears)}`;
+    }
+    case "stockDates": {
+      const often = a.stockEvery && OFTEN[a.stockEvery];
+      if (a.stockEvery === "12" || !a.stockWaits) return often ?? "";
+      const waits = a.stockWaits === "yes" ? "first year waits" : "from the start";
+      return often ? `${often}, ${waits}` : `${waits[0]?.toUpperCase()}${waits.slice(1)}`;
     }
     case "signOn":
       return dollars(a.signOn ?? 0);

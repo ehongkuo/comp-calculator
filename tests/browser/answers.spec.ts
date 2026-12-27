@@ -638,7 +638,7 @@ test("the three totals follow the year, the time period and the share price", as
   expect(month[0]).toBe(18670);
   await button(page, "Yearly").click();
   await expect(total(page, "Total pay")).toContainText("$224,000 a year");
-  await button(page, "Monthly").click();
+  await button(page, "Average month").click();
   await page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 2" }).click();
   await expect(total(page, "Total pay")).toContainText("$16,670");
   await page.getByRole("button", { name: isPhone(page) ? "Previous year" : "Year 1" }).click();
@@ -838,7 +838,7 @@ test("the title and time period stay on screen, and never cover what Tab reaches
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    for (const pinned of [page.getByRole("heading", { level: 1 }), button(page, "Monthly")])
+    for (const pinned of [page.getByRole("heading", { level: 1 }), button(page, "Average month")])
       if (stays) await expect(pinned).toBeInViewport({ ratio: 1 });
       else await expect(pinned).not.toBeInViewport();
     if (!stays && width < 1040) continue;

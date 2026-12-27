@@ -680,6 +680,11 @@
     padding: 0 var(--space-8);
   }
 
+  /* Three choices take a row of their own. */
+  .money-flow .flow-period:has(button:nth-child(3)) {
+    margin-left: 0;
+  }
+
   .money-flow-detail {
     min-height: 0;
   }

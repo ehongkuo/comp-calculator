@@ -309,6 +309,10 @@
   position: relative;
 }
 
+.field-choice :where([data-row]) label:nth-child(n + 8):last-child {
+  grid-column: 1 / -1;
+}
+
 .field-units b {
   display: grid;
   min-width: 46px;

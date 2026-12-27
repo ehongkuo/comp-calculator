@@ -19,6 +19,8 @@ const place = (state: string, rate: number | null, start: string | null): Place 
 const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), start: null };
 const grant = (id: string, price: number | null, year = 1): Piece => ({
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id,
   total: typed({ unit: "dollars", amount: 60000 }),
   grantPrice: price == null ? null : typed(price),
@@ -584,6 +586,8 @@ describe("when a move makes the day something is paid matter", () => {
   };
   const stock = (months: number[], amount = 250000): Piece => ({
     kind: "stockGrant",
+    everyMonths: null,
+    firstYearWaits: null,
     id: "stock",
     total: typed({ unit: "dollars", amount }),
     grantPrice: null,
@@ -597,7 +601,9 @@ describe("when a move makes the day something is paid matter", () => {
   const moving = (pay: Piece[], places: Place[], start = "2026-09-01") =>
     job({ start: typed(start), places, pay: [salary, ...pay] });
   const timed = (what: Job, year: Year | undefined, who = person) =>
-    guesses(who, what, year as Year).flatMap((g) => (g.asks && !g.asks.topic ? [g.text] : []));
+    guesses(who, what, year as Year).flatMap((g) =>
+      g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.text] : [],
+    );
   const BONUS = "your bonus is paid at the start of March";
   const AT_END = "all of this year’s stock arrives at the end of the year";
 

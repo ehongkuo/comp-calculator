@@ -1,4 +1,4 @@
-import { stateName } from "../flow/words";
+import { MONTHS, stateName } from "../flow/words";
 import { evenly } from "../model/schedule";
 import { STATES } from "../model/states";
 import {
@@ -178,6 +178,45 @@ const QUESTIONS: Record<
         },
       ],
     },
+  }),
+  bonusMonth: (a) => ({
+    kind: "choice",
+    id: "bonusMonth",
+    label: "Month it’s paid",
+    isRow: true,
+    options: [
+      ...MONTHS.map((name, i) => ({ value: `${i + 1}`, name: name.slice(0, 3) })),
+      NOT_SURE,
+    ],
+    hint: a.bonusMonth ? undefined : "We’ll assume March.",
+  }),
+  stockEvery: (a) => ({
+    kind: "choice",
+    id: "stockEvery",
+    label: "How often stock arrives",
+    options: [
+      { value: "1", name: "Every month" },
+      { value: "3", name: "Every 3 months" },
+      { value: "6", name: "Every 6 months" },
+      { value: "12", name: "Once a year" },
+      NOT_SURE,
+    ],
+    hint: a.stockEvery ? undefined : "We’ll assume every 3 months.",
+  }),
+  stockWaits: (a) => ({
+    kind: "choice",
+    id: "stockWaits",
+    label: "Does the first year’s stock wait until that year ends?",
+    options: [
+      { value: "yes", name: "Yes, it all waits" },
+      { value: "no", name: "No, it arrives along the way" },
+      NOT_SURE,
+    ],
+    hint: a.stockWaits
+      ? undefined
+      : a.grantYears === "1" || a.vesting === "front"
+        ? "We’ll assume it doesn’t."
+        : "We’ll assume it does, as most grants do.",
   }),
   stock: (a, saved) => ({
     kind: "number",
@@ -405,7 +444,12 @@ const ids = (form: Form | "basics", a: Answers): (keyof typeof QUESTIONS)[] =>
     basics: ["salary" as const, "state" as const, ...aboutState(a.state)],
     salary: ["salary" as const],
     state: ["state" as const, ...aboutState(a.state)],
-    bonus: ["bonus" as const],
+    bonus: ["bonus" as const, "bonusMonth" as const],
+    stockDates: [
+      "stockEvery" as const,
+      // Once a year is always as a year ends.
+      ...(a.stockEvery === "12" ? [] : ["stockWaits" as const]),
+    ],
     stock: [
       "stock" as const,
       ...(a.stockUnit === "shares" ? ["price" as const] : []),

@@ -25,6 +25,7 @@ import {
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
+import { toMonths } from "./months";
 import { sampleJob, samplePerson } from "./sample";
 
 // Every number here is made up.
@@ -72,6 +73,8 @@ function build(p: Package): [Person, Job] {
       ? [
           {
             kind: "stockGrant" as const,
+            everyMonths: null,
+            firstYearWaits: null,
             id: "grant",
             total: typed({ unit: "dollars" as const, amount: p.stock }),
             grantPrice: typed(40),
@@ -161,7 +164,8 @@ function expectBalanced(flow: Flow, where: string) {
 
 /** Each month balances, and the 12 of them with the tax-time amount are the year. */
 function expectMonths(year: Year, where: string) {
-  const { months, flow } = year;
+  const { flow } = year;
+  const months = toMonths(year);
   expect(months).toHaveLength(12);
   let worst = 0;
   const same = (a: number, b: number) => {
@@ -642,9 +646,9 @@ test("the scale has room for every price below the highest one", () => {
       return result.years;
     };
     for (const highest of [0, max]) {
-      const most = scaleFor([at(0), at(highest), at(min)].flat());
+      const most = scaleFor([at(0), at(highest), at(min)].flat().map((y) => y.flow));
       for (let change = min; change <= highest; change += 5) {
-        const needed = scaleFor(at(change));
+        const needed = scaleFor(at(change).map((y) => y.flow));
         expect(needed.tallest).toBeLessThanOrEqual(most.tallest + 1);
         expect(needed.longest).toBeLessThanOrEqual(most.longest + 1);
       }

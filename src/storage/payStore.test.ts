@@ -40,6 +40,8 @@ const job: Job = {
     },
     {
       kind: "stockGrant",
+      everyMonths: null,
+      firstYearWaits: null,
       id: "d",
       total: typed({ unit: "dollars", amount: 200000 }),
       grantPrice: null,
@@ -335,6 +337,26 @@ test("an older version upgrades step by step without losing anything", () => {
   store.update((r) => ({ ...r }));
   expect(JSON.parse(b.text() ?? "")).toEqual({ version: 3, ...upgraded });
   expect(open().get().record).toEqual(upgraded);
+});
+
+test("a complete version 4 record gains when stock arrives, with nothing said about it yet", () => {
+  const jobs = record.jobs.map((j) => ({
+    ...j,
+    pay: j.pay.map((p) => {
+      if (p.kind !== "stockGrant") return p;
+      const { everyMonths: _, firstYearWaits: __, ...older } = p;
+      return older;
+    }),
+  }));
+  const older = saved(4, { ...record, jobs, extra: "kept" });
+  expect(older).not.toContain("everyMonths");
+  const b = browser(older);
+  expect(b.open().get()).toEqual({
+    record: { ...record, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  expect(b.text()).toBe(older);
 });
 
 /** Records before version 3 didn't say what happens to stock plan shares. */

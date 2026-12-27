@@ -32,6 +32,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
+import { monthsDiffer } from "./monthsDiffer";
 import { type Last, tell } from "./story";
 import { Totals } from "./Totals";
 import { useMotion } from "./useMotion";
@@ -86,6 +87,8 @@ export type View = {
   /** 1 is the first year of the job, and 0 is the calendar year before it in the list, when there is one. */
   year: number;
   period: Period;
+  /** The month they picked, 0 to 11. Null for the one that's most like the others. */
+  month: number | null;
   choseBars: boolean;
   /** The highest share price they tried, in percent, which the picture has room for. */
   highest: number;
@@ -97,6 +100,7 @@ type Section = "table" | "how";
 const START: View = {
   year: 1,
   period: "month",
+  month: null,
   choseBars: false,
   highest: 0,
   showsAllGuesses: false,
@@ -140,11 +144,22 @@ const problemsIn = (person: Person, job: Job) => {
   return years.ok ? [] : years.problems;
 };
 
+/** The month by month view. Most visits never open it, so it loads when someone does. */
+let byMonth: typeof import("./monthView") | null = null;
+const loadByMonth = async () => {
+  try {
+    byMonth ??= await import("./monthView");
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
 function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
   const { person, job, named, edit, base, missing } = props;
   const [view, setView] = useState(edit?.startView ?? START);
-  const { year: chosenYear, period, choseBars, highest } = view;
+  const { year: chosenYear, choseBars, highest } = view;
   const look = (changes: Partial<View>) => setView((view) => ({ ...view, ...changes }));
   const onView = edit?.onView;
   useLayoutEffect(() => onView?.(view), [onView, view]);
@@ -164,6 +179,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
+  const [hasFailed, setFailed] = useState(false);
+  const hasMonths = useMemo(() => monthsDiffer(base), [base]);
+  const period = view.period === "oneMonth" && !(hasMonths && byMonth) ? "month" : view.period;
+  const isByMonth = period === "oneMonth";
   const [years, scale] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
@@ -172,11 +191,25 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     // Room for the highest price so far, so nothing rescales between years or as the price falls.
     // Falling can mean drawing more from savings, so there's room for the lowest price too.
     const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
-    return [at(price), scaleFor(all)];
-  }, [person, job, base, hasStock, price, highest]);
+    const flows =
+      isByMonth && byMonth
+        ? all.flatMap(byMonth.toMonths).map((m) => m.flow)
+        : all.map((y) => y.flow);
+    return [at(price), scaleFor(flows)];
+  }, [person, job, base, hasStock, price, highest, isByMonth]);
   const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
   const [year, before] = [years[at] as Year, base[at] as Year];
-  const { flow } = year;
+  const months = useMemo(
+    () =>
+      isByMonth && byMonth
+        ? byMonth.monthSums(year, byMonth.monthNames(job, year, at + first))
+        : null,
+    [job, year, at, first, isByMonth],
+  );
+  const picked = months && byMonth ? (view.month ?? byMonth.normalMonth(months)) : null;
+  const month = (months && picked != null && months[picked]?.name) || null;
+  /** The year's, or the month's they picked. */
+  const flow = (picked != null && byMonth?.toMonths(year)[picked]?.flow) || year.flow;
 
   const { picture, animate, stop } = useMotion({ flow, ...scale });
   // An answer changed, so move there from what was last drawn.
@@ -209,22 +242,26 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     [person, job, at, first, price, year.isCalendar],
   );
   const was = without && (without[at] ?? without.at(-1));
-  const story = tell({
+  const told = tell({
     person,
     job: missing ? named : job,
     year,
-    now: shown,
-    period,
+    now: picked == null ? shown : amounts(year.flow, "month"),
+    period: picked == null ? period : "month",
     price:
       price && (edit?.isPriceLatest ?? true)
-        ? { change: price, was: amounts(before.flow, period) }
+        ? { change: price, was: amounts(before.flow, period === "year" ? "year" : "month") }
         : null,
-    last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
+    last:
+      last && was
+        ? { added: last.added, was: amounts(was.flow, period === "year" ? "year" : "month") }
+        : null,
     next,
     missing,
   });
+  const story = months && byMonth ? byMonth.tellMonths(months) : told;
 
-  const guessed = guesses(person, job, year);
+  const guessed = guesses(person, job, year, period);
   const estimated = estimates(guessed);
   // The totals just above mark the same taxes, and take-home cash, so the flow doesn't say it again.
   const marks = Object.fromEntries(
@@ -243,7 +280,9 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
   /** Bars are all that fits on phones. Wider screens can choose. */
   const isBars = isPhone || choseBars;
-  const about = selected ? explain(selected, { job, year, shown, period, person, whose }) : null;
+  const about = selected
+    ? explain(selected, { job, year: { ...year, flow }, shown, period, person, whose })
+    : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {
@@ -293,7 +332,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         <h2 id="money-flow-title">{isSample ? sampleTitle(job) : story.title}</h2>
         <p className="money-flow-quiet">
           {isSample
-            ? `Made-up numbers for year 1, per month, at ${priceText(year.prices, 0)} a share.`
+            ? `Made-up numbers for an average month of year 1, at ${priceText(year.prices, 0)} a share.`
             : story.text}
         </p>
       </div>
@@ -301,6 +340,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         flow={flow}
         shown={shown}
         period={period}
+        month={month}
         marks={estimated}
         missing={missing}
         note={isSample ? null : story.note}
@@ -323,14 +363,33 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           )}
           <PeriodSwitch
             period={period}
-            onChange={(next) => {
+            hasMonths={hasMonths}
+            onChange={async (next) => {
+              const isLoaded = next !== "oneMonth" || (await loadByMonth());
+              setFailed(!isLoaded);
+              if (!isLoaded) return;
               stop();
               look({ period: next });
             }}
           />
         </div>
       )}
+      <p role="status" className="money-flow-quiet">
+        {hasFailed && "That didn’t load. Check your connection and try again."}
+      </p>
       {!isSample && <YearDates job={job} year={year} number={at + first} />}
+      {picked != null && months && byMonth && size && (
+        <byMonth.Months
+          months={months}
+          at={picked}
+          sum={byMonth.yearSum(year, months)}
+          isPhone={isPhone}
+          onChange={(next) => {
+            animate();
+            look({ month: next });
+          }}
+        />
+      )}
       <div ref={ref}>
         {/* The slider sits below the bars and above the diagram. The picture is what moves, so the slider
             keeps keyboard focus when a turned or resized screen switches between them. */}
@@ -376,14 +435,17 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       {limit && <p className="money-flow-quiet">{limit}</p>}
       <details {...section("table")}>
         <summary>See these numbers as a table</summary>
-        <Table flow={flow} period={period} />
+        {months && byMonth && (
+          <byMonth.MonthTable months={months} sum={byMonth.yearSum(year, months)} />
+        )}
+        <Table flow={flow} period={period} month={month} />
       </details>
       <details ref={how} {...section("how")}>
         <summary>How we worked this out</summary>
         <ul>
           {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
           {missing && <li>State tax isn’t in these numbers yet.</li>}
-          {notes(job, year).map((n) => (
+          {[...((months && byMonth?.monthNotes(job, year)) ?? []), ...notes(job, year)].map((n) => (
             <li key={n}>{n}</li>
           ))}
         </ul>
@@ -392,14 +454,14 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         text={
           selected
             ? `${label(selected, flow)}: ${about}`
-            : `${yearName(years, at)}. ${label("cash", flow)} ${dollars(shown.cash)}, taxes ${dollars(shown.taxes)}, ${per(period)}.`
+            : `${yearName(years, at)}${month ? `, ${month}` : ""}. ${label("cash", flow)} ${dollars(shown.cash)}, taxes ${dollars(shown.taxes)}, ${per(period)}.`
         }
       />
     </section>
   );
 }
 
-function Table({ flow, period }: { flow: Flow; period: Period }) {
+function Table({ flow, period, month }: { flow: Flow; period: Period; month: string | null }) {
   const shown = amounts(flow, period);
   const group = (ids: PartId[], total: string) => (
     <tbody>
@@ -411,7 +473,7 @@ function Table({ flow, period }: { flow: Flow; period: Period }) {
       ))}
       <tr>
         <th scope="row">
-          {total}, {per(period)}
+          {total}, {month ?? per(period)}
         </th>
         <td>{dollars(shown.total)}</td>
       </tr>

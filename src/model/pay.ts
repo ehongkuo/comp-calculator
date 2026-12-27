@@ -90,6 +90,10 @@ export type StockGrant = {
   start: Value<IsoDate> | null;
   /** Counted from the start of the grant. */
   vesting: Value<Step[]>;
+  /** How many months apart shares arrive: 1, 3, 6 or 12. `vesting` follows it. null means `vesting` guesses it. */
+  everyMonths: Value<number> | null;
+  /** Whether the first year's shares all wait until that year ends. The same goes for null. */
+  firstYearWaits: Value<boolean> | null;
 };
 
 export type EmployerSavings = {

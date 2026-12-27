@@ -39,8 +39,8 @@ const full = () =>
   build(
     ["salary", { salary: 150000 }],
     ["state", { state: "CA" }],
-    ["bonus", { bonus: 12 }],
-    ["stock", { stock: 240000, vesting: "later" }],
+    ["bonus", { bonus: 12, bonusMonth: "9" }],
+    ["stock", { stock: 240000, vesting: "later", stockEvery: "1", stockWaits: "no" }],
     ["stock", { price: 60, grantPrice: 40 }],
     ["sales", { sales: "sellAll" }],
     ["signOn", { signOn: 20000, paid: "split" }],
@@ -62,11 +62,14 @@ test("every answer reads back as it was given, in a record the app can save and 
     city: null,
     bonus: 12,
     bonusUnit: "percent",
+    bonusMonth: "9",
     stock: 240000,
     stockUnit: "dollars",
     grantYears: "4",
     vesting: "later",
     yearly: null,
+    stockEvery: "1",
+    stockWaits: "no",
     price: 60,
     grantPrice: 40,
     sales: "sellAll",
@@ -138,6 +141,42 @@ test("a missing amount never takes a piece away", () => {
   expect(change(record, "stock", { stock: null, vesting: "front" })).toBe(record);
   expect(change(record, "bonus", { bonus: null })).toBe(record);
   expect(change(record, "signOn", { signOn: null, paid: null })).toBe(record);
+});
+
+describe("when stock arrives", () => {
+  const start = build(["salary", { salary: 180000 }], ["state", { state: "TX" }]);
+  const months = (changes: Partial<Answers>) => {
+    const after = change(start, "stock", { stock: 80000, ...changes });
+    const grant = after.jobs[0]?.pay.find((p) => p.kind === "stockGrant");
+    return [grant?.vesting.value.map((s) => s.monthsAfterStart).slice(0, 4), grant?.vesting.source];
+  };
+  test("follows how often, and whether the first year waits", () => {
+    expect(months({})).toEqual([[12, 15, 18, 21], "assumed"]);
+    expect(months({ stockEvery: "6" })).toEqual([[12, 18, 24, 30], "assumed"]);
+    expect(months({ stockWaits: "no" })).toEqual([[3, 6, 9, 12], "assumed"]);
+    expect(months({ stockEvery: "1", stockWaits: "no", vesting: "even" })).toEqual([
+      [1, 2, 3, 4],
+      "typed",
+    ]);
+    expect(months({ stockEvery: "12", vesting: "later" })).toEqual([[12, 24, 36, 48], "typed"]);
+  });
+  test("keeps how much arrives each year, and never says more than they did", () => {
+    const front = change(start, "stock", { stock: 80000, vesting: "front" });
+    const often = change(front, "stock", { stockEvery: "6", stockWaits: "yes" });
+    expect(read(often)).toMatchObject({ vesting: "front", stockEvery: "6", stockWaits: "yes" });
+    expect(change(often, "stock", { stockEvery: null, stockWaits: null })).toEqual(front);
+    const own = change(often, "stock", { vesting: "own", yearly: [10, 20, 30, 40] });
+    expect(read(own)).toMatchObject({ yearly: [10, 20, 30, 40], stockEvery: "6" });
+    expect(isPayRecord(own)).toBe(true);
+  });
+});
+
+test("the bonus month is saved as an answer, and 'Not sure' goes back to our guess", () => {
+  const record = build(["bonus", { bonus: 10, bonusMonth: "9" }]);
+  expect(record.jobs[0]?.pay[0]).toMatchObject({ paidInMonth: { value: 9, source: "typed" } });
+  expect(change(record, "bonus", { bonusMonth: null }).jobs[0]?.pay[0]).toMatchObject({
+    paidInMonth: null,
+  });
 });
 
 test("a schedule we have no name for is kept", () => {

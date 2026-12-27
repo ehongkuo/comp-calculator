@@ -9,7 +9,7 @@ import {
 } from "../math/fromPay";
 import { monthsInto } from "../math/places";
 import type { CashPayment, PayInput } from "../math/types";
-import { addMonths, monthOf, yearOf } from "../math/util";
+import { addMonths, yearOf } from "../math/util";
 import type { IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
 import { yearsIn } from "../model/schedule";
 
@@ -70,17 +70,10 @@ const NOT_PAY: PartId[] = ["fromSavings", "setAside"];
 export const income = (flow: Flow) =>
   sum(INS.filter((id) => !NOT_PAY.includes(id)).map((id) => flow.parts[id]));
 
-/** One month as it really goes, with the tax withheld in it instead of a twelfth of the year's. */
-export type Month = {
-  flow: Flow;
-  /** Money that reaches the bank account. */
-  cash: number;
-};
-
 export type Year = {
   flow: Flow;
-  /** The year's 12 months. Their cash, less `atTaxTime`, is the year's take-home cash. */
-  months: Month[];
+  /** What `months.ts` makes the year's 12 months from. Their cash, less `atTaxTime`, is the year's take-home cash. */
+  behind: { pay: PayYear; payments: CashPayment[]; monthlySpending: number };
   /** Tax still owed when filing, because too little was withheld. Below 0, it's money back. */
   atTaxTime: number;
   /** Whose tax rules it uses. */
@@ -96,8 +89,11 @@ export type Year = {
   payrollStates: string[];
   /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
   datesMatter: boolean;
-  /** When this year's stock is counted. A date is the first of it, in a year before any arrives. Null for no stock. */
-  stockArrives: "yearEnd" | "every3Months" | IsoDate | null;
+  /**
+   * Our guess at when this year's stock arrives. A date is the first of it, in a year before any arrives. Null for no
+   * stock, or once they've said.
+   */
+  stockArrives: "yearEnd" | "along" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** In a real year, what's behind "max" there. `hsaMonths` is null without it. */
@@ -141,7 +137,11 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
-      months: toMonths(pay, input.cashPayments ?? [], (yearlySpending ?? 0) / 12),
+      behind: {
+        pay,
+        payments: input.cashPayments ?? [],
+        monthlySpending: (yearlySpending ?? 0) / 12,
+      },
       atTaxTime: pay.taxBalance,
       taxYear: isCalendar ? calendar : TAX_YEAR,
       isCalendar,
@@ -150,7 +150,9 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       places: translated.places,
       earnedBefore: translated.earnedBefore,
       datesMatter: datesMatter(translated.input),
-      stockArrives: stockArrives(job, translated.input, isCalendar),
+      stockArrives: isStockGuessed(job, year < 2)
+        ? stockArrives(job, translated.input, isCalendar)
+        : null,
       limited: LIMITED.flatMap(([warning, id]) =>
         pay.warnings.some((w) => w.startsWith(`${warning} capped at`)) ? [id] : [],
       ),
@@ -241,11 +243,20 @@ function datesMatter(input: PayInput): boolean {
   });
 }
 
+/** The first year's stock can wait until that year ends, so it's a question of its own. */
+const isStockGuessed = (job: Job, isFirstYear: boolean) =>
+  job.pay.some(
+    (p) =>
+      p.kind === "stockGrant" &&
+      (!p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.firstYearWaits)),
+  );
 /** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
 function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {
   const months = grants.flatMap((g) => (g.steps ?? []).map((s) => s.elapsed));
   if (months.length) {
     if (!isCalendar && months.every((m) => m === 12)) return "yearEnd";
+    // They've said how often, so what's left to guess is whether it waits.
+    if (job.pay.some((p) => p.kind === "stockGrant" && p.everyMonths)) return "along";
     return months.every((m) => m % 3 === 0) ? "every3Months" : null;
   }
   const first = job.pay.flatMap((p) =>
@@ -299,12 +310,11 @@ function sharePrices(job: Job, { grants }: PayInput): number[] {
 export const PRICE_RANGE = { min: -80, max: 100 };
 
 export type Scale = { tallest: number; longest: number };
-/** The values that fill the diagram's height and the longest bar, with room for all of these years. */
-export function scaleFor(years: Year[]): Scale {
-  const flows = years.map((y) => y.flow);
+/** The values that fill the diagram's height and the longest bar, with room for all of these years or months. */
+export function scaleFor(flows: Flow[]): Scale {
   const ids = [...INS, ...OUTS, "taxes" as const];
   return {
-    tallest: Math.max(...flows.map((f) => income(f) + f.parts.fromSavings)),
+    tallest: Math.max(...flows.map((f) => income(f) + sum(NOT_PAY.map((id) => f.parts[id])))),
     longest: Math.max(...flows.flatMap((f) => ids.map((id) => f.parts[id]))),
   };
 }
@@ -426,57 +436,8 @@ export function toFlow(
   return connect(parts, sold, stockTax);
 }
 
-/**
- * The year's months, each with what's paid and withheld in it. A stock plan sets money aside from every paycheck, and
- * it comes back in the month the plan buys.
- */
-export function toMonths(pay: PayYear, payments: CashPayment[], spending: number): Month[] {
-  return pay.months.map((m) => {
-    const isIn = (date: IsoDate) => yearOf(date) === pay.year && monthOf(date) === m.month;
-    const checks = pay.paychecks.filter((p) => isIn(p.date));
-    const paid = (key: "traditional" | "roth" | "mega" | "hsa") => sum(checks.map((p) => p[key]));
-    const once = payments.filter((p) => p.isOneTime && isIn(p.date));
-    const oneTimeCash = Math.min(m.bonus, sum(once.map((p) => p.amount)));
-    const bought = pay.espp.lots.filter((x) => isIn(x.purchaseDate));
-    const spent = sum(bought.map((x) => x.cost)) + m.esppRefund;
-    const planShares = sum(bought.map((x) => (x.held ? x.shares * x.purchasePrice : 0)));
-    const left = m.bankCash - spending;
-    const sold = m.rsuCash + m.rsuSellToCover;
-    const parts: Flow["parts"] = {
-      salary: m.salary,
-      bonus: m.bonus - oneTimeCash,
-      oneTimeCash,
-      earlierJob: m.earnedElsewhere,
-      otherIncome: m.spouseIncome + m.otherIncome,
-      fromSavings: Math.max(0, -left),
-      setAside: Math.max(0, spent - m.esppContributions),
-      purchasePlan: m.esppSaleProceeds + planShares + m.esppRefund - spent,
-      match: m.employer,
-      vesting: m.rsu,
-      cashPay: 0,
-      taxes: m.withholding,
-      spending,
-      cash: Math.max(0, left),
-      deductions: m.benefits,
-      k401: paid("traditional") + paid("roth"),
-      matchSaved: m.employer,
-      afterTax401k: paid("mega"),
-      hsa: paid("hsa"),
-      federal: m.federal,
-      state: m.state - m.city,
-      city: m.city,
-      payroll: m.fica + m.sdi,
-      waiting: Math.max(0, m.esppContributions - spent),
-      planShares,
-      stock: m.rsu - sold,
-    };
-    const stockTax = m.rsuCash > 0 ? Math.min(m.rsuWithholding, sold) : m.rsuSellToCover;
-    return { flow: connect(parts, sold, stockTax), cash: m.bankCash };
-  });
-}
-
 /** Draws the links between the parts. `sold` is this year's stock turned into cash, and `stockTax` the part of it that pays tax. */
-function connect(parts: Flow["parts"], sold: number, stockTax: number): Flow {
+export function connect(parts: Flow["parts"], sold: number, stockTax: number): Flow {
   const { planShares } = parts;
   // The discount on shares they keep is never cash. The rest of what those shares are worth is paid from cash.
   const discountKept = Math.min(parts.purchasePlan, planShares);

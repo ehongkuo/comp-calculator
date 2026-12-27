@@ -24,15 +24,24 @@ export const evenly = (years: number): Yearly => Array.from({ length: years }, (
 export const isWhole = (yearly: Yearly) =>
   Math.abs(yearly.reduce((n, percent) => n + percent, 0) - 100) < 0.01;
 
+/** How often stock arrives, in months, and whether the first year's all waits until that year ends. Null is a guess. */
+export type Timing = { every: number | null; waits: boolean | null };
+
 /**
- * Stock every 3 months. Year 1's waits until the end of that year, unless the grant is for one year or gives clearly
- * more than an even share up front.
+ * Every 3 months unless they say. Then year 1's waits until the end of that year, unless the grant is for one year or
+ * gives clearly more than an even share up front.
  */
-export function stepsFor(yearly: Yearly): Step[] {
-  const isWaiting = yearly.length > 1 && (yearly[0] ?? 0) <= 100 / yearly.length + 1;
+export function stepsFor(yearly: Yearly, { every, waits }: Timing = NOT_SAID): Step[] {
+  const isWaiting = waits ?? (yearly.length > 1 && (yearly[0] ?? 0) <= 100 / yearly.length + 1);
+  const apart = every ?? 3;
+  const times = 12 / apart;
   return yearly.flatMap((percent, year) =>
     year === 0 && isWaiting
       ? [{ monthsAfterStart: 12, percent }]
-      : [3, 6, 9, 12].map((m) => ({ monthsAfterStart: 12 * year + m, percent: percent / 4 })),
+      : Array.from({ length: times }, (_, i) => ({
+          monthsAfterStart: 12 * year + apart * (i + 1),
+          percent: percent / times,
+        })),
   );
 }
+const NOT_SAID: Timing = { every: null, waits: null };

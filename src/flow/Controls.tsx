@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type Period, PRICE_RANGE, type Year } from "./flow";
 import { priceText } from "./words";
 
@@ -41,6 +42,25 @@ export function YearSwitch({ years, at, compact, onChange }: YearProps) {
         {years.flatMap((y, i) => (y.isCalendar ? [] : [option(i)]))}
       </fieldset>
     );
+  return (
+    <Stepper label="Year on the job" one="year" {...{ at, count, onChange }}>
+      {yearName(years, at)}
+      {!years[at]?.isCalendar && ` of ${years.filter((y) => !y.isCalendar).length}`}
+    </Stepper>
+  );
+}
+
+/** One of a list at a time, where they don't fit side by side. */
+export function Stepper(props: {
+  label: string;
+  /** What each step moves by, such as "year". */
+  one: string;
+  at: number;
+  count: number;
+  onChange: (at: number) => void;
+  children: ReactNode;
+}) {
+  const { at, count, onChange } = props;
   // Stays focusable at either end, so keyboard focus isn't lost there.
   const step = (by: -1 | 1, name: string) => {
     const ended = at + by < 0 || at + by >= count;
@@ -58,18 +78,20 @@ export function YearSwitch({ years, at, compact, onChange }: YearProps) {
     );
   };
   return (
-    <fieldset className="flow-switch flow-stepper" aria-label="Year on the job">
-      {step(-1, "Previous year")}
-      <span>
-        {yearName(years, at)}
-        {!years[at]?.isCalendar && ` of ${years.filter((y) => !y.isCalendar).length}`}
-      </span>
-      {step(1, "Next year")}
+    <fieldset className="flow-switch flow-stepper" aria-label={props.label}>
+      {step(-1, `Previous ${props.one}`)}
+      <span>{props.children}</span>
+      {step(1, `Next ${props.one}`)}
     </fieldset>
   );
 }
 
-export function PeriodSwitch(props: { period: Period; onChange: (period: Period) => void }) {
+export function PeriodSwitch(props: {
+  period: Period;
+  /** Some months bring more than others, so there's something to see month by month. */
+  hasMonths: boolean;
+  onChange: (period: Period) => void;
+}) {
   const option = (period: Period, name: string) => (
     <button
       type="button"
@@ -81,7 +103,8 @@ export function PeriodSwitch(props: { period: Period; onChange: (period: Period)
   );
   return (
     <fieldset className="flow-switch flow-period" aria-label="Show amounts">
-      {option("month", "Monthly")}
+      {option("month", "Average month")}
+      {props.hasMonths && option("oneMonth", "Each month")}
       {option("year", "Yearly")}
     </fieldset>
   );

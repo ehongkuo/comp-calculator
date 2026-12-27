@@ -80,7 +80,7 @@ test.describe("the sample", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /^Sample: a \$180,000 job/ })).toBeVisible();
     await expect(
-      page.getByText("Made-up numbers for year 1, per month, at $50 a share."),
+      page.getByText("Made-up numbers for an average month of year 1, at $50 a share."),
     ).toBeVisible();
     await part(page, "Salary").click();
     await expect(page.getByRole("button", { name: "Yearly" })).toHaveCount(0);
@@ -94,7 +94,7 @@ test.describe("the sample", () => {
     await page.getByText("How we worked this out").click();
     await expect(page.getByText(`Tax rules are for ${TAX_YEAR}, last checked`)).toBeVisible();
     await picture(page, "details");
-    for (const period of ["Monthly", "Yearly"]) {
+    for (const period of ["Average month", "Yearly"]) {
       await page.getByRole("button", { name: period }).click();
       const { drawn, rows } = await readAmounts(page);
       let running = 0;
@@ -218,11 +218,14 @@ test.describe("the sample", () => {
     await picture(page, "year-4");
   });
 
-  test("the switches share one row above the bars", async ({ page }) => {
+  test("the switches share one row where there's room", async ({ page }) => {
     await page.goto(FULL_JOB);
     const top = async (name: string) =>
       (await page.getByRole("group", { name }).boundingBox())?.y ?? -1;
-    expect(await top("Year on the job")).toBe(await top("Show amounts"));
+    const [years, period] = [await top("Year on the job"), await top("Show amounts")];
+    // Three choices need a row of their own on a phone.
+    if (isPhone(page)) expect(period).toBeGreaterThan(years);
+    else expect(period).toBe(years);
   });
 });
 

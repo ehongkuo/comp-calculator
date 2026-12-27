@@ -482,9 +482,17 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   for (const name of said) await expect(assumed.getByRole("button", { name })).toBeVisible();
   await expectSound(page);
   await picture(page, "assumed-dates", true);
+  // Each opens its question, and leaves the list once it's answered.
   await assumed.getByRole("button", { name: said[0] ?? "" }).click();
-  await expect(page.getByText(/^We count the bonus as paid at the start of March\./)).toBeVisible();
-  await expect(page.getByText(/^We assume all of this year’s stock arrives/)).toBeVisible();
+  await page.getByRole("radio", { name: "Sep" }).check();
+  await button(page, "Done").click();
+  await assumed.getByRole("button", { name: said[1] ?? "" }).click();
+  await page.getByRole("radio", { name: "Every 3 months" }).check();
+  await page.getByRole("radio", { name: "No, it arrives along the way" }).check();
+  await button(page, "Done").click();
+  for (const name of said) await expect(assumed.getByRole("button", { name })).toHaveCount(0);
+  await expect(page.locator(".answers")).toContainText("10% in September");
+  await expect(page.locator(".answers")).toContainText("Every 3 months, from the start");
   await expectYearsMatch(page, 4);
 });
 

@@ -15,6 +15,9 @@ explaining it.
 | File                                      | Does                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `flow.ts`                                 | Turns each year of the job into parts and links, traces a part, and rounds the amounts |
+| `months.ts`                               | The 12 months: their names, a normal one, which bring more, and how they add up        |
+| `monthView.ts`, `monthsDiffer.ts`         | What loads when that view opens, and the one check needed before it                    |
+| `MonthColumns.tsx`                        | The 12 months as columns, and as a table                                               |
 | `story.ts`                                | The headline: what they'd keep of more pay, or what the last thing they added did      |
 | `layout.ts`                               | Places the parts and ribbons of the diagram                                            |
 | `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
@@ -28,13 +31,19 @@ explaining it.
 
 ## Rules
 
+- **An average month** is the year divided by 12. **Each month** shows one of 12 real ones, with what an employer
+  withholds in it instead of a twelfth of the year's tax. The gap to the year's final tax is what's owed or comes back
+  at tax time, so the 12 months and that amount add up to the year. It's offered only when the months differ.
+- **A month's name:** without a start date, the job starts in January. When it starts partway through a month, each
+  month goes by the one it ends in. Stock on an anniversary counts in the month just finished.
+
 - **One source.** The diagram, bars and table all read the same `Flow` and the same rounded `amounts`.
 - **Money in equals money out** at every part, before and after rounding. The tests check this across thousands of
   made-up packages.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
 - **When a move makes a date matter** (`datesMatter`), the bonus and stock dates we assume show with the other
-  assumptions. We don't ask for either, so tapping one opens "How we worked this out".
+  assumptions. Tapping one opens its question. They also show month by month, where they decide what a month brings.
 - **A calendar year** comes first in the list when someone earned pay at another job in the year this one starts. It's a
   real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
 - **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes
@@ -57,7 +66,8 @@ explaining it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.
 - **Wide screens can switch to bars.** They're the phone's bars, with percents, and the choice isn't saved.
 - **The switches stay at the top** beside the page's title, where the window is wide and tall enough.
-- **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
+- **Rounding:** to $10 a month or $100 a year. The 12 months are each rounded, and what's owed at tax time takes the
+  difference, so the three amounts shown add up exactly. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point.
 - **To see hard cases,** run `npm run dev` and open `/tests/browser/money-flow.html#everything`. The others are listed in

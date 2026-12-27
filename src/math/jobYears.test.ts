@@ -36,6 +36,8 @@ const signOn = (total: number, ...payments: [number, number][]): Piece => ({
 });
 const grant = (amount: number, vesting: Step[], start: string | null = null): Piece => ({
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id: `grant-${start}`,
   total: typed({ unit: "dollars", amount }),
   grantPrice: typed(50),
@@ -265,6 +267,8 @@ describe("the eight packages, by hand", () => {
   test("8. 1,800 shares over 3 years, no dollar amount", () => {
     const shares: Piece = {
       kind: "stockGrant",
+      everyMonths: null,
+      firstYearWaits: null,
       id: "shares",
       total: typed({ unit: "shares", amount: 1800 }),
       grantPrice: null,

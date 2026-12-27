@@ -292,7 +292,8 @@ export function removeDates(record: PayRecord, form: DatesForm): PayRecord {
 }
 
 /** What a guess about New York City opens: the earlier job, or the first move that hasn't said. */
-export function formFor(topic: "move" | "earlier", record: PayRecord): DatesForm {
+export function formFor(topic: "start" | "move" | "earlier", record: PayRecord): DatesForm {
+  if (topic === "start") return { kind: "start" };
   if (topic === "earlier") return { kind: "earlier" };
   const isUnsure = (p: Place) =>
     asksCity(p.state.value) && (!p.livesInNewYorkCity || p.livesInNewYorkCity.source === "assumed");
