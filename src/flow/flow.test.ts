@@ -25,7 +25,7 @@ import {
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
-import { toMonths } from "./months";
+import { atTaxTime, toMonths } from "./months";
 import { sampleJob, samplePerson } from "./sample";
 
 // Every number here is made up.
@@ -206,8 +206,8 @@ function expectMonths(year: Year, where: string) {
     if (!["fromSavings", "setAside", "waiting", "cash", ...TAXES].includes(id))
       same(all(id), flow.parts[id]);
   same(all("waiting") - all("setAside"), flow.parts.waiting);
-  same(sum(TAXES.map(all)) + year.atTaxTime, flow.parts.taxes);
-  same(sum(months.map((m) => m.cash)) - year.atTaxTime, takeHome(flow.parts));
+  same(sum(TAXES.map(all)) + atTaxTime(year), flow.parts.taxes);
+  same(sum(months.map((m) => m.cash)) - atTaxTime(year), takeHome(flow.parts));
   // Paychecks are whole cents, so a year can be a few cents off.
   expect(worst, where).toBeLessThan(0.35);
 }

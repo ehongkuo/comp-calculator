@@ -8,7 +8,7 @@ import {
   TAX_YEAR,
 } from "../math/fromPay";
 import { monthsInto } from "../math/places";
-import type { CashPayment, PayInput } from "../math/types";
+import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
 import type { IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
 import { yearsIn } from "../model/schedule";
@@ -72,10 +72,8 @@ export const income = (flow: Flow) =>
 
 export type Year = {
   flow: Flow;
-  /** What `months.ts` makes the year's 12 months from. Their cash, less `atTaxTime`, is the year's take-home cash. */
-  behind: { pay: PayYear; payments: CashPayment[]; monthlySpending: number };
-  /** Tax still owed when filing, because too little was withheld. Below 0, it's money back. */
-  atTaxTime: number;
+  /** What `months.ts` makes the year's 12 months from. */
+  behind: { pay: PayYear; input: PayInput; monthlySpending: number };
   /** Whose tax rules it uses. */
   taxYear: number;
   /** A real year, from January to December, with pay from an earlier job. The others are years of this job. */
@@ -128,21 +126,21 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
     const translated = translate(job);
     if (!translated.ok) return translated;
     const flowOf = ({ input, cash, yearlySpending }: typeof translated) => {
-      const pay = calculatePay(atPrice(input, 1 + priceChange));
-      return { pay, flow: toFlow(pay, cash, yearlySpending ?? 0) };
+      const priced = atPrice(input, 1 + priceChange);
+      const pay = calculatePay(priced);
+      return { pay, priced, flow: toFlow(pay, cash, yearlySpending ?? 0) };
     };
-    const { input, yearlySpending } = translated;
-    const { pay, flow } = flowOf(translated);
+    const { yearlySpending } = translated;
+    const { pay, priced, flow } = flowOf(translated);
     const other = translated.assumptions.includes("livesInNewYorkCity") ? translate(outside) : null;
     const without = other?.ok ? flowOf(other).flow.parts : flow.parts;
     years.push({
       flow,
       behind: {
         pay,
-        payments: input.cashPayments ?? [],
+        input: priced,
         monthlySpending: (yearlySpending ?? 0) / 12,
       },
-      atTaxTime: pay.taxBalance,
       taxYear: isCalendar ? calendar : TAX_YEAR,
       isCalendar,
       payrollStates: pay.taxes.audit.payrollStates,

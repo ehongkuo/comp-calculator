@@ -81,7 +81,7 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
     // Worked out in taxEngine.test.ts. Everything else withheld matches the tax due.
     const state = 3641.97 + 0.1023 * 98903 - 173.8;
     const rest = taxes.total - taxes.state;
-    // Each of 24 paychecks rounds five taxes to the cent.
+    // Each of 26 paychecks rounds five taxes to the cent.
     expect(Math.abs(result.withholding - (rest + state))).toBeLessThan(0.65);
   });
   test("tax withheld from $50,000 of stock in California, past the Social Security limit", () => {
@@ -122,10 +122,10 @@ test("says which California figures are estimates", () => {
   expect(in2028(grant(50000, evenly(12, 12, 12)))).toBe(true);
 });
 
-test("a year has two paychecks a month, so no month has an extra one", () => {
+test("a year has 26 paychecks", () => {
   const { input } = translate(person(), job("TX", [salary(120000)]));
   const days = paydays(input, TAX_YEAR);
-  expect(days).toHaveLength(24);
+  expect(days).toHaveLength(26);
 });
 
 describe("packages from the data model", () => {
@@ -330,8 +330,8 @@ describe("choices and savings", () => {
       const who = person({}, { stockPurchasePercent: typed(10) });
       const t = translate(who, job("CA", [salary(120000), plan]));
       // 12,000 of deductions buys stock worth 12,000 / 0.85, sold right away. Nothing was set aside before the job
-      // began, and December's 2 of 24 paychecks buy nothing until next year when the last purchase is in November.
-      const spent = 12000 * (months.at(-1) === 11 ? 22 / 24 : 1);
+      // began, and December's 2 of 26 paychecks buy nothing until next year when the last purchase is in November.
+      const spent = 12000 * (months.at(-1) === 11 ? 24 / 26 : 1);
       expect(t.result.espp.ordinary).toBeCloseTo(spent / 0.85 - spent, 1);
       expect(t.assumptions.includes("onePurchaseAYear")).toBe(months[0] === 2);
       expect(t.result.espp.lots.at(-1)?.purchaseDate.slice(0, 7)).toBe(

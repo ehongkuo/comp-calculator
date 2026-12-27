@@ -1,7 +1,7 @@
 import { addMonths, isoDate, monthOf, utcDate, yearOf } from "../math/util";
 import type { IsoDate, Job } from "../model/pay";
 import { amounts, connect, type Flow, isShown, takeHome, type Year } from "./flow";
-import { isClose } from "./monthsDiffer";
+import { evenMonths, isClose } from "./monthsDiffer";
 import type { Story } from "./story";
 import { dollars, MONTHS } from "./words";
 
@@ -18,13 +18,11 @@ export type Month = {
  * The year's months, each with what's paid and withheld in it. A stock plan sets money aside from every paycheck, and
  * it comes back in the month the plan buys.
  */
-export function toMonths({ behind }: Year): Month[] {
-  const { pay, payments, monthlySpending: spending } = behind;
-  return pay.months.map((m) => {
+export function toMonths(year: Year): Month[] {
+  const { pay, input, monthlySpending: spending } = year.behind;
+  return evenMonths(year).map((m) => {
     const isIn = (date: IsoDate) => yearOf(date) === pay.year && monthOf(date) === m.month;
-    const checks = pay.paychecks.filter((p) => isIn(p.date));
-    const paid = (key: "traditional" | "roth" | "mega" | "hsa") => sum(checks.map((p) => p[key]));
-    const once = payments.filter((p) => p.isOneTime && isIn(p.date));
+    const once = (input.cashPayments ?? []).filter((p) => p.isOneTime && isIn(p.date));
     const oneTimeCash = Math.min(m.bonus, sum(once.map((p) => p.amount)));
     const bought = pay.espp.lots.filter((x) => isIn(x.purchaseDate));
     const spent = sum(bought.map((x) => x.cost)) + m.esppRefund;
@@ -47,10 +45,10 @@ export function toMonths({ behind }: Year): Month[] {
       spending,
       cash: Math.max(0, left),
       deductions: m.benefits,
-      k401: paid("traditional") + paid("roth"),
+      k401: m.k401,
       matchSaved: m.employer,
-      afterTax401k: paid("mega"),
-      hsa: paid("hsa"),
+      afterTax401k: m.afterTax401k,
+      hsa: m.hsa,
       federal: m.federal,
       state: m.state - m.city,
       city: m.city,
@@ -100,11 +98,15 @@ export function normalMonth(months: MonthSum[]): number {
   return alike.indexOf(Math.max(...alike));
 }
 
+/** Tax still owed when filing, because too little was withheld. Below 0, it's money back. */
+export const atTaxTime = (year: Year) =>
+  year.behind.pay.taxes.total - sum(evenMonths(year).map((m) => m.withholding));
+
 /** What the 12 months bring, and what settling the year's tax does to it. The three add up exactly. */
 export function yearSum(year: Year, months: MonthSum[]) {
   const paid = months.reduce((n, m) => n + m.cash, 0);
   // Under $50, rounding the months could be all of it.
-  const isSettled = Math.abs(year.atTaxTime) < 50;
+  const isSettled = Math.abs(atTaxTime(year)) < 50;
   const left = isSettled ? paid : Math.round(takeHome(year.flow.parts) / 10) * 10;
   return { paid, owed: paid - left, left };
 }
@@ -152,7 +154,7 @@ export function tellMonths(months: MonthSum[]): Story {
 /** More for "How we worked this out", about what one month brings. */
 export function monthNotes(job: Job, year: Year): string[] {
   const list = [
-    "Each month’s tax is what an employer takes out of two paychecks, by the IRS’s 2027 rules (Publication 15-T). We assume a W-4 form with nothing extra on it.",
+    `Each month’s tax is what an employer takes out of two paychecks, by the IRS’s ${year.taxYear} rules (Publication 15-T). We assume a W-4 form with nothing extra on it.`,
     "Employers take a flat 22% federal tax out of bonuses and stock, and 37% past $1,000,000 a year. When that isn’t the tax due, the difference is settled at tax time.",
   ];
   if (!year.isCalendar && job.start?.value.endsWith("-01") && isShown(year.flow.parts.vesting))

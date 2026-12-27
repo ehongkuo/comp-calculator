@@ -3,7 +3,7 @@ import type { Job, Person, Piece, Value } from "../model/pay";
 import { evenly, stepsFor, type Timing } from "../model/schedule";
 import { emptyRecord } from "../model/start";
 import { flowYears, takeHome, type Year } from "./flow";
-import { type MonthSum, monthNames, monthSums, tellMonths, yearSum } from "./months";
+import { atTaxTime, type MonthSum, monthNames, monthSums, tellMonths, yearSum } from "./months";
 import { monthsDiffer } from "./monthsDiffer";
 import { guesses, MONTHS } from "./words";
 
@@ -91,7 +91,7 @@ test("the 12 months and tax time add up to the year, exactly as shown", () => {
     expect(paid - owed).toBe(left);
     // Rounding 12 months to $10 can move the total a little.
     expect(Math.abs(left - takeHome(year.flow.parts))).toBeLessThanOrEqual(120);
-    expect(Math.abs(owed - year.atTaxTime)).toBeLessThanOrEqual(120);
+    expect(Math.abs(owed - atTaxTime(year))).toBeLessThanOrEqual(120);
     const arrives = months.reduce((n, m) => n + m.stock, 0);
     expect(Math.abs(arrives - year.flow.parts.vesting)).toBeLessThanOrEqual(120);
   }
