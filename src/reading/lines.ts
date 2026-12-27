@@ -134,7 +134,9 @@ export function statementsOf(lines: Line[]): string[] {
   return (
     blocks
       .flatMap((b) =>
-        b.replace(/\s+/g, " ").split(/(?<=[.;!?])(?<!\b(?:St|Ft|Mt|Mr|Ms|Mrs|Dr)\.)\s+(?=[A-Z"•])/),
+        b
+          .replace(/\s+/g, " ")
+          .split(/(?<=[.;!?])(?<!\b(?:St|Ft|Mt|Mr|Ms|Mrs|Mx|Dr)\.)\s+(?=[A-Z"•])/),
       )
       // Longer than any sentence, so there is no telling what belongs to what.
       .filter((s) => s && s.length <= MOST_IN_SENTENCE)

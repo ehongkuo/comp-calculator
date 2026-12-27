@@ -657,3 +657,40 @@ test("a printed salary has to match the paycheck, and be a salary", () => {
   expect(get(`${STUB}\nMaximum annual pay: $360,000`)).not.toHaveProperty("salary");
   expect(get(`${STUB}\nAnnual pay limit for 401(k): $360,000`)).not.toHaveProperty("salary");
 });
+
+test("a share for each of four years in turn is a plain four-year grant", () => {
+  const grant = "You will be granted RSUs valued at $210,000.";
+  const LATER = "More later: 5%, 15%, 40% and 40%";
+  for (const [words, vesting] of [
+    [
+      "The RSUs vest 25% in year one, 25% in year two, 25% in year three and 25% in year four.",
+      "Same amount each year",
+    ],
+    [
+      "The RSUs vest over four years: 5% in year one, 15% in year two, 40% in year three and 40% in year four.",
+      LATER,
+    ],
+    [
+      "The RSUs vest 5% after year 1, 15% after year 2, 40% after year 3 and 40% after year 4.",
+      LATER,
+    ],
+    [
+      "The RSUs vest over four years: 40% in the first year, 30% in the second year, 20% in the third year and 10% in the fourth year.",
+      "More up front: 40%, 30%, 20% and 10%",
+    ],
+    [
+      "The RSUs vest 5% on the first anniversary, 15% on the second, 40% on the third and 40% on the fourth.",
+      LATER,
+    ],
+  ] as const)
+    expect(get(`${grant} ${words}`), words).toMatchObject({ stock: "$210,000", vesting });
+  for (const words of [
+    "The RSUs vest 5% after year 1, 15% after year 2, 40% after year 3 and 50% after year 4.",
+    "The RSUs vest 25% in year two, 25% in year three, 25% in year four and 25% in year five.",
+    "The RSUs vest 25% in year one, 25% in year two and 50% in year three.",
+    "The RSUs vest 25% in year one, 25% in year two, 25% in year three and 25% in year four if targets are met.",
+    "The RSUs vest 25% in the first quarter, 25% in the second quarter, 25% in the third quarter and 25% in the fourth quarter.",
+    "The RSUs vest 25% in month one, 25% in month two, 25% in month three and 25% in month four.",
+  ])
+    expect(get(`${grant} ${words}`), words).not.toHaveProperty("stock");
+});
