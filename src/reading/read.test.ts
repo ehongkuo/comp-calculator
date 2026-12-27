@@ -574,6 +574,11 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "The RSUs vest over one year.\nThe award is released in full on your fourth anniversary.",
     "Our pension contributions have a five-year vesting schedule.",
     "Your 401(k) match vests over three years.",
+    "They vest over four years.\nThe units would be issued once we are part of their company.",
+    "They vest over four years.\nIf the regulators say no, this piece of your package will not happen.",
+    "They vest over four years.\nIt's one or the other, so tick the box to tell us which you'd like.",
+    "They vest after four years.",
+    "They vest in full on your fourth anniversary.",
   ])
     expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
