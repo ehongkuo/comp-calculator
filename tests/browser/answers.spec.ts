@@ -889,6 +889,14 @@ test.describe("two typed share prices", () => {
     await button(page, "Done").click();
     await expect(title(page)).toHaveText(cost);
     expect(await title(page).textContent()).not.toBe(inCalifornia);
+    // A state whose city has its own tax.
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("NY");
+    const city = page.getByRole("group", { name: "Do you live in New York City?" });
+    await city.getByRole("radio", { name: "Yes", exact: true }).click();
+    await button(page, "Done").click();
+    await expect(part(page, "city")).toBeVisible();
+    await expect(title(page)).toHaveText(cost);
     // Another kind of answer moves on.
     await add(page, "Bonus", "Yearly bonus", "10");
     await expect(title(page)).not.toHaveText(/a share/);
