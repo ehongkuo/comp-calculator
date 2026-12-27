@@ -75,7 +75,7 @@ const PARTS: [RegExp, "quarter" | "month" | "rest"][] = [
 
 /** Words that can sit around a plain grant and its schedule. Any other word could change what it means. */
 const KNOWN = new Set(
-  "a an the this that these those it its it's they they'll them their there i we we'll we're we've we'd us our you you'll you're you'd your yours and or plus also as at by for from in into of on over per to with is are be been being will shall would have has had can may do does not-to so then thereafter afterwards afterward across both each every all total whole any such which who whose new hire hires new-hire joining join start starting begin beginning begins commencing commence commencement date dates day first anniversary anniversaries year years yearly annual annually month months monthly quarter quarters quarterly equal equally evenly even ratable ratably pro-rata rata pro installment installments instalment instalments increment increments portion portions part parts remainder remaining rest balance following subsequent next succeeding period schedule scheduled standard usual typical normal customary cliff vest vests vesting vested rsu rsus restricted stock unit units share shares equity grant grants granted granting award awards awarded receive receiving get getting offer offered offering recommend recommended recommending recommendation propose board directors committee management approve approved value valued valuing worth amount amounts initial one-time target approximate common company company's company’s firm employer inc llc corp plan agreement notice document documents terms conditions details letter separately separate paperwork portal issued usd dollars dollar gross base salary bonus sign-on signing pay paid payable cash compensation package consists consisting includes include including included addition additionally eligible participate summary long-term long term ownership owner stake welcome happy pleased glad delighted excited thrilled because want feel like part team everyone here's here what employment hired role position title location manager reports report reporting office remote full-time exempt benefits health medical dental vision insurance pto vacation 401 k match paid-time-off holidays days weeks biweekly semi-monthly bi-weekly weekly semimonthly installments: other key our: type item element component description frequency number see below above follows after-tax before taxes tax withholding withholdings income ordinary treated taxed deposited brokerage account administrator accept acceptance online sent provided provide will: percent percentage continuing continued continues continue service employed remain remaining-time vesting: calculated measured same way thru through until-date".split(
+  "a an the this that these those it its it's they they'll them their there i we we'll we're we've we'd us our you you'll you're you'd your yours and or plus also as at by for from in into of on over per to with is are be been being will shall would have has had can may do does not-to so then thereafter afterwards afterward across both each every all total whole any such which who whose new hire hires new-hire joining join start starting begin beginning begins commencing commence commencement date dates day first anniversary anniversaries year years yearly annual annually month months monthly quarter quarters quarterly equal equally evenly even ratable ratably pro-rata rata pro installment installments instalment instalments increment increments portion portions part parts remainder remaining rest balance following subsequent next succeeding period schedule scheduled standard usual typical normal customary cliff vest vests vesting vested rsu rsus restricted stock common class aggregate fair market having total added once shareholder shareholders we're giving give gives finally connection basis unit units share shares equity grant grants granted granting award awards awarded receive receiving get getting offer offered offering recommend recommended recommending recommendation propose board directors committee management approve approved value valued valuing worth amount amounts initial one-time target approximate common company company's company’s firm employer inc llc corp plan agreement notice document documents terms conditions details letter separately separate paperwork portal issued usd dollars dollar gross base salary bonus sign-on signing pay paid payable cash compensation package consists consisting includes include including included addition additionally eligible participate summary long-term long term ownership owner stake welcome happy pleased glad delighted excited thrilled because want feel like part team everyone here's here what employment hired role position title location manager reports report reporting office remote full-time exempt benefits health medical dental vision insurance pto vacation 401 k match paid-time-off holidays days weeks biweekly semi-monthly bi-weekly weekly semimonthly installments: other key our: type item element component description frequency number see below above follows after-tax before taxes tax withholding withholdings income ordinary treated taxed deposited brokerage account administrator accept acceptance online sent provided provide will: percent percentage continuing continued continues continue service employed remain remaining-time vesting: calculated measured same way thru through until-date".split(
     " ",
   ),
 );
@@ -92,6 +92,41 @@ type Facts = {
   isEveryYear: boolean;
   isAtEnd: boolean;
 };
+
+/** Everyday remarks about a grant: taxes, how the share count is set, what it may be worth, what happens on leaving. */
+const REMARK: RegExp[] = [
+  /\b(?:tax\w*|withh\w+)\b/i,
+  /\b(?:number of (?:rsus?|shares|units|restricted stock units)|share count|how many (?:rsus?|shares|units))\b/i,
+  /\b(?:closing|average|market|stock|share|future) (?:share |stock )?(?:price|value)\b/i,
+  /\bvalue\b.*\b(?:not guaranteed|estimates?|go up or down|may change|will depend on the market)\b/i,
+  /\b(?:must|need to|have to|requires? that you|requires?)\b.*\b(?:employed|employment|still work|service)\b/i,
+  /\bun(?:vested|earned)\b.*\b(?:forfeited|cancell?ed|lost|lapse)\b|\bnot (?:yet )?vested (?:are|is|will be) (?:forfeited|cancell?ed|lost)\b|\bvesting (?:stops|ends) (?:if|when) (?:you leave|your (?:employment|service) ends)\b/i,
+  /\bone share (?:of|per|for)\b/i,
+];
+/** Anything that could still move the dates, so it isn't only a remark. */
+const COULD_MOVE =
+  /\b(?:until|unless|only|once|later|earlier|sooner|delay\w*|defer\w*|h[eo]ld|release\w*|deliver\w*|performance|goals?|full(?:y)?|entire|whole award|all at once|years?|months|anniversar\w+|quarter\w*|percent|accelerat\w*|suspend\w*|paus\w*|however|instead|second|both|but|except|twice|half|another|additional|never|if (?!you leave|your (?:employment|service) ends)|period|season|window|sold|sale|public|approv\w*|first|third|fourth|fifth|last|end of|level|grade|depending|schedule|start(?:s|ed)?\b(?! date)|begins?)\b|\d ?%/i;
+const isRemark = (s: string) =>
+  REMARK.some((r) => r.test(s)) &&
+  !COULD_MOVE.test(
+    s
+      .replace(
+        /\b(?:over|for|in|on|ending on) (?:the )?(?:\d+|\w+) (?:trading |calendar )?days\b.*$/i,
+        " ",
+      )
+      .replace(/\bbut (?=not guaranteed)/i, " "),
+  );
+/** A share of the grant, and how often it comes, that add up to four years. */
+const STEP_OF_FOUR = new RegExp(
+  [
+    "(?:12\\.5 ?(?:%|percent)|one[- ]eighth(?: \\(1/8(?:th)?\\))?|1/8(?:th)?)(?: \\w+){0,8}? every (?:six|6) months",
+    "(?:six and one-quarter percent(?: \\(6\\.25%\\))?|6\\.25 ?(?:%|percent)|one[- ]sixteenth(?: \\(1/16(?:th)?\\))?|1/16(?:th)?)(?: \\w+){0,8}? (?:each|every|per) (?:calendar )?(?:quarter|(?:three|3)[- ]months?(?: period)?)",
+    "(?:one[- ]forty-eighth(?: \\(1/48(?:th)?\\))?|1/48(?:th)?)(?: \\w+){0,8}? (?:each|every|per) month",
+    "(?:four|4) equal (?:annual|yearly) (?:installments|instalments|parts|amounts|portions)",
+    "(?:eight|8) equal (?:semi-?annual|half-yearly|six-month) (?:installments|instalments|parts|amounts|portions)",
+  ].join("|"),
+  "gi",
+);
 
 /** Takes out everything understood in a sentence about the grant. Null when something in it isn't. */
 function understand(said: string, facts: Facts): true | null {
@@ -110,6 +145,29 @@ function understand(said: string, facts: Facts): true | null {
     .replace(/(?:US)?\$ ?\d[\d,.]*\d(?: ?[km]\b)?|\$ ?\d+ ?[km]?\b/gi, " ")
     .replace(/\b\d{1,3}(?:,\d{3})+\b|\b\d{3,6}\b(?! ?%)/g, " ");
 
+  text = text
+    .replace(STEP_OF_FOUR, () => {
+      facts.isFour = true;
+      facts.hasSteps = true;
+      return " ";
+    })
+    .replace(/\bevery (?:three|3|six|6) months\b/gi, () => {
+      facts.hasSteps = true;
+      return " ";
+    })
+    .replace(
+      /\b(?:until|such that|so that|with) (?:all (?:of )?(?:it|them|the (?:units|shares|rsus)|units|shares)|it|the (?:whole )?(?:\w+ )?(?:award|grant)) (?:has|have|is|are|shall be|will be|being) (?:fully )?vested\b/gi,
+      " ",
+    )
+    .replace(/\b(?:there is |with )?no (?:one-year )?cliff\b/gi, " ")
+    .replace(
+      /\b(?:on|counting from|measured from|from) (?:the )?(?:date of grant|grant date|your first day(?: of employment)?|vesting commencement date|your start date|date you (?:start|started|join))\b/gi,
+      " ",
+    )
+    .replace(
+      /\b(?:which|that|this) (?:the )?(?:[A-Z]\w* )*(?:board|committee) is expected to approve\b.*$/i,
+      " ",
+    );
   let isUnclear = false;
   const percents = [...text.matchAll(/(\d{1,3}(?:\.\d+)?) ?(?:%|percent)/gi)].map(([, n]) =>
     Number(n),
@@ -254,7 +312,7 @@ const ELSE =
   /\b(?:salary|base|payouts?|wages?|pay|paid|payroll|paychecks?|bonus\w*|commissions?|sign[- ]?on|signing|relocat\w*|moving|vacation|pto|time off|holidays?|sick|leave|parental|parents?|sabbatical|benefits?|insurance|health|medical|dental|vision|wellness|gym|stipend|allowance|reimburse\w*|expenses?|budget|401|retire\w*|pension|match\w*|start date|start|starts|started|starting|join\w*|first day|begin\w*|orientation|onboarding|training|offer|letter|sign|signed|signature|reply|respond|accept\w*|call|questions?|email|contact|background|references?|drug|screening|verif\w*|eligib\w*|i-9|visa|employment|at[- ]will|terminat\w*|resign\w*|notice|confidential\w*|agreement|policy|policies|handbook|review\w*|probation\w*|office|remote\w*|hybrid|on-?site|home|commut\w*|parking|travel\w*|hours|shift|weekends?|overtime|meet\w*|interview\w*|team|teams|manager|report\w*|laptop|equipment|phone|dress|lunch\w*|snacks?|desk|city|law|laws|arbitrat\w*|enrol\w*|coverage|premiums?|deductible|hsa|fsa|tuition|degree|license|certif\w*|course\w*|conference\w*|learning|founded|customers?|clients?|launched|hiring|hired|role|position|title|responsib\w*|duties)\b/i;
 /** Something that happens to a company, which stock often waits for. */
 const DEAL =
-  /\b(?:ipo|go(?:es|ing)? public|public offering|listing|listed|liquidity|acqui(?:red|res?|sition)|change (?:in|of) control|exit|merger|merges?|(?:company|business|firm|we) (?:is|are|were|gets?|be) (?:sold|bought)|sale of|sells?|lenders?|investors?)\b/i;
+  /\b(?:ipo|go(?:es|ing)? public|public offering|listing|listed|liquidity|(?<!talent )acqui(?:red|res?|sition)|change (?:in|of) control|exit|merger|merges?|(?:company|business|firm|we) (?:is|are|were|gets?|be) (?:sold|bought)|sale of|sells?|lenders?|investors?)\b/i;
 /** Points back at the grant without naming it. */
 const POINTS_BACK =
   /^(?:\W*|p\.?s\.?\W*|note:?\W*)(?:they|these|those|none|nothing|half|all of (?:it|them|these)|delivery|release|settlement|the (?:schedule|clock|four years|first (?:portion|part|quarter)|remainder|balance|rest|timing))\b/i;
@@ -293,7 +351,7 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
       (wasGrant && (POINTS_BACK.test(s) || (SAYS_IT.test(s) && TIMED.test(s) && !OF_OFFER.test(s))))
     ) {
       about.push(s);
-      if (!understand(s, facts)) isUnclear = true;
+      if (!isRemark(s) && !understand(s, facts)) isUnclear = true;
     } else if (
       TIMED.test(s.replace(/\belectronic delivery\b/i, " ")) &&
       !ELSE.test(s) &&
