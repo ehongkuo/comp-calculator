@@ -770,6 +770,59 @@ test.describe("two typed share prices", () => {
     await expect(title(page)).toHaveText(/^At \$45 a share/);
     await expect(title(page)).toBeInViewport({ ratio: 1 });
   });
+  test("stay the headline when a state's tax is added", async ({ page }) => {
+    const cost = /^At \$45 a share, you keep \$([\d,]+) less a month than at \$80$/;
+    await page.goto("/");
+    await field(page, "Yearly salary").fill("150000");
+    await add(page, "Stock", STOCK, "200000");
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await field(page, "Share price when it was granted").fill("80");
+    await button(page, "Done").click();
+    await expect(title(page)).toHaveText(
+      /^Before state tax, at \$45 a share, you keep \$1,280 less/,
+    );
+    await field(page, "State you work in").selectOption("CA");
+    await expect(title(page)).toHaveText(cost);
+    const inCalifornia = await title(page).textContent();
+    // Another state, whose rate they have to type.
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("NJ");
+    await field(page, "Your state income tax rate").fill("6");
+    await button(page, "Done").click();
+    await expect(title(page)).toHaveText(cost);
+    expect(await title(page).textContent()).not.toBe(inCalifornia);
+    // Another kind of answer moves on.
+    await add(page, "Bonus", "Yearly bonus", "10");
+    await expect(title(page)).not.toHaveText(/a share/);
+  });
+  test("give way to the state when they're trying another price", async ({ page }) => {
+    await price(page, "45", "80");
+    await page.getByRole("slider").fill("20");
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("TX");
+    await button(page, "Done").click();
+    await expect(title(page)).not.toHaveText(/than at \$80/);
+  });
+  test("start the scale over along with everything else", async ({ page }) => {
+    await price(page, "4", "80", "2400000");
+    const width = await salaryBar(page);
+    await button(page, "Try $80 a share").click();
+    const tried = await width();
+    await button(page, "Start over").click();
+    await button(page, "Undo").click();
+    await expect.poll(width).toBeCloseTo(tried, 0);
+    await button(page, "Start over").click();
+    await field(page, "Yearly salary").fill("150000");
+    await field(page, "State you work in").selectOption("CA");
+    await add(page, "Stock", STOCK, "200000");
+    await salaryBar(page);
+    const again = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(again, 0);
+    expect(again).toBeGreaterThan(tried);
+  });
   test("almost the same say nothing, and never 0%", async ({ page }) => {
     await price(page, "80", "80.01");
     await expect(page.getByText("What if shares drop?")).toBeVisible();

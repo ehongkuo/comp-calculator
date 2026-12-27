@@ -95,6 +95,7 @@ export function Home() {
     setPriceLatest(true);
     setPrice(change);
   };
+  const isTryingPrice = isPriceLatest && price !== 0;
   const onChange = (form: Form, typed: (keyof Answers)[]) => {
     setPriceLatest(false);
     // A price they typed replaces one they tried. Other answers leave it where it is.
@@ -104,7 +105,9 @@ export function Home() {
       // Going back to the grant price is a new question for new prices.
       setTried((all) => new Set([...all].filter((id) => id !== "grantPrice")));
     }
-    setChanged(isPrice ? "prices" : form);
+    // A state's tax changes what the price cost them, so that stays the answer. It isn't a new subject.
+    const isStillPrice = form === "state" && changed === "prices" && hasPriceGap && !isTryingPrice;
+    setChanged(isPrice || isStillPrice ? "prices" : form);
   };
   const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
