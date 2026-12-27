@@ -1,6 +1,7 @@
 import type { PartId } from "../flow/flow";
 import { dollars, stateName } from "../flow/words";
 import { type Answers, asksCity, type Form, needsRate, USUAL_YEARS } from "./answers";
+import { hasNextMatch } from "./matchAndPlan";
 import { showNumber } from "./questions";
 
 /** Each group's name in the list of answers, and as a heading. */
@@ -84,6 +85,8 @@ export const PART_OF: Record<Form, PartId | null> = {
   shortfall: "fromSavings",
 };
 
+const limitText = (a: Answers, limit: number | null) =>
+  a.matchUnit === "percent" ? `${showNumber(limit, 3)}%` : dollars(limit ?? 0);
 /** " over 3 years". Blank for a schedule longer than we ask about. */
 export const overYears = (years: Answers["grantYears"]) =>
   years ? ` over ${years} ${years === "1" ? "year" : "years"}` : "";
@@ -117,7 +120,7 @@ export function answerText(form: Form, a: Answers): string {
       return `${share401k(a.k401)}${extra ? ` + ${extra}` : ""}`;
     }
     case "match":
-      return `${showNumber(a.match, 3)}% up to ${a.matchUnit === "percent" ? `${showNumber(a.matchLimit, 3)}%` : dollars(a.matchLimit ?? 0)}`;
+      return `${showNumber(a.match, 3)}% up to ${limitText(a, a.matchLimit)}${hasNextMatch(a) ? `, then ${showNumber(a.nextMatch, 3)}% of the next ${limitText(a, a.nextMatchLimit)}` : ""}`;
     case "stockPlan":
       return `${showNumber(a.plan, 3)}%`;
     case "hsa":
