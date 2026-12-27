@@ -643,6 +643,43 @@ describe("when a move makes the day something is paid matter", () => {
     expect(tax([12])).toEqual([27290, AT_END]);
     expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
   });
+  test("once they say the first year's stock all waits, how often it arrives isn't a guess that year", () => {
+    const grant = { ...stock([12, 15, 18, 21, 24]), firstYearWaits: typed(true) } as Piece;
+    const what = moving(
+      [grant],
+      [place("TX", null, null), city("2026-12-02"), place("TX", null, "2027-06-10")],
+      "2026-01-01",
+    );
+    const [first, second] = yearsOf(person, what);
+    expect(timed(what, first)).toEqual([]);
+    expect(notes(what, first as Year).join()).not.toContain("We assume all of this year");
+    // The next year it is.
+    expect(second?.stockArrives).toBe("every3Months");
+  });
+  test("a bonus left out of the year they start is said, and asked about", () => {
+    const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });
+    const moves = [place("CA", null, null), city("2026-11-10")];
+    const LEFT_OUT = "your bonus is paid at the start of March, so none is in 2026";
+    for (const places of [moves, moves.slice(0, 1)]) {
+      const what = moving([bonus], places, "2026-06-01");
+      const [calendar, one] = yearsOf(who, what) as [Year, Year];
+      expect(calendar.isCalendar).toBe(true);
+      expect(calendar.flow.parts.bonus).toBe(0);
+      expect(timed(what, calendar, who)).toEqual([LEFT_OUT]);
+      expect(notes(what, calendar)).toContain(
+        "We assume your bonus is paid at the start of March, so none is counted in 2026.",
+      );
+      expect(notes(what, one).join()).not.toContain("so none is counted");
+    }
+    const has = (pay: Piece[], start: string) => {
+      const what = moving(pay, moves.slice(0, 1), start);
+      return timed(what, yearsOf(who, what)[0], who);
+    };
+    // They've said, there's no bonus, or no month could bring one that year.
+    expect(has([{ ...bonus, paidInMonth: typed(3) } as Piece], "2026-06-01")).toEqual([]);
+    expect(has([], "2026-06-01")).toEqual([]);
+    expect(has([bonus], "2026-12-01")).toEqual([]);
+  });
   test("nothing is added without a move that changes the tax", () => {
     const pay = [bonus, stock([12])];
     for (const places of [
