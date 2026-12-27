@@ -9,8 +9,8 @@ import {
 } from "react";
 import { dateText, dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
-import { readDates } from "../homepage/dates";
-import { parseNumber } from "../homepage/questions";
+import { readDates } from "../homepage/readDates";
+import { parseNumber } from "../homepage/typed";
 import { answerText, share401k } from "../homepage/words";
 import type { PayRecord } from "../model/pay";
 import { payStore, usePay } from "../storage/usePay";

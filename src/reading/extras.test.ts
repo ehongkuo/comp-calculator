@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { read } from "../homepage/answers";
-import { readDates, writeDates } from "../homepage/dates";
+import { writeDates } from "../homepage/dates";
+import { readDates } from "../homepage/readDates";
 import { emptyRecord } from "../model/start";
 import { isPayRecord } from "../storage/check";
 import { confirm, startError } from "./confirm";
