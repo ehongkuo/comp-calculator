@@ -8,6 +8,27 @@ const foundIn = (text: string) =>
   Object.fromEntries(readPay(linesOf(text)).found.map(({ id, value }) => [id, value]));
 
 const BLANK: Record<string, string[]> = {
+  "someone else's pay, whoever is named": [
+    "Please set up Priya Sandoval in payroll by Friday.\nBase salary: $140,000 per year.",
+    "Priya joins the lab on June 7, 2027.\nBase salary: $140,000 per year.",
+    "I am writing on behalf of Priya Sandoval.\nBase salary: $140,000 per year.",
+    "We intend to employ Priya Sandoval.\nBase salary: $140,000 per year.",
+    "New starter: Priya Sandoval\nBase salary: $140,000 per year.",
+    "Mx. Sandoval: terms\nBase salary: $140,000 per year.",
+    "We are writing about your employee, Dov Merrin. We have offered Mr. Merrin a base salary of $140,000 per year. Please confirm his notice period.",
+    "We have offered Dov Merrin a base salary of $140,000 per year.",
+    "We have offered Ms. Tarn a base salary of $140,000 per year.",
+    "Dov Merrin will be paid a base salary of $140,000 per year.",
+    "Dov will be paid a base salary of $140,000 per year.",
+    "Dov Merrin, our new analyst, will earn a base salary of $140,000 per year.",
+    "Mr. Merrin's base salary will be $140,000 per year.",
+    "Dov Merrin's base salary will be $140,000 per year.",
+    "We're hiring Dov Merrin as an analyst. The base salary will be $140,000 per year.",
+    "A base salary of $140,000 per year has been offered to Dov Merrin.",
+    "Dov starts with us at a base salary of $140,000 per year.",
+    "This is about your tenant.\nThe base salary is $140,000 per year.",
+    "The base salary is $140,000 per year.\nPlease confirm her notice period.",
+  ],
   "words like ordinary layouts, that mean something else": [
     "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nCPP   170.00   1,700.00\nNet pay   2,300.00   23,000.00",
     "Pay periods per year: 26\nPay date 05/21/2027\nAnnual salary: $80,000.00\nEarnings   Current   YTD\nRegular   3,076.92   30,769.20\nEI   50.00   500.00\nNet pay   2,300.00   23,000.00",
@@ -199,6 +220,17 @@ test.each([
   "Your base salary will be $120,000 per year.\nIn this role you will lead training for new staff.",
   "Your base salary will be $120,000 per year.\nWe do not extend offers lightly and are excited to have you.",
   "Your base salary will be $120,000 per year.\nThis letter, when signed, replaces any earlier letter.",
+  "Your base salary will be $140,000 per year.\nYour manager will be Dana Orrin.",
+  "Your base salary will be $140,000 per year.\nPlease return the signed letter to Dana Orrin.",
+  "Your base salary will be $140,000 per year.\nWe offer Fidelity as our 401(k) provider.",
+  "Your base salary will be $140,000 per year.\nYour employee handbook has more.",
+  "Your base salary will be $140,000 per year.\nWe hired Dana Orrin's old team last year.",
+  "Employee will be paid a base salary of $140,000 per year.",
+  "Base Salary will be paid at $140,000 per year.\nYour base salary will be $140,000 per year.",
+  "Your base salary will be $140,000 per year.\nMs. Sandoval is your HR contact.",
+  "Your base salary will be $140,000 per year.\nPriya Sandoval, our CEO, is excited to meet you.",
+  "Your base salary will be $140,000 per year.\nPriya will call you on Monday.",
+  "Offer for Priya Sandoval\nBase salary: $140,000 per year.",
 ])("still read: %s", (text) => {
   expect(Object.keys(foundIn(text))).toContain(/RSU/.test(text) ? "stock" : "salary");
 });

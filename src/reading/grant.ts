@@ -73,6 +73,34 @@ const PARTS: [RegExp, "quarter" | "month" | "rest"][] = [
   [/\b(?:75 ?(?:%|percent)|three[- ](?:quarters|fourths)|3\/4(?:ths)?)/gi, "rest"],
 ];
 
+const NTH = ["one|1|first|1st", "two|2|second|2nd", "three|3|third|3rd", "four|4|fourth|4th"];
+const YEAR_NAMED = `(?:(?:in|after|at|on|by|during|for|upon|at the end of|after the end of|by the end of|on completing|after completing) )?(?:(?:the|your) )?(?:(?:end of )?year (one|two|three|four|[1-4])|(first|second|third|fourth|1st|2nd|3rd|4th)(?: year| anniversary)?(?! (?:month|quarter|half)))\\b(?: of (?:employment|service|the grant(?: date)?|your start date|vesting))?`;
+/** "5% in year one", "40% after the first year", "Year 1: 25%". */
+const SHARE_IN_YEAR = new RegExp(
+  `(\\d{1,3}(?:\\.\\d+)?) ?(?:%|percent)(?: \\(\\d+%\\))?(?: (?:of (?:the|your) (?:\\w+ )?(?:rsus?|units|shares|grant|award|total)|vests?|vesting|will vest|more|another)){0,2},? ${YEAR_NAMED}`,
+  "gi",
+);
+const YEAR_THEN_SHARE = new RegExp(
+  `${YEAR_NAMED}[:,]?(?: -| –)? (\\d{1,3}(?:\\.\\d+)?) ?(?:%|percent)`,
+  "gi",
+);
+/** The words without a share for each of four years in turn, adding up to all of it. Null when that isn't what they say. */
+function withoutYears(text: string): string | null {
+  for (const [pattern, share, year] of [
+    [SHARE_IN_YEAR, 1, 2],
+    [YEAR_THEN_SHARE, 3, 1],
+  ] as const) {
+    const all = [...text.matchAll(pattern)];
+    const total = all.reduce((sum, m) => sum + Number(m[share]), 0);
+    const isInTurn = all.every((m, i) =>
+      (NTH[i] ?? "").split("|").includes((m[year] ?? m[year + 1] ?? "").toLowerCase()),
+    );
+    if (all.length === 4 && isInTurn && Math.abs(total - 100) < 0.01)
+      return text.replace(pattern, " ");
+  }
+  return null;
+}
+
 /** Words that can sit around a plain grant and its schedule. Any other word could change what it means. */
 const KNOWN = new Set(
   "a an the this that these those it its it's they they'll them their there i we we'll we're we've we'd us our you you'll you're you'd your yours and or plus also as at by for from in into of on over per to with is are be been being will shall would have has had can may do does not-to so then thereafter afterwards afterward across both each every all total whole any such which who whose new hire hires new-hire joining join start starting begin beginning begins commencing commence commencement date dates day first anniversary anniversaries year years yearly annual annually month months monthly quarter quarters quarterly equal equally evenly even ratable ratably pro-rata rata pro installment installments instalment instalments increment increments portion portions part parts remainder remaining rest balance following subsequent next succeeding period schedule scheduled standard usual typical normal customary cliff vest vests vesting vested rsu rsus restricted stock common class aggregate fair market having total added made shareholder shareholders we're giving give gives finally connection basis unit units share shares equity grant grants granted granting award awards awarded receive receiving get getting offer offered offering recommend recommended recommending recommendation propose board directors committee management approve approved value valued valuing worth amount amounts initial one-time target approximate common company company's company’s firm employer inc llc corp plan agreement notice document documents terms conditions details letter separately separate paperwork portal issued usd dollars dollar gross base salary bonus sign-on signing pay paid payable cash compensation package consists consisting includes include including included addition additionally eligible participate summary long-term long term ownership owner stake welcome happy pleased glad delighted excited thrilled because want feel like part team everyone here's here what employment hired role position title location manager reports report reporting office remote full-time exempt benefits health medical dental vision insurance pto vacation 401 k match paid-time-off holidays days weeks biweekly semi-monthly bi-weekly weekly semimonthly installments: other key our: type item element component description frequency number see below above follows after-tax before taxes tax withholding withholdings income ordinary treated taxed deposited brokerage account administrator accept acceptance online sent provided provide will: percent percentage continuing continued continues continue service employed remain remaining-time vesting: calculated measured same way thru through until-date".split(
@@ -174,6 +202,12 @@ function understand(said: string, facts: Facts): true | null {
       /\b(?:and )?(?:is|are|be) fully vested(?= (?:on|at|by|after|your|the)\b|\s{2})/gi,
       " ",
     );
+  const rest = withoutYears(text);
+  if (rest !== null) {
+    facts.isFour = true;
+    facts.hasSteps = true;
+    text = rest;
+  }
   let isUnclear = false;
   const percents = [...text.matchAll(/(\d{1,3}(?:\.\d+)?) ?(?:%|percent)/gi)].map(([, n]) =>
     Number(n),
