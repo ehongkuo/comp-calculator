@@ -79,7 +79,7 @@ const earnedPay: Record<EarnedPay, string> = {
   oneTimeCash: "sign-on cash",
 };
 /** The places taxed at a rate the person typed. */
-const typedRates = (year: Year) =>
+export const typedRates = (year: Year) =>
   year.places.flatMap((p) =>
     p.taxRatePercent ? [{ name: stateName(p.state.value), ...p.taxRatePercent }] : [],
   );

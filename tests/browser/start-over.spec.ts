@@ -122,6 +122,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   if (!isPhone) await button(page, "Show bars").click();
   const how = page.locator("details", { hasText: "How we worked this out" });
   await how.locator("summary").click();
+  await page.locator("summary", { hasText: "Tax rates and official sources" }).click();
   await page.getByRole("button", { name: /more guesses$/ }).click();
   // Questions stay open on phones, with the button still in reach.
   if (isPhone) await part(page, "salary").click();
@@ -134,7 +135,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
     editing: await page.locator("#editor-title").allTextContents(),
   });
   const before = await look();
-  expect(before.open).toEqual(["How we worked this out"]);
+  expect(before.open).toEqual(["Tax rates and official sources", "How we worked this out"]);
   expect(before.editing).toHaveLength(isPhone ? 1 : 0);
 
   await button(page, "Start over").click();
@@ -142,6 +143,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   await expect(page.locator("details[open]")).toHaveCount(0);
   await button(page, "Undo").click();
   await expect.poll(look).toEqual(before);
+  await expect(page.getByRole("region", { name: "Payroll taxes" })).toBeVisible();
   await expect(page.getByRole("slider")).toHaveValue("-30");
   await picture(page, "4-view-undone");
 
