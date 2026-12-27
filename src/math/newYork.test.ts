@@ -86,7 +86,7 @@ describe("New York City, 2027 (Tax Law 1304, 1304-B and 606(ggg))", () => {
   });
   test("part of a year gets part of the deduction and the fixed credit, but the full brackets", () => {
     // 140,000 - 4,000 = 136,000: 1,813.17 + 3.876% of 86,000. The credit is 31.50 + 20.52 + 0.228% of 124,000.
-    expect(newYorkCityTax(140000, 6, 230000, "single")).toBeCloseTo(5146.53 - 334.74, 2);
+    expect(newYorkCityTax(140000, 6, 230000, "single").tax).toBeCloseTo(5146.53 - 334.74, 2);
   });
   test("only people who live there owe it", () => {
     expect(tax(150000, "single").city).toBe(0);

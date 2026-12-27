@@ -1,3 +1,4 @@
+import type { TaxLine } from "./bill";
 import { positive } from "./util";
 
 // Massachusetts. Sources and tax years are in README.md.
@@ -54,11 +55,19 @@ export function massachusettsTax(
   const shortGain = after(Math.max(0, net - long));
   const longGain = after(long);
   const taxable = regular + shortGain + longGain;
-  const surtax = SURTAX * Math.max(0, taxable - surtaxStart(year, growth));
+  const from = surtaxStart(year, growth);
+  const past = Math.max(0, taxable - from);
+  const surtax = SURTAX * past;
+  const lines: TaxLine[] = [
+    { kind: "flat", rate: RATE, on: regular + longGain, tax: (regular + longGain) * RATE },
+    { kind: "shortGains", rate: SHORT_GAIN_RATE, on: shortGain, tax: shortGain * SHORT_GAIN_RATE },
+    { kind: "highIncome", rate: SURTAX, on: past, from, tax: surtax },
+  ];
   return {
     tax: (regular + longGain) * RATE + shortGain * SHORT_GAIN_RATE + surtax,
     taxable,
     deduction,
+    lines,
   };
 }
 

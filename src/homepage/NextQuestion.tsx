@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Answers, type Form, offered } from "./answers";
 import type { offers } from "./DatesAndMoves";
-import { ASKS, type Next, nextQuestion } from "./next";
+import { askFor, type Next, nextQuestion } from "./next";
 import type { DatesForm } from "./readDates";
 import { NAMES } from "./words";
 
@@ -9,15 +9,18 @@ import { NAMES } from "./words";
 export function NextQuestion(props: {
   answers: Answers;
   tried: ReadonlySet<Next>;
+  canGoBack: boolean;
   onAdd: (form: Form) => void;
   /** Dates and moves they could add. Never suggested, only listed. */
   dates: ReturnType<typeof offers>;
   onDates: (form: DatesForm, from: string) => void;
-  onDropPrice: () => void;
+  /** They want to see another share price. */
+  onTryPrice: (to: "price" | "grantPrice") => void;
 }) {
   const { answers, tried, onAdd, dates, onDates } = props;
   const [isOpen, setOpen] = useState(false);
-  const next = nextQuestion(answers, tried);
+  const next = nextQuestion(answers, tried, props.canGoBack);
+  const ask = next && askFor(next, answers);
   const others = [
     ...offered(answers)
       .filter((form) => form !== next)
@@ -35,17 +38,19 @@ export function NextQuestion(props: {
   if (!next && !others.length) return null;
   return (
     <section className="next" aria-label="What to look at next">
-      {next && (
+      {next && ask && (
         <>
-          <h2>{ASKS[next].question}</h2>
-          {ASKS[next].text && <p className="home-quiet">{ASKS[next].text}</p>}
+          <h2>{ask.question}</h2>
+          {ask.text && <p className="home-quiet">{ask.text}</p>}
           <button
             type="button"
             className="home-main"
             data-add={next}
-            onClick={() => (next === "price" ? props.onDropPrice() : onAdd(next))}
+            onClick={() =>
+              next === "price" || next === "grantPrice" ? props.onTryPrice(next) : onAdd(next)
+            }
           >
-            {ASKS[next].button}
+            {ask.button}
           </button>
         </>
       )}

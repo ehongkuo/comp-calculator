@@ -134,14 +134,15 @@ const homePlan: Piece = {
   looksBack: { value: true, source: "assumed" },
   purchaseMonths: { value: [6, 12], source: "assumed" },
 };
-function flows(p: Package, change = 0): Flow[] {
+function yearsOf(p: Package, change = 0): Year[] {
   const result = flowYears(...build(p), change);
   if (!result.ok) throw new Error(JSON.stringify(result.problems));
   result.years.forEach((y) => {
     expectMonths(y, JSON.stringify({ ...p, change }));
   });
-  return result.years.map((y) => y.flow);
+  return result.years;
 }
+const flows = (p: Package, change = 0): Flow[] => yearsOf(p, change).map((y) => y.flow);
 const first = (p: Package, change = 0) => flows(p, change)[0] as Flow;
 
 /** Every dollar into a part leaves it, the ends match the starts, and so do the amounts on screen. */
@@ -212,6 +213,26 @@ function expectMonths(year: Year, where: string) {
   expect(worst, where).toBeLessThan(0.35);
 }
 
+/**
+ * What "Tax rates and official sources" says about each tax adds up: the income taxed, the deductions and the money
+ * taken out before tax are the pay it counts. And that pay and money are what the flow shows, or a place's part of it.
+ */
+function expectExplained({ bills, flow: { parts } }: Year, where: string) {
+  const cash = parts.salary + parts.bonus + parts.oneTimeCash + parts.earlierJob;
+  // The discount on shares they keep isn't taxed yet.
+  const discount = parts.planShares ? 0 : parts.purchasePlan;
+  const pay = cash + parts.otherIncome + parts.vesting + discount;
+  for (const bill of bills.filter((b) => b.lines.length)) {
+    const which = `${bill.id} ${bill.state}, ${where}`;
+    // Medicare is on all pay, so it stands in for the income payroll taxes are on.
+    const taxed = bill.taxable ?? bill.lines.find((l) => l.kind === "medicare")?.on ?? Number.NaN;
+    expect(Math.abs(taxed + bill.deduction + bill.pretax - bill.pay), which).toBeLessThan(0.01);
+    expect(bill.pretax, which).toBeGreaterThanOrEqual(0);
+    if (bill.id === "federal") expect(Math.abs(bill.pay - pay), which).toBeLessThan(1);
+    else expect(bill.pay, which).toBeLessThan(pay + 1);
+  }
+}
+
 describe("every flow balances", { timeout: 30000 }, () => {
   const plan: Piece = {
     kind: "stockPurchasePlan",
@@ -280,10 +301,11 @@ describe("every flow balances", { timeout: 30000 }, () => {
           for (const change of stock ? [-0.8, 0, 1] : [0]) {
             const p = { ...extra, salary, stock, state, bonus: 12, steps: yearly(40, 30, 20, 10) };
             const choices = { ...extra.choices, whenSharesVest: typed(whenSharesVest) };
-            flows({ ...p, choices }, change).forEach((flow, i) => {
+            yearsOf({ ...p, choices }, change).forEach((year, i) => {
               count++;
               const where = { salary, stock, state, whenSharesVest, change, year: i + 1 };
-              expectBalanced(flow, JSON.stringify(where));
+              expectBalanced(year.flow, JSON.stringify(where));
+              expectExplained(year, JSON.stringify(where));
             });
           }
     // Four salaries and three choices, each with no stock, or three prices of two grants over four years. Without
@@ -319,6 +341,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
       result.years.forEach((y, i) => {
         expectBalanced(y.flow, `${from} to ${to}, year ${i + 1}`);
         expectMonths(y, `${from} to ${to}, year ${i + 1}`);
+        expectExplained(y, `${from} to ${to}, year ${i + 1}`);
       });
       // Tax from California in the year of the move and, for stock earned there, after it.
       const state = result.years.map((y) => y.flow.parts.state);
@@ -360,6 +383,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
         result.years.forEach((y, i) => {
           expectBalanced(y.flow, `${earlier} earlier, ${change}, ${i}`);
           expectMonths(y, `${earlier} earlier, ${change}, ${i}`);
+          expectExplained(y, `${earlier} earlier, ${change}, ${i}`);
         });
       }
     }
@@ -367,6 +391,45 @@ describe("every flow balances", { timeout: 30000 }, () => {
     const other = { ...who, earnedElsewhere: typed({ taxYear: 2025, amount: 90000 }) };
     const result = flowYears(other, { ...job, start });
     expect(result.ok && result.years.some((y) => y.isCalendar)).toBe(false);
+  });
+  test("with every kind of saving, whatever the earlier job's state and the one after", () => {
+    const at = (state: string, start: string | null) => ({
+      state: typed(state),
+      taxRatePercent: state === "NJ" ? typed(6) : null,
+      livesInNewYorkCity: typed(state === "NY"),
+      start: start ? typed(start) : null,
+    });
+    const states = ["CA", "NY", "MA", "NJ", "TX"];
+    const seen = new Set<string>();
+    for (const salary of [62350, 180000, 900000])
+      for (const from of states)
+        for (const to of states) {
+          const [who, job] = build({
+            salary,
+            bonus: 10,
+            stock: 200000,
+            extras: deductions,
+            choices: { percent401k: typed(15), hsaYearly: typed(3000) },
+            person: { earnedElsewhere: typed({ taxYear: 2027, amount: 90000 }) },
+          });
+          const places = [at(to, null), ...(from === to ? [] : [at(from, "2026-06-01")])];
+          const result = flowYears(who, { ...job, start: typed("2027-06-01"), places });
+          if (!result.ok) throw new Error(JSON.stringify(result.problems));
+          result.years.forEach((y, i) => {
+            expectExplained(y, `${salary}, ${from} then ${to}, ${i}`);
+            for (const b of y.bills)
+              if (y.isCalendar && b.lines.length) seen.add(`${b.id} ${b.state}`);
+          });
+        }
+    expect([...seen].sort()).toEqual([
+      "city null",
+      "federal null",
+      "payroll null",
+      "state CA",
+      "state MA",
+      "state NY",
+      "state custom",
+    ]);
   });
   describe("with a match and a stock plan", () => {
     const at = (state: string, start: string | null = null) => ({
@@ -408,6 +471,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
             list.forEach((y, i) => {
               const { parts } = y.flow;
               expectBalanced(y.flow, `${whenPlanBuys}, ${from} to ${to} on ${date}, ${i}`);
+              expectExplained(y, `${whenPlanBuys}, ${from} to ${to} on ${date}, ${i}`);
               // One total: each kind of pay once, without the shares they paid for.
               const pay = ["salary", "bonus", "earlierJob", "match", "purchasePlan", "vesting"];
               expect(income(y.flow)).toBeCloseTo(sum(pay.map((id) => parts[id as PartId])), 2);

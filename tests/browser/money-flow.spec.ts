@@ -70,7 +70,9 @@ async function readAmounts(page: Page) {
     }),
   );
   const rows = await page
-    .locator(".money-flow tr")
+    // The rates have tables of their own, which rates.spec.ts covers.
+    .locator(".money-flow details", { hasText: "See these numbers as a table" })
+    .locator("tr")
     .evaluateAll((all) => all.map((r) => [...r.children].map((c) => c.textContent ?? "")));
   return { drawn, rows };
 }
