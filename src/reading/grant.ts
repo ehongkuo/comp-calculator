@@ -348,7 +348,8 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   for (const s of statements) {
     const plain = s.replace(NOT_STOCK, " ");
     const isRetirement =
-      RETIREMENT.test(s) && !/\b(?:rsus?|restricted|shares?|equity)\b/i.test(plain);
+      RETIREMENT.test(s) &&
+      !/\b(?:rsus?|restricted|shares?|equity|awards?|grants?|units?)\b/i.test(plain);
     const isGrant =
       OF_GRANT.test(plain) &&
       !isRetirement &&
