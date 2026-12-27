@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { payStore } from "../storage/usePay";
 import { AddPay } from "./AddPay";
-import { canRemove, type Form, has, remove, type StateAnswers } from "./answers";
+import { canRemove, type Form, forgetYears, has, remove, type StateAnswers } from "./answers";
 import { Questions } from "./Fields";
 import { useAnswers } from "./useAnswers";
 import { NAMES, removeText } from "./words";
@@ -80,6 +80,7 @@ export function Editor(props: {
               className="home-link"
               onClick={() => {
                 payStore.update((record) => remove(record, form));
+                if (form === "stock") props.setByState(forgetYears(props.byState));
                 onClose();
               }}
             >
