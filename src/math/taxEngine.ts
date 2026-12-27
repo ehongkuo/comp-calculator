@@ -277,21 +277,31 @@ export function limits(year: number, settings: Settings = {}) {
     },
   };
 }
-/** Income as a state counts it, before its deduction. California doesn't leave out HSA money. */
-function stateAgi(state: TaxSettings["state"], income: Partial<Income>): number {
+/**
+ * Pay and other income as a state counts it, and the money taken out before its tax. California doesn't leave out HSA
+ * money.
+ */
+function stateIncome(
+  state: TaxSettings["state"],
+  income: Partial<Income>,
+): Pick<Bill, "pay" | "pretax"> {
   const short = Number(income.shortGain) || 0,
     long = Number(income.longGain) || 0;
-  return (
-    positive(income.stateBenefitAddback) +
-    positive(income.wages) +
-    positive(income.spouse) +
-    (Number(income.ordinary) || 0) -
-    positive(income.pretax) -
-    positive(income.payrollDeduction) +
-    (state === "CA" ? positive(income.employerHsa) : -positive(income.hsa)) +
-    Math.max(state === "MA" ? 0 : -3000, short + long)
-  );
+  return {
+    pay:
+      positive(income.wages) +
+      positive(income.spouse) +
+      (Number(income.ordinary) || 0) +
+      (state === "CA" ? positive(income.employerHsa) : 0) +
+      Math.max(state === "MA" ? 0 : -3000, short + long),
+    pretax:
+      positive(income.pretax) +
+      positive(income.payrollDeduction) -
+      positive(income.stateBenefitAddback) +
+      (state === "CA" ? 0 : positive(income.hsa)),
+  };
 }
+const afterPretax = ({ pay, pretax }: Pick<Bill, "pay" | "pretax">) => pay - pretax;
 
 /**
  * One state's income tax for the year. Each state's own rules go here. With `part`, the state taxes only that much:
@@ -311,8 +321,10 @@ function stateYear(
   const people = status === "married" ? 2 : 1;
   // California's latest tables are for 2026.
   const growth = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
-  const whole = stateAgi(t.state, income);
-  const own = part ? Math.max(0, stateAgi(t.state, part.income)) : whole;
+  const counted = stateIncome(t.state, income);
+  const countedHere = part ? stateIncome(t.state, part.income) : counted;
+  const whole = afterPretax(counted);
+  const own = part ? Math.max(0, afterPretax(countedHere)) : whole;
   const share = part ? (whole > 0 ? Math.min(1, own / whole) : 0) : 1;
   if (t.state === "MA") {
     const from = part ? part.income : income;
@@ -335,7 +347,7 @@ function stateYear(
       t.bracketGrowth,
       t.stateDeduction,
     );
-    const bill = { taxable, deduction, lines };
+    const bill = { ...countedHere, taxable, deduction, lines };
     return { state: t.state, tax, share, agi: own, taxable, deduction, brackets: [], bill };
   }
   const newYork = t.state === "NY" ? newYorkBrackets(status, year) : null;
@@ -378,6 +390,7 @@ function stateYear(
   }
   const toShare = (share - 1) * totalOf(lines);
   const bill = {
+    ...counted,
     taxable: wholeTaxable,
     deduction,
     lines: [...lines, { kind: "part" as const, rate: share, on: null, tax: toShare }, ...more],
@@ -503,16 +516,10 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     loss = Math.max(-3000, Math.min(0, net));
   const longGain = Math.max(0, Math.min(lt, net));
   const shortGain = Math.max(0, net - longGain);
-  const fedAgi =
-    wages +
-    spouse +
-    ordinary +
-    positive(income.federalOnly) -
-    pretax -
-    payrollDed -
-    hsa +
-    shortGain +
-    loss;
+  const fedPretax = pretax + payrollDed + hsa;
+  const fedPay =
+    wages + spouse + ordinary + positive(income.federalOnly) + shortGain + longGain + loss;
+  const fedAgi = fedPay - longGain - fedPretax;
   const isCa = t.state === "CA";
   const magi = fedAgi + longGain;
   const w = Math.max(0, wages - payrollDed - positive(income.hsaPayroll));
@@ -535,8 +542,9 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     : t.state === "NY" && t.newYorkCity
       ? { income, months: 12 }
       : undefined;
+  const countedInCity = inCity ? stateIncome("NY", inCity.income) : { pay: 0, pretax: 0 };
   const cityTax = inCity
-    ? newYorkCityTax(stateAgi("NY", inCity.income), inCity.months, magi, status, t.stateDeduction)
+    ? newYorkCityTax(afterPretax(countedInCity), inCity.months, magi, status, t.stateDeduction)
     : null;
   const city = cityTax?.tax ?? 0;
   state += city;
@@ -614,6 +622,8 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     {
       id: "federal" as const,
       state: null,
+      pay: fedPay,
+      pretax: fedPretax,
       taxable: taxable + taxableLong,
       deduction,
       isItemized: limitedItemized > l.federalDeduction[status],
@@ -634,10 +644,12 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
         { kind: "otherStateCredit" as const, rate: null, on: null, tax: -s.credit },
       ],
     })),
-    ...(cityTax ? [cityTax.bill] : []),
+    ...(cityTax ? [{ ...cityTax.bill, ...countedInCity }] : []),
     {
       id: "payroll" as const,
       state: null,
+      pay: wages + spouse,
+      pretax: wages - w,
       taxable: null,
       deduction: 0,
       isItemized: false,
@@ -660,17 +672,7 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
         ...taken.flatMap((c) => c.lines),
       ],
     },
-  ].map(
-    (bill): Bill => ({
-      ...bill,
-      // California taxes HSA money, and part of dependent care money.
-      pretax: Math.max(
-        0,
-        pretax + payrollDed + (bill.state === "CA" ? -positive(income.stateBenefitAddback) : hsa),
-      ),
-      lines: withoutEmpty(bill.lines),
-    }),
-  );
+  ].map((bill): Bill => ({ ...bill, lines: withoutEmpty(bill.lines) }));
   const audit = {
     year,
     settings: t,

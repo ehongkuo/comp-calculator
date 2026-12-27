@@ -159,3 +159,33 @@ test("says when the Social Security limit is a projection", () => {
   expect(paidIn(2028, 90000)[1]).not.toContain("limit");
   expect(paidIn(2027, 400000)[1]).not.toContain("limit");
 });
+
+test("a place left before this job has none of this job's savings taken off its tax", () => {
+  const who: Person = {
+    ...person,
+    earnedElsewhere: typed({ taxYear: 2027, amount: 90000 }),
+    choices: { ...person.choices, percent401k: typed(25), hsaYearly: typed(3000) },
+  };
+  const from = (state: string) => {
+    const places = [
+      place("TX"),
+      { ...place(state, "2026-06-01"), livesInNewYorkCity: typed(true) },
+    ];
+    const [year] = yearsOf(who, { ...job(150000, 0, ...places), start: typed("2027-06-01") }) as [
+      Year,
+    ];
+    expect(year.isCalendar).toBe(true);
+    return (id: Bill["id"]) => said(year, id)[0]?.[1];
+  };
+  // $90,000 less $3,833: five months of the $4,400 exemption is $1,833, and $2,000 is Social Security and Medicare.
+  expect(from("MA")("state")).toBe(
+    "On $86,167 of income, after $3,833 in deductions. Its 2027 figures are still a draft.",
+  );
+  // Five months of New York's $8,000 deduction is $3,333.
+  expect(from("NY")("city")).toBe("On $86,667 of income, after $3,333 in deductions.");
+  // New York State works its tax out on the whole year first, which does have the savings in it.
+  expect(from("NY")("state")).toMatch(
+    /whole year’s income, after .* and money taken out before tax/,
+  );
+  expect(from("NY")("federal")).toContain("and money taken out before tax");
+});

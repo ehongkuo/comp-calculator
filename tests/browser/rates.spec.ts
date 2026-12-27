@@ -89,3 +89,35 @@ test("they load only when opened, and losing the connection says so", async ({ p
   await expect(tax(page, "Payroll taxes")).toBeVisible();
   await expect(rates(page).getByText("That didn’t load.")).toHaveCount(0);
 });
+
+test("a slow load says so, and doesn't push away what they've moved on to", async ({ page }) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route("**/Rates-*.js", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.getByLabel("Yearly salary").fill("150000");
+  await page.getByLabel("State you work in").selectOption("CA");
+  await rates(page).locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(rates(page).getByRole("status")).toHaveText("Loading the rates…");
+  await rates(page).screenshot({
+    path: `screenshots/rates-loading-${page.viewportSize()?.width}px.png`,
+  });
+  await page.keyboard.press("Tab");
+  const next = page.locator("summary", { hasText: "See these numbers as a table" });
+  await expect(next).toBeFocused();
+  const before = (await next.boundingBox())?.y ?? Number.NaN;
+  arrive();
+  await expect(tax(page, "Payroll taxes")).toBeAttached();
+  await expect(rates(page).getByRole("status")).toHaveText("");
+  await expect(next).toBeFocused();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  // Long enough for the browser's own scroll adjustments, which mustn't add to ours.
+  await page.waitForTimeout(300);
+  expect(Math.abs(((await next.boundingBox())?.y ?? Number.NaN) - before)).toBeLessThan(2);
+});

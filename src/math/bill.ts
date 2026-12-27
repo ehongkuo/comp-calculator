@@ -46,12 +46,17 @@ export type Bill = {
   id: "federal" | "state" | "city" | "payroll";
   /** The state, the way the math names it. Null for the others. */
   state: "CA" | "NY" | "MA" | "none" | "custom" | null;
+  /** Everything this tax counts, before anything comes off. That can be only what arrived while they lived there. */
+  pay: number;
   /** The income taxed, after the deduction. Null for payroll taxes, which have none. */
   taxable: number | null;
   deduction: number;
   /** The federal deduction is for state and local tax, since that's more than the standard one. */
   isItemized: boolean;
-  /** 401(k), HSA and benefit money taken out of pay before this tax. Not the HSA money a state taxes. */
+  /**
+   * 401(k), HSA and benefit money that came off `pay` before this tax. Not HSA money the state taxes, or savings from pay
+   * this tax doesn't count.
+   */
   pretax: number;
   lines: TaxLine[];
 };

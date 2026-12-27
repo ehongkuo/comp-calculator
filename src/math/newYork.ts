@@ -111,7 +111,7 @@ export function newYorkCityTax(
   federalIncome: number,
   filing: Filing,
   chosenDeduction = 0,
-): { tax: number; bill: Omit<Bill, "pretax"> } {
+): { tax: number; bill: Omit<Bill, "pay" | "pretax"> } {
   const part = months / 12;
   const deduction = Math.max(standardDeduction[filing], positive(chosenDeduction)) * part;
   const taxable = Math.max(0, received - deduction);
