@@ -2,7 +2,7 @@ import type { PartId } from "../flow/flow";
 import { dollars, stateName } from "../flow/words";
 import { type Answers, asksCity, type Form, needsRate, USUAL_YEARS } from "./answers";
 import { hasNextMatch } from "./matchAndPlan";
-import { showNumber } from "./questions";
+import { showNumber } from "./typed";
 
 /** Each group's name in the list of answers, and as a heading. */
 export const NAMES: Record<Form, { name: string; title?: string; intro?: string }> = {

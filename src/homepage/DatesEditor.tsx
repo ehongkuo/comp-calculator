@@ -6,7 +6,6 @@ import { DateField, NumberText, StateSelect } from "./DateFields";
 import {
   asks,
   canRemoveDates,
-  type DatesForm,
   type Draft,
   type DraftId,
   draftOf,
@@ -14,13 +13,14 @@ import {
   type Entry,
   entryOf,
   errorsIn,
-  readDates,
   removeDates,
   writeDates,
 } from "./dates";
 import type { About } from "./Editor";
 import { afterClick, ChoiceField } from "./Fields";
-import { type ChoiceQuestion, type NumberRules, questionsIn, readTyped } from "./questions";
+import { questionsIn } from "./questions";
+import { type DatesForm, readDates } from "./readDates";
+import { type ChoiceQuestion, type NumberRules, readTyped } from "./typed";
 
 const TITLES = {
   start: { title: "Start date", text: "The day this job starts, or started." },
