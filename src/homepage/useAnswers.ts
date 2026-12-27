@@ -13,6 +13,7 @@ import {
   type StateAnswers,
   write,
 } from "./answers";
+import { isLimit, withChanges, withLimits, withUnit } from "./matchAndPlan";
 
 type Id = keyof Answers;
 const idsOf = (some: Partial<Answers>) => Object.keys(some) as Id[];
@@ -53,15 +54,18 @@ export function useAnswers(
     if (!hasJob) setWaiting({});
   }
   const typing = useRef({ before: saved, saved: {} as Partial<Answers>, isFirst: false });
-  const answers = { ...saved, ...waiting };
+  const answers = withChanges(saved, waiting);
 
   /** Lets go of whatever the record now holds. */
   const settle = (all: Partial<Answers>) => {
     const now = read(payStore.get().record);
+    const changed = idsOf(all).filter((id) => !isSame(all[id], now[id]));
+    // The same number in another unit isn't the same limit, and a limit never waits without its unit.
+    const isLimitWaiting = changed.some(isLimit);
     setWaiting(
       pick(
         { ...now, ...all },
-        idsOf(all).filter((id) => !isSame(all[id], now[id])),
+        idsOf(all).filter((id) => changed.includes(id) || (isLimitWaiting && isLimit(id))),
       ),
     );
   };
@@ -69,7 +73,7 @@ export function useAnswers(
     answers,
     saved,
     change(changes) {
-      let all = { ...waiting, ...changes };
+      let all = withUnit({ ...waiting, ...changes }, answers.matchUnit);
       if (changes.state) {
         const [chosen, known] = chooseState(answers, changes.state, byState);
         setByState(known);
@@ -86,8 +90,9 @@ export function useAnswers(
       }
       const [first] = idsOf(changes);
       if (!first) return;
-      payStore.update((latest) => write(latest, OWNER[first], { ...read(latest), ...all }));
-      Object.assign(typing.current.saved, pick(read(payStore.get().record), idsOf(all)));
+      payStore.update((latest) => write(latest, OWNER[first], withChanges(read(latest), all)));
+      const mine = pick(read(payStore.get().record), withLimits(idsOf(all)));
+      Object.assign(typing.current.saved, mine);
       settle(all);
       onChange?.(OWNER[first], idsOf(changes));
     },
@@ -108,12 +113,15 @@ export function useAnswers(
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.
           const now = read(latest);
-          const untouched = ids.filter((i) => isSame(now[i], mine[i]));
+          const isUntouched = (i: Id) => isSame(now[i], mine[i]);
+          const areLimitsUntouched = ids.filter(isLimit).every(isUntouched);
+          const untouched = ids.filter((i) => (isLimit(i) ? areLimitsUntouched : isUntouched(i)));
           return untouched.includes(id)
             ? restore(latest, OWNER[id], pick(before, untouched))
             : latest;
         });
-      const { [id]: _, ...others } = { ...waiting, ...pick(answers, ids) };
+      const others: Partial<Answers> = { ...waiting, ...pick(answers, ids) };
+      delete others[id];
       // Blank, so an amount from before isn't read in a unit chosen since.
       settle(isPiece(id) ? { ...others, [id]: null } : others);
       typing.current.saved = {};

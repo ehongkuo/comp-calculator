@@ -1,6 +1,6 @@
 import { equityYear, paydays, type YearOptions } from "./equity";
 import { sellLot } from "./espp";
-import { catchUp, mostHsa, planRoom as roomInPlan } from "./mostSaved";
+import { catchUp, matchOn, mostHsa, planRoom as roomInPlan } from "./mostSaved";
 import { applyWithholding, buildCalendar, sum as centSum } from "./payrollCalendar";
 import {
   ALL_YEAR,
@@ -61,6 +61,8 @@ export function payDefaults(): PayInput {
       employerAnnual: 0,
       matchRate: 1,
       matchPercent: 0,
+      nextMatchRate: 0,
+      nextMatchPercent: 0,
       bonusEligible: true,
       rsuEligible: false,
       contributionGrowth: 0.025,
@@ -248,7 +250,11 @@ export function calculatePay(
     const planRoom = roomInPlan(l, eligible, deferrals + prior.deferrals) - prior.plan;
     const fromEmployer = cap(
       "Employer contribution",
-      r.employerAnnual * grow + Math.min(deferrals, eligible * r.matchPercent) * r.matchRate,
+      r.employerAnnual * grow +
+        matchOn(deferrals, [
+          { rate: r.matchRate, upTo: eligible * r.matchPercent },
+          { rate: r.nextMatchRate, upTo: eligible * r.nextMatchPercent },
+        ]),
       planRoom,
     );
     const megaRoom = planRoom - fromEmployer;

@@ -1,5 +1,7 @@
 import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Answers, Form } from "./answers";
+import { NO_NEXT_MATCH } from "./matchAndPlan";
 import type { SplitProps } from "./Split";
 import {
   type ChoiceQuestion,
@@ -29,7 +31,7 @@ type Props = {
 export function Questions({ form, ask, Split, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
   const [opened] = useState(saved);
-  return ask(answers, saved, opened).map((q) => {
+  const fields = ask(answers, saved, opened).map((q) => {
     if (q.kind === "state")
       return (
         <StateField
@@ -60,6 +62,37 @@ export function Questions({ form, ask, Split, asking, attempt = 0 }: Props) {
     const value = answer === "max" ? (q.max?.fills ?? null) : answer;
     return <NumberField key={key} q={q} value={value} attempt={attempt} asking={asking} />;
   });
+  return form === "match" ? (
+    <>
+      {fields}
+      <SecondStep isOpen={answers.isNextMatchOpen} onChange={change} />
+    </>
+  ) : (
+    fields
+  );
+}
+
+/** Some matches change after the first few percent. The questions about that wait until they're asked for. */
+function SecondStep(props: { isOpen: boolean; onChange: Asking["change"] }) {
+  const { isOpen, onChange } = props;
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="home-link field-more"
+      onClick={() => {
+        flushSync(() => onChange(isOpen ? NO_NEXT_MATCH : { isNextMatchOpen: true }));
+        // The new questions are above the button, so go to the first of them.
+        if (!isOpen)
+          button.current?.parentElement
+            ?.querySelectorAll<HTMLInputElement>('input[type="text"]')[2]
+            ?.focus();
+      }}
+    >
+      {isOpen ? "Remove second step" : "Add a second step"}
+    </button>
+  );
 }
 
 export function Field(props: {
@@ -118,7 +151,11 @@ function NumberField(props: {
     const { n, unit } = next.trim() ? readTyped(q, next) : { n: null };
     const isHalfTyped = q.id === "salary" && !isDone && (n ?? 0) < LIKELY_SALARY;
     if (errorIn(q, next) || isHalfTyped || (n == null && q.isAmount)) undo(q.id);
-    else change({ [q.id]: n, ...(unit && q.units && { [q.units.id]: unit }) });
+    else {
+      // A typed $ or % does all that the switch does, since other answers can share the unit.
+      const switched = unit && q.units?.options.find((o) => o.value === unit)?.changes;
+      change({ ...switched, [q.id]: n });
+    }
   };
   const finish = () => {
     isTyping.current = false;

@@ -62,6 +62,8 @@ Dates and moves have their own files, since their answers depend on each other:
 - **"Max" is saved as "max", not an amount,** so it follows the age, match, salary and HSA cover. Typing an amount
   replaces it. The hint names the limit it used, for a full year.
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
+- **A second step in the match is asked for,** behind "Add a second step", so the first questions stay at two. Its limit
+  uses the same unit as the first.
 - **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
   share price holds still.

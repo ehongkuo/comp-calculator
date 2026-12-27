@@ -54,7 +54,7 @@ const canMax = (id: CanMax, a: Answers, hint?: string) => {
 };
 
 const QUESTIONS: Record<
-  Exclude<keyof Answers, `${string}Unit` | "yearly">,
+  Exclude<keyof Answers, `${string}Unit` | `is${string}` | "yearly">,
   (a: Answers, saved: Answers) => Question
 > = {
   ...BASICS,
@@ -317,7 +317,11 @@ const ids = (form: Form, a: Answers): (keyof typeof QUESTIONS)[] =>
     ],
     signOn: ["signOn" as const, "paid" as const],
     k401: ["k401" as const, "k401Type" as const, "afterTax" as const],
-    match: ["match" as const, "matchLimit" as const],
+    match: [
+      "match" as const,
+      "matchLimit" as const,
+      ...(a.isNextMatchOpen ? ["nextMatch" as const, "nextMatchLimit" as const] : []),
+    ],
     stockPlan: ["plan" as const, "planDiscount" as const, "planShares" as const],
     hsa: ["hsa" as const, "hsaCovers" as const],
     prices: ["price" as const, "grantPrice" as const],
