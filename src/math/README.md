@@ -165,7 +165,9 @@ Massachusetts, losses on shares don't lower the tax on pay.
 is the year's `afterTaxCash`. `withholding.test.ts` works through 2027 by hand.
 
 - **Bonuses and stock often have too little withheld.** The rate is flat, 22% for federal tax, and higher pay owes more.
-- **Two paychecks a month,** so every month is alike. Someone paid every two weeks has two months with an extra one.
+- **Months have two paychecks each,** so every one is alike. Someone paid every two weeks has two months with an extra
+  one. The year itself counts 26. That leaves more or less of the Social Security limit when stock arrives, so the months
+  use the year's count of shares sold for tax (`evenMonths` in [monthsDiffer.ts](../flow/monthsDiffer.ts)).
 - **Cash rises late in the year** once pay passes the Social Security limit.
 - **The person's W-4 is a plain one,** with one job and nothing in steps 2 to 4.
 - **Tax on other household income isn't withheld,** and a raise is spread over its whole year. The page asks for neither.

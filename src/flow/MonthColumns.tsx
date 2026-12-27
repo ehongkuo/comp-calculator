@@ -10,12 +10,13 @@ type Sum = ReturnType<typeof yearSum>;
 export function Months(props: {
   months: MonthSum[];
   at: number;
+  /** What the tallest column could be, in any year and at any price they've tried. The others stay put. */
+  most: number;
   sum: Sum;
   isPhone: boolean;
   onChange: (at: number) => void;
 }) {
-  const { months, at, sum, isPhone, onChange } = props;
-  const most = Math.max(1, ...months.flatMap((m) => [m.cash, m.stock]));
+  const { months, at, most, sum, isPhone, onChange } = props;
   const hasStock = months.some((m) => m.stock > 0);
   const height = (value: number) => ({ "--part": Math.max(0, value) / most }) as CSSProperties;
   const bars = (m: MonthSum) => (

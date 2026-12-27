@@ -16,11 +16,12 @@ explaining it.
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `flow.ts`                                 | Turns each year of the job into parts and links, traces a part, and rounds the amounts |
 | `months.ts`                               | The 12 months: their names, a normal one, which bring more, and how they add up        |
-| `monthView.ts`, `monthsDiffer.ts`         | What loads when that view opens, and the one check needed before it                    |
+| `monthView.ts`, `monthsDiffer.ts`         | What only that view needs, loaded once the page is idle, and what decides whether to offer it|
 | `MonthColumns.tsx`                        | The 12 months as columns, and as a table                                               |
 | `story.ts`                                | The headline: what they'd keep of more pay, or what the last thing they added did      |
 | `layout.ts`                               | Places the parts and ribbons of the diagram                                            |
-| `words.ts`                                | Everything it says: explanations, guesses, notes and what's missing                    |
+| `words.ts`                                | What it says: names, guesses, notes and what's missing                                 |
+| `explain.ts`, `useExplain.ts`             | What each part is, loaded when one is chosen or the questions load                     |
 | `MoneyFlow.tsx`                           | The whole view                                                                         |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                         |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                             |

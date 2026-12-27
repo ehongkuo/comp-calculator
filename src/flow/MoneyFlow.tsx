@@ -28,6 +28,7 @@ import {
   PRICE_RANGE,
   scaleFor,
   shown as shownParts,
+  takeHome,
   type Year,
   yearsSoFar,
 } from "./flow";
@@ -35,13 +36,14 @@ import { GuessList } from "./GuessList";
 import { monthsDiffer } from "./monthsDiffer";
 import { type Last, tell } from "./story";
 import { Totals } from "./Totals";
+import { useExplain } from "./useExplain";
+import { useMonthView } from "./useMonthView";
 import { useMotion } from "./useMotion";
 import { useSize } from "./useSize";
 import {
   amount,
   dollars,
   estimates,
-  explain,
   guesses,
   label,
   limitText,
@@ -144,17 +146,6 @@ const problemsIn = (person: Person, job: Job) => {
   return years.ok ? [] : years.problems;
 };
 
-/** The month by month view. Most visits never open it, so it loads when someone does. */
-let byMonth: typeof import("./monthView") | null = null;
-const loadByMonth = async () => {
-  try {
-    byMonth ??= await import("./monthView");
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
 function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
   const { person, job, named, edit, base, missing } = props;
@@ -179,11 +170,14 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
+  const { byMonth, load } = useMonthView();
   const [hasFailed, setFailed] = useState(false);
+  /** Counts choices of a period, so one that loads slowly never replaces a later one. */
+  const chosen = useRef(0);
   const hasMonths = useMemo(() => monthsDiffer(base), [base]);
   const period = view.period === "oneMonth" && !(hasMonths && byMonth) ? "month" : view.period;
   const isByMonth = period === "oneMonth";
-  const [years, scale] = useMemo(() => {
+  const [years, scale, tallest] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
       return changed?.ok ? changed.years : base;
@@ -195,8 +189,13 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       isByMonth && byMonth
         ? all.flatMap(byMonth.toMonths).map((m) => m.flow)
         : all.map((y) => y.flow);
-    return [at(price), scaleFor(flows)];
-  }, [person, job, base, hasStock, price, highest, isByMonth]);
+    // The months' columns hold their scale the same way.
+    const tallest = Math.max(
+      1,
+      ...flows.map(({ parts }) => Math.max(takeHome(parts), parts.vesting)),
+    );
+    return [at(price), scaleFor(flows), tallest];
+  }, [person, job, base, hasStock, price, highest, isByMonth, byMonth]);
   const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
   const [year, before] = [years[at] as Year, base[at] as Year];
   const months = useMemo(
@@ -204,7 +203,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       isByMonth && byMonth
         ? byMonth.monthSums(year, byMonth.monthNames(job, year, at + first))
         : null,
-    [job, year, at, first, isByMonth],
+    [job, year, at, first, isByMonth, byMonth],
   );
   const picked = months && byMonth ? (view.month ?? byMonth.normalMonth(months)) : null;
   const month = (months && picked != null && months[picked]?.name) || null;
@@ -281,15 +280,17 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const isCrowded = size != null && size.width < 704 * size.text;
   /** Bars are all that fits on phones. Wider screens can choose. */
   const isBars = isPhone || choseBars;
+  const explain = useExplain(selected != null);
   const about = selected
-    ? explain(selected, { job, year: { ...year, flow }, shown, period, person, whose })
+    ? (explain?.(selected, { job, year: { ...year, flow }, shown, period, person, whose }) ??
+      "One moment…")
     : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {
-    onAbout?.(title && about ? { title, text: about } : null);
+    onAbout?.(title && about && explain ? { title, text: about } : null);
     return () => onAbout?.(null);
-  }, [onAbout, title, about]);
+  }, [onAbout, title, about, explain]);
   const limit = limitText(year);
   const detail =
     selected && !isBars && !edit ? (
@@ -367,7 +368,9 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             period={period}
             hasMonths={hasMonths}
             onChange={async (next) => {
-              const isLoaded = next !== "oneMonth" || (await loadByMonth());
+              const choice = ++chosen.current;
+              const isLoaded = next !== "oneMonth" || byMonth != null || (await load());
+              if (choice !== chosen.current) return;
               setFailed(!isLoaded);
               if (!isLoaded) return;
               stop();
@@ -384,6 +387,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         <byMonth.Months
           months={months}
           at={picked}
+          most={tallest}
           sum={byMonth.yearSum(year, months)}
           isPhone={isPhone}
           onChange={(next) => {

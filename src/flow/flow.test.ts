@@ -571,9 +571,9 @@ describe("a stock purchase plan", () => {
   test("money waiting for the next purchase is counted once, in the year it's set aside", () => {
     const november: Piece = { ...homePlan, purchaseMonths: typed([5, 11]) } as Piece;
     const [one, two] = flows({ ...p, stock: 1000, extras: [november] });
-    // December's 2 of 24 paychecks.
-    expect(one?.parts.waiting).toBeCloseTo((12000 * 2) / 24, 0);
-    expect(one?.parts.purchasePlan).toBeCloseTo((discount * 22) / 24, 0);
+    // December's 2 of 26 paychecks.
+    expect(one?.parts.waiting).toBeCloseTo((12000 * 2) / 26, 0);
+    expect(one?.parts.purchasePlan).toBeCloseTo((discount * 24) / 26, 0);
     expect(two?.parts.waiting).toBeCloseTo(0, 0);
     expect(two?.parts.purchasePlan).toBeCloseTo(discount, 0);
   });

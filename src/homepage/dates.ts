@@ -2,8 +2,8 @@ import { dateText, isEarlier, stateName } from "../flow/words";
 import type { IsoDate, Job, PayRecord, Place, Value } from "../model/pay";
 import { type Answers, asksCity, needsRate } from "./answers";
 import { yearBefore } from "./earlierJob";
-import { errorIn, type NumberRules, showNumber } from "./questions";
-import { type DatesForm, readDates } from "./savedDates";
+import { type DatesForm, readDates } from "./readDates";
+import { errorIn, type NumberRules, showNumber } from "./typed";
 
 // When the job starts, moves to another state, and pay from an earlier job. All optional. Like answers.ts, this turns
 // the saved record into answers and back, and says what's wrong with a date.

@@ -3,8 +3,7 @@ import { isEarlier } from "../flow/words";
 import type { IsoDate, PayRecord, Place } from "../model/pay";
 import { asksCity } from "./answers";
 
-// What's been said about dates and moves, and which question changes it. dates.ts has the questions themselves, which
-// only load when someone opens one.
+// What the record says about dates and moves, for the page itself. Changing them is in dates.ts, which loads later.
 
 export type DatesForm = { kind: "start" } | { kind: "move"; move: Place | null } | EarlierForm;
 type EarlierForm = { kind: "earlier" };

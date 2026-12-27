@@ -26,27 +26,19 @@ import {
   remove,
   type StateAnswers,
 } from "./answers";
+import { basicsIn } from "./basics";
 import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
-import { type About, Editor, finishTyping } from "./Editor";
-import { Questions } from "./Fields";
+import type { About } from "./Editor";
+import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import type { Next } from "./next";
 import { hasOnlyBegun } from "./onlyBegun";
+import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
-import { type DatesForm, formFor, isNew } from "./savedDates";
 import { useAnswers } from "./useAnswers";
+import { useEditors } from "./useEditors";
+import { Waiting } from "./Waiting";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
-
-/** Most people never add a date or a move, so its questions load when someone does. */
-let DatesEditor: typeof import("./DatesEditor").DatesEditor | null = null;
-const loadDatesEditor = async () => {
-  try {
-    DatesEditor ??= (await import("./DatesEditor")).DatesEditor;
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /** Wide enough for the questions beside the flow. The same width is in home.css. */
 const wide = matchMedia("(min-width: 65em)");
@@ -131,6 +123,7 @@ export function Home() {
   }, [record, person, job, changed, answers]);
 
   const [open, setOpen] = useState<Open | null>(null);
+  const { editors, hasFailed, load } = useEditors(open != null);
   /** The first two questions stay put until they move on to something else. */
   const [movedOn, setMovedOn] = useState(isOwn && hasState);
   const [wasSample, setWasSample] = useState(!isOwn);
@@ -170,10 +163,13 @@ export function Home() {
   const editor = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
+  const lastEditors = useRef(editors);
   useLayoutEffect(() => {
     const before = lastOpen.current;
+    const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
-    if (open && open !== before) {
+    lastEditors.current = editors;
+    if (open && (open !== before || isNewlyLoaded)) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
@@ -198,10 +194,11 @@ export function Home() {
         break;
       }
     }
-  }, [open]);
+  }, [open, editors]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Once the questions load, theirs is another panel.
   useLayoutEffect(() => {
     const panel = editor.current?.querySelector(".editor");
     if (!open || isWide || !panel) return;
@@ -233,7 +230,7 @@ export function Home() {
       observer.disconnect();
       document.removeEventListener("focusin", onFocus);
     };
-  }, [open, isWide]);
+  }, [open, isWide, editors]);
 
   useEffect(() => {
     if (!open) return;
@@ -255,13 +252,8 @@ export function Home() {
     const isAdding = isPiece(form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
-  const [didFail, setFailed] = useState(false);
-  const openDates = async (dates: DatesForm, from: string, part: PartId | null = null) => {
-    const isLoaded = await loadDatesEditor();
-    flushSync(() => setFailed(!isLoaded));
-    if (!isLoaded) document.querySelector(".home-failed")?.scrollIntoView({ block: "center" });
-    else show({ form: null, dates, part, isAdding: isNew(record, dates), from });
-  };
+  const openDates = (dates: DatesForm, from: string, part: PartId | null = null) =>
+    show({ form: null, dates, part, isAdding: isNew(record, dates), from });
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
   /** Where the answer is, at the top of the picture. */
@@ -320,7 +312,7 @@ export function Home() {
       noValidate
       onSubmit={(e) => e.preventDefault()}
     >
-      <Questions form="basics" asking={asking} />
+      <Questions form="basics" ask={basicsIn} asking={asking} />
     </form>
   );
   const listed = !asksBasics && (
@@ -366,8 +358,10 @@ export function Home() {
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      {open.dates && DatesEditor ? (
-        <DatesEditor
+      {!editors ? (
+        <Waiting hasFailed={hasFailed} heading={heading} onRetry={load} onClose={close} />
+      ) : open.dates ? (
+        <editors.DatesEditor
           key={open.from}
           form={open.dates}
           about={open.part && about}
@@ -380,7 +374,7 @@ export function Home() {
           }}
         />
       ) : (
-        <Editor
+        <editors.Editor
           key={`${open.form} ${open.part}`}
           form={open.form}
           isAdding={open.isAdding}
@@ -412,9 +406,6 @@ export function Home() {
         Your salary is enough to start, and it stays in this browser.
       </p>
       <SaveProblem />
-      <div className="home-failed" role="status">
-        {didFail && "That question didn’t load. Check your connection and try again."}
-      </div>
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
         <div className="home-side">

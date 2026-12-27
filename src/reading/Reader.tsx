@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
-import { parseNumber } from "../homepage/questions";
+import { parseNumber } from "../homepage/typed";
 import { answerText, share401k } from "../homepage/words";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm } from "./confirm";

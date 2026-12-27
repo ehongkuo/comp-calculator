@@ -2,23 +2,30 @@
 
 The questions, beside the [money flow](../flow/README.md) they change.
 
-| File               | Does                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------- |
-| `Home.tsx`         | The page: the sample or their own pay, what's open, and where focus goes           |
-| `Editor.tsx`       | One group of questions, opened from the flow, a guess, the list or an add button   |
-| `NextQuestion.tsx` | One suggested question, with the rest behind "Add something else"                  |
-| `StartOver.tsx`    | Clears everything at once, and offers to undo it                                   |
-| `onlyBegun.ts`     | Whether so little is entered that a clear can still be undone                      |
-| `next.ts`          | Which question to suggest, from what's answered                                    |
-| `AddPay.tsx`       | Other pay to add, inside an open group of questions                                |
-| `Fields.tsx`       | Draws a question as a number, a choice or a state                                  |
-| `questions.ts`     | Every question's words, limits and errors, and which ones each group asks          |
-| `useAnswers.ts`    | Saves each answer to the latest record, and holds the ones that can't be saved yet |
-| `answers.ts`       | Turns the saved record into answers, and answers back into the record              |
-| `matchAndPlan.ts`  | The 401(k) match and stock purchase plan: answers, saving and questions            |
-| `most.ts`          | What "Max" fills in for savings, and which IRS limit that is                       |
-| `value.ts`         | Keeps where each answer came from                                                  |
-| `words.ts`         | Names, and which questions sit behind each part of the flow                        |
+| File                       | Does                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `Home.tsx`                 | The page: the sample or their own pay, what's open, and where focus goes              |
+| `useEditors.ts`            | Loads the groups of questions once the page is idle, or right away when one is opened |
+| `editors.ts`               | What loads with them                                                                  |
+| `Waiting.tsx`              | Stands in for a group that hasn't loaded, or couldn't                                 |
+| `Editor.tsx`               | One group of questions, opened from the flow, a guess, the list or an add button      |
+| `NextQuestion.tsx`         | One suggested question, with the rest behind "Add something else"                     |
+| `StartOver.tsx`            | Clears everything at once, and offers to undo it                                      |
+| `onlyBegun.ts`             | Whether so little is entered that a clear can still be undone                         |
+| `next.ts`                  | Which question to suggest, from what's answered                                       |
+| `AddPay.tsx`               | Other pay to add, inside an open group of questions                                   |
+| `Fields.tsx`               | Draws a question as a number, a choice or a state                                     |
+| `Split.tsx`                | Each year's percent of a stock grant                                                  |
+| `basics.ts`                | The first questions: salary, state, and what a state adds                             |
+| `questions.ts`             | Every other question's words and limits, and which ones each group asks               |
+| `typed.ts`                 | Reads and checks typed numbers                                                        |
+| `useAnswers.ts`            | Saves each answer to the latest record, and holds the ones that can't be saved yet    |
+| `answers.ts`               | Turns the saved record into answers, and answers back into the record                 |
+| `matchAndPlan.ts`          | The 401(k) match and stock purchase plan: answers and saving                          |
+| `matchAndPlanQuestions.ts` | What we ask about them                                                                |
+| `most.ts`                  | What "Max" fills in for savings, and which IRS limit that is                          |
+| `value.ts`                 | Keeps where each answer came from                                                     |
+| `words.ts`                 | Names, and which questions sit behind each part of the flow                           |
 
 Dates and moves have their own files, since their answers depend on each other:
 
@@ -27,12 +34,15 @@ Dates and moves have their own files, since their answers depend on each other:
 | `DatesAndMoves.tsx` | What to list behind "Add something else", and the rows in the list of answers |
 | `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job          |
 | `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it           |
-| `dates.ts`          | What those questions read, write and check. Loads with them, when one opens   |
-| `savedDates.ts`     | What's been said about dates and moves, which the page needs from the start   |
+| `readDates.ts`      | Reads them from the saved record                                              |
+| `dates.ts`          | Writes them in the saved record, and says what's wrong with a date            |
 | `earlierJob.ts`     | Keeps the earlier job's state when the state this job starts in changes       |
 
 ## Rules
 
+- **The first load has only what a first result needs.** The groups of questions load once the page is idle.
+  Someone quick may have typed their pay by then. That only fetches the page's own code, and never sends what they typed. Nothing the page
+  starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx` or an editor, except as a type.
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
