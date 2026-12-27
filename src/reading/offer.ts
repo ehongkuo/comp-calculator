@@ -2,6 +2,7 @@ import { dollars } from "../flow/words";
 import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
+import { timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
@@ -318,22 +319,6 @@ const FULL_TIME =
 const SHORT_TERM =
   /\w[- ](?:month|week)s? (?:\w+ )?(?:contract|term|assignment|appointment|engagement|internship|fellowship|project)|(?<!\b(?:not|any|no)\b[^.;]{0,40})fixed[- ]term|\btemporary (?:position|role|job|employ)|\bintern(?:ship)?\b|\bseasonal\b/i;
 
-const NUMBERS: Record<string, number> = {
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  eight: 8,
-  ten: 10,
-  twelve: 12,
-  eighteen: 18,
-  twenty: 20,
-  "twenty-four": 24,
-  "thirty-six": 36,
-  "forty-eight": 48,
-  sixty: 60,
-};
 /** Other ways of saying when stock arrives. They count only with a time or a share of it. */
 const ARRIVES =
   /\b(?:releas\w+|split|exercisable|pieces|over (?:an? )?[\w-]{2,12}[- ](?:year|month|quarter)s?|converts?|lands?|schedule|deliver\w*|earn(?:ed|s)?|arrives?|unlock\w*|distribut\w+|transfer\w*|ownership|settles?|become(?:s)? (?:\w+ )?(?:yours|available)|(?:fully|all) yours|is yours|are yours|paid out|issued|in (?:\w+ ){0,3}(?:installments|instalments|tranches))\b/i;
@@ -354,38 +339,6 @@ const vestingOf = (statements: string[]) =>
       (!/\b401|\bmatch|retirement|pension/i.test(s) ||
         /\b(?:rsus?|stock|shares?|equity)\b/i.test(s)),
   );
-const PARTS = /\b(?:25 ?%|25 percent|one[- ]fourth|one[- ]quarter|1\/4)/i;
-const EACH_YEAR = /\b(?:anniversar(?:y|ies)|(?:each|every|per|a) year|annually|yearly)\b/i;
-/** Whether a grant takes four years. Only a letter that says so, or says nothing of when it arrives, counts. */
-function isFourYear(vesting: string[]): boolean {
-  if (!vesting.length) return true;
-  const text = vesting.join("\n");
-  const years = [
-    ...text.matchAll(
-      /\b(two|three|four|five|six|eight|ten|twelve|eighteen|twenty-four|twenty|thirty-six|forty-eight|sixty|\d{1,3})(?: \(\d{1,3}\))?[- ](?:(?!to\b|of\b|and\b)[a-z]+ ){0,2}?(year|yr|month|quarter)(?:s|ly)?\b/gi,
-    ),
-  ].map(
-    ([, n = "", unit = ""]) =>
-      (NUMBERS[n.toLowerCase()] ?? Number(n)) /
-      ({ month: 12, quarter: 4 }[unit.toLowerCase()] ?? 1),
-  );
-  const shares = percentsIn(text).join();
-  const isSaid =
-    years.includes(4) ||
-    /\b(?:fourth|4th) (?:year|anniversary)\b/i.test(text) ||
-    Object.hasOwn(FOUR_YEARS, shares) ||
-    vesting.some((s) => PARTS.test(s) && EACH_YEAR.test(s));
-  // Up to a year is the wait for the first of it. Three is the rest of four.
-  const isOther = years.some((n) => n > 1 && n !== 4 && !(n === 3 && years.includes(4)));
-  return (
-    isSaid &&
-    !isOther &&
-    !/\b33(?:\.\d+)? ?%|\bthirds?\b(?! (?:year|anniversary))|\b(?:two|three|five|six) equal (?:parts|portions)\b/i.test(
-      text,
-    )
-  );
-}
-
 const OLD_DRAFT = /\b(?:replaces|supersedes) (?:the|any|all|our) (?:\w+ )?drafts?\b/i;
 /** Words saying the numbers aren't the ones to go by. */
 const NOT_FINAL =
@@ -416,7 +369,8 @@ export function readOffer(lines: Line[]): Reading {
   const findings: Finding[] = [];
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
-  const isFourYears = isFourYear(vestingWords);
+  const { timing } = timingOf(statements);
+  const isFourYears = timing !== "unclear";
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -579,8 +533,6 @@ export function readOffer(lines: Line[]): Reading {
       // Dollars settle the grant when it gives both. The shares are worked out from them.
       if (hasDollars && a.unit === "shares") continue;
       if (isRecurring(a)) doubt("stock", "It may be for one year, and we need the total.");
-      else if (!isFourYears)
-        doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
       else
         findings.push({
           id: "stock",
@@ -593,7 +545,7 @@ export function readOffer(lines: Line[]): Reading {
           words: [quote(a), ...vestingWords.filter((v) => v !== text).map((v) => excerpt(v))].join(
             " … ",
           ),
-          ...(!vestingWords.length && {
+          ...(timing === "silent" && {
             how: "It doesn’t say when it arrives, so we use 4 years",
           }),
         });
@@ -632,6 +584,8 @@ export function readOffer(lines: Line[]): Reading {
   const grant = findings.find((f) => f.id === "stock" && "value" in f);
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
+  if (grant && !isFourYears)
+    doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))

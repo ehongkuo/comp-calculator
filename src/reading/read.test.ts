@@ -567,6 +567,13 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "The RSUs have a two-year cliff.",
     "They arrive in three equal parts, one each year.",
     "Vesting is described in the plan.",
+    "Vesting: three years\nYour 401(k) is matched.\nVesting: four years",
+    "Vesting: 3 years (executives), 4 years (all others)",
+    "The RSUs vest over four years. Shares are issued only after the whole award has vested.",
+    "The RSUs vest over four years. Vested shares are delivered once the company is sold.",
+    "The RSUs vest over one year.\nThe award is released in full on your fourth anniversary.",
+    "Our pension contributions have a five-year vesting schedule.",
+    "Your 401(k) match vests over three years.",
   ])
     expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
@@ -574,8 +581,11 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     value: "4,000 shares",
     words: `${grant} … They vest over 48 months with a one-year cliff.`,
   });
+  // The company's match can have its own schedule when the grant's is plain.
+  expect(
+    read(`${grant}\nThey vest over four years.\nYour 401(k) match vests over three years.`),
+  ).toMatchObject({ value: "4,000 shares" });
   expect(read(grant)?.how).toMatch(/doesn’t say when it arrives/);
-  expect(read(`${grant}\nYour 401(k) match vests over three years.`)).toBeDefined();
 });
 
 test("a sign of a second grant leaves stock blank", () => {

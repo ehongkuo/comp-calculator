@@ -1,0 +1,319 @@
+// Whether a letter's stock plainly arrives bit by bit over four years. A list of wordings to refuse always misses some,
+// so this works the other way round: every sentence about the grant has to be made only of words known here, and any
+// other sentence with a time or a condition in it has to be clearly about something else.
+
+/** "plain" is said to be four years. "silent" says nothing at all of when it arrives. */
+export type Timing = "plain" | "silent" | "unclear";
+
+const OF_GRANT =
+  /\b(?:rsus?|stock|shares?|equity|vest\w*|unvested|cliffs?|tranches?|grants?|granted|grantees?|awards?|awarded|units?)\b/i;
+const CLEARLY_STOCK =
+  /\b(?:rsus?|stock|shares?|equity|vest(?:s|ed|ing)? (?:over|schedule|date))\b/i;
+/** The same words, used for something else. */
+const NOT_STOCK =
+  /\b(?:to|please|will|can|could|may|and|not|don't|gladly|we|i|you|happily) shares?\b(?= (?:this|that|the|your|our|my|with|any|it|more|a|in|some|details|information|what|how)\b)|\bshares? (?:your|our|this|a) (?!grant|award|price)|\bbusiness units?\b|\baward-winning\b|\bpay equity\b|\bequity(?:,| and| &) (?:inclusion|diversity)\b|\b(?:diversity|inclusion)(?:,| and| &) equity\b|\b(?:purchase plan|espp)\b[^.;]*|\bemployee stock purchase\b[^.;]*|\bgrant(?:s|ed|ing)? (?:you )?(?:access|leave|time|permission)\b|\bin stock\b/gi;
+const RETIREMENT = /\b401|\bmatch(?:es|ing)?\b|\bpension|\bretirement\b|\bprofit[- ]sharing\b/i;
+const OTHER_PAY = /\b(?:bonus(?:es)?|incentive|sign[- ]?on|signing|commissions?)\b/i;
+
+/** What nearly every letter says of a grant, which changes nothing about when it arrives. */
+const SMALL_PRINT: RegExp[] = [
+  /\b(?:and |which (?:is|are) |this (?:grant|award) is |all )?(?:subject (?:always )?to|provided(?: that)?|contingent (?:up)?on|conditioned (?:up)?on|conditional (?:up)?on|so long as|as long as|assuming|while|if|for as long as|based on|dependent on|requires?)(?: (?:you|you're|you are|your|the|a|an|remain\w*|remaining|continue\w*|continuing|continuous|continually|being|be|still|active|actively|regular|in|good|standing|ongoing|full-time))* (?:employed|employee|employment|service|services|with us|here|at the company)\b(?: relationship)?(?: (?:with|by|at|to|of) (?:us|the (?:company|firm)|(?:[A-Z][\w&'.-]* ?)+))?(?: (?:through|on|at|as of|until) (?:each|the|every|such|any|that|those|applicable|relevant|respective|scheduled|vesting|vest)*(?: (?:applicable|relevant|respective|scheduled|vesting|vest))* ?(?:dates?|event|milestone)\b)?/gi,
+  /\b(?:(?:this|the|your) (?:grant|award|equity|recommendation) (?:is|will be|remains) )?(?:subject to|pending|following|upon|after|with|requires?|and) (?:(?:the|formal|final|customary|required|its) )*(?:approval|consent|ratification) (?:by|of|from) (?:the |our )?(?:[A-Z][\w&'.-]* )*(?:board(?: of directors)?|compensation committee|directors)(?: or its (?:compensation )?committee)?(?: at (?:its|the|their|our)(?: \w+){0,3} meeting)?/gi,
+  /\b(?:subject to|pending) (?:board|committee|board of directors) approval\b/gi,
+  /\b(?:(?:is|are|will be|shall be) )?(?:also )?(?:subject to|governed by|under|pursuant to|in accordance with|according to|described in|set (?:out|forth) in|documented in|detailed in|covered by|as provided in|on) (?:(?:all|the|our|its|a|an|separate|standard|usual|customary|applicable|terms|conditions|provisions|and|of|\d{4}|form) )*(?:[A-Z\d][\w&'.-]* )*(?:(?:equity|stock|share|omnibus|incentive|long-term|award|grant|restricted|unit|rsu|equity) )*(?:plan|agreement|notice|documents?|paperwork)\b(?:(?:,| and| &|, and) (?:the|your|our|a|an|any|related|applicable|separate|form|of|[A-Z][\w&'.-]*|standard|rsu|award|grant|equity|stock|restricted|unit) ?(?:(?:related|applicable|separate|form|of|standard|rsu|award|grant|equity|stock|restricted|unit) )*(?:plan|agreement|notice|documents?|terms))*/gi,
+  /\b(?:the |exact |actual |final |precise )*number of (?:rsus?|shares|units|restricted stock units)(?: (?:you (?:will )?receive|granted|subject to (?:the|your) (?:award|grant)|will|shall|is|be|to be))* (?:determined|calculated|set|fixed|figured|computed|based)\b[^.;]*?\b(?:price|value|average)\b[^.;]*/gi,
+  /\b(?:converted|convert|divided) (?:in)?to (?:rsus?|shares|units|a number)\b[^.;]*\b(?:price|average|value)\b[^.;]*/gi,
+  /\b(?:based on|using|at) (?:the|our|a|an) (?:[\w-]+ ){0,6}?(?:price|average)(?: (?:of|for|on|over|per) (?:[\w-]+ ){0,8}?(?:stock|date|days|grant|share|month))?/gi,
+  /\beach (?:rsu|unit|restricted stock unit) (?:represents|is|equals|gives you|entitles you to)[^.;]*\bone share\b[^.;]*/gi,
+  /\b(?:and )?(?:the )?(?:vested )?shares (?:are|will be) (?:delivered|released|issued|deposited) (?:quarterly|monthly|as they vest|(?:on|upon|at) vesting)\b/gi,
+  /\b(?:less|net of|subject to|withholding|after) (?:any )?(?:applicable |required |all )*(?:tax\w*|withh\w+)(?: (?:and )?(?:withholdings?|taxes|deductions))?\b/gi,
+];
+
+const NUMBER: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  fifteen: 15,
+  sixteen: 16,
+  eighteen: 18,
+  twenty: 20,
+  "twenty-four": 24,
+  thirty: 30,
+  "thirty-six": 36,
+  "forty-eight": 48,
+  sixty: 60,
+};
+const COUNT = `(${Object.keys(NUMBER)
+  .sort((x, y) => y.length - x.length)
+  .join("|")}|\\d{1,3})`;
+/** "four years", "48 equal monthly installments", "4-year", "16 quarters", "4 yrs". */
+const LENGTH = new RegExp(
+  `\\b${COUNT}(?: ?\\(\\d{1,3}\\))?[- ](?:(?:substantially|equal|successive|consecutive|full|further|more|additional|approximately)[- ]){0,3}(year|yr|annual|month|quarter)(?:s|ly|')?(?: (?:installments?|instalments?|parts|portions|increments|tranches|amounts))?\\b`,
+  "gi",
+);
+const PARTS: [RegExp, "quarter" | "month" | "rest"][] = [
+  [
+    /\b25(?:\.0+)? ?(?:%|percent)|\bone[- ](?:quarter|fourth)\b|\b(?:a|1) quarter (?=of|vest)|\b1\/4(?:th)?\b|\btwenty-five percent(?: \(25%\))?/gi,
+    "quarter",
+  ],
+  [
+    /\b(?:1\/48(?:th)?|1\/16(?:th)?|1\/36(?:th)?|1\/12(?:th)?|6\.25 ?%|2\.08\d* ?%)(?=\W|$)/gi,
+    "month",
+  ],
+  [/\b(?:75 ?(?:%|percent)|three[- ](?:quarters|fourths)|3\/4(?:ths)?)/gi, "rest"],
+];
+
+/** Words that can sit around a plain grant and its schedule. Any other word could change what it means. */
+const KNOWN = new Set(
+  "a an the this that these those it its it's they they'll them their there i we we'll we're we've we'd us our you you'll you're you'd your yours and or plus also as at by for from in into of on over per to with is are be been being will shall would have has had can may do does not-to so then thereafter afterwards afterward across both each every all total whole any such which who whose new hire hires new-hire joining join start starting begin beginning begins commencing commence commencement date dates day first anniversary anniversaries year years yearly annual annually month months monthly quarter quarters quarterly equal equally evenly even ratable ratably pro-rata rata pro installment installments instalment instalments increment increments portion portions part parts remainder remaining rest balance following subsequent next succeeding period schedule scheduled standard usual typical normal customary cliff vest vests vesting vested rsu rsus restricted stock unit units share shares equity grant grants granted granting award awards awarded receive receiving get getting offer offered offering recommend recommended recommending recommendation propose board directors committee management approve approved value valued valuing worth amount amounts initial one-time target approximate common company company's company’s firm employer inc llc corp plan agreement notice document documents terms conditions details letter separately separate paperwork portal issued usd dollars dollar gross base salary bonus sign-on signing pay paid payable cash compensation package consists consisting includes include including included addition additionally eligible participate summary long-term long term ownership owner stake welcome happy pleased glad delighted excited thrilled because want feel like part team everyone here's here what employment hired role position title location manager reports report reporting office remote full-time exempt benefits health medical dental vision insurance pto vacation 401 k match paid-time-off holidays days weeks biweekly semi-monthly bi-weekly weekly semimonthly installments: other key our: type item element component description frequency number see below above follows after-tax before taxes tax withholding withholdings income ordinary treated taxed deposited brokerage account administrator accept acceptance online sent provided provide will: percent percentage continuing continued continues continue service employed remain remaining-time vesting: calculated measured same way thru through until-date".split(
+    " ",
+  ),
+);
+/** Capitals usually only name something, but these say something wherever they come. */
+const TELLING =
+  /^(?:only|if|unless|until|once|when|upon|after|except|however|but|provided|should|level|grade|executives?|senior|change|sale|ipo|acquisition|liquidity|performance|milestones?|either|double|note|instead|no|not|none|nothing|never|half|some|most|additional|second|third|fourth|fifth|options?)$/i;
+
+type Facts = {
+  isFour: boolean;
+  hasWait: boolean;
+  isRestOfFour: boolean;
+  hasQuarter: boolean;
+  hasSteps: boolean;
+  isEveryYear: boolean;
+  isAtEnd: boolean;
+};
+
+/** Takes out everything understood in a sentence about the grant. Null when something in it isn't. */
+function understand(said: string, facts: Facts): true | null {
+  let text = said.replace(/[’]/g, "'").replace(NOT_STOCK, " ");
+  for (const pattern of SMALL_PRINT) text = text.replace(pattern, " ");
+  // Other pay in the same sentence.
+  text = text
+    .replace(
+      /\b(?:target(?:ed)? )?(?:annual |yearly |performance |cash |target )*bonus(?: target| opportunity)?(?: (?:is|of|at|equal to|targeted at))*:? \(?(?:up to )?\d[\d.]*%\)?(?: of (?:your |annual |base |eligible )*(?:salary|pay|earnings))?/gi,
+      " ",
+    )
+    .replace(
+      /\b\d[\d.]*% (?:annual |target |performance |yearly |cash )*bonus\b(?: target)?/gi,
+      " ",
+    )
+    .replace(/(?:US)?\$ ?\d[\d,.]*\d(?: ?[km]\b)?|\$ ?\d+ ?[km]?\b/gi, " ")
+    .replace(/\b\d{1,3}(?:,\d{3})+\b|\b\d{3,6}\b(?! ?%)/g, " ");
+
+  let isUnclear = false;
+  const percents = [...text.matchAll(/(\d{1,3}(?:\.\d+)?) ?(?:%|percent)/gi)].map(([, n]) =>
+    Number(n),
+  );
+  if (percents.length === 4 && Math.abs(percents.reduce((x, y) => x + y, 0) - 100) < 0.01) {
+    facts.isFour = true;
+    facts.hasSteps = true;
+    text = text.replace(/\d{1,3}(?:\.\d+)? ?(?:%|percent)/gi, " ");
+  }
+  if (
+    /\bfirst four anniversaries\b|\b(?:first, second, third,? and fourth|1st, 2nd, 3rd,? (?:and|&) 4th)\b/i.test(
+      text,
+    )
+  ) {
+    facts.isFour = true;
+    facts.hasSteps = true;
+    text = text.replace(
+      /\bfirst four\b|\bfirst, second, third,? and fourth\b|\b1st, 2nd, 3rd,? (?:and|&) 4th\b/gi,
+      " ",
+    );
+  }
+  for (const [pattern, what] of PARTS)
+    text = text.replace(pattern, () => {
+      if (what === "quarter") facts.hasQuarter = true;
+      if (what === "month") facts.hasSteps = true;
+      return " ";
+    });
+  text = text.replace(LENGTH, (all, count: string, unit: string, at: number, whole: string) => {
+    const before = whole.slice(0, at);
+    const after = whole.slice(at + all.length);
+    const n = NUMBER[count.toLowerCase()] ?? Number(count);
+    const per = { month: 12, quarter: 4 }[unit.toLowerCase()] ?? 1;
+    const years = n / per;
+    if (
+      /quarterly|monthly|annual|installment|instalment|increment|parts|portions/i.test(all) &&
+      n > 1
+    )
+      facts.hasSteps = true;
+    if (years === 4) {
+      facts.isFour = true;
+      // "After four years" is all of it at the end, unless it says it comes in steps.
+      if (
+        /\b(?:after|at|on|completing|completion of|until|by|within|following|upon|in|end of)\W*(?:your |the |a )?$/i.test(
+          before,
+        ) &&
+        !/installment|instalment|increment|parts|portions|quarterly|monthly|annual/i.test(all)
+      )
+        facts.isAtEnd = true;
+    } else if (
+      years === 3 &&
+      /\b(?:remaining|next|following|subsequent|succeeding|over|across|for|then|thereafter,?|in|the)\W*(?:the )?$/i.test(
+        before,
+      )
+    )
+      facts.isRestOfFour = true;
+    else if (years === 1 && /^\W*cliff\b/i.test(after)) facts.hasWait = true;
+    else if (
+      years === 1 &&
+      /\b(?:after|at|on|following|first|of|completing|completion of)\W*(?:your |the )?(?:first )?$/i.test(
+        before,
+      )
+    )
+      facts.hasWait = true;
+    // "Once a year", "a quarter".
+    else if (years <= 1 && /^an? /i.test(all)) facts.hasSteps = true;
+    else isUnclear = true;
+    return " ";
+  });
+  if (isUnclear) return null;
+  text = text
+    .replace(
+      /\b(?:after|at the end of|following|through) (?:your )?(?:year one|(?:the |your )?first year)\b/gi,
+      () => {
+        facts.hasWait = true;
+        return " ";
+      },
+    )
+    .replace(/\b(?:at|by|through) (?:the end of )?(?:year four|year 4|the fourth year)\b/gi, () => {
+      facts.isAtEnd = true;
+      return " ";
+    })
+    .replace(
+      /,? so(?: that)? (?:the (?:award|grant)|it|they|you|all (?:of the )?(?:units|shares|rsus)|the (?:rsus|units|shares)) (?:is|are|will be) (?:fully|100%|completely) vested\b/gi,
+      " ",
+    );
+  if (/\b(?:first|1st|one-year|12-month) anniversary\b|\bfirst year\b/i.test(text))
+    facts.hasWait = true;
+  if (
+    /\b(?:each|every|per) (?:year|anniversary|(?:\w+ )?anniversary)\b|\bannually\b|\byearly\b/i.test(
+      text,
+    )
+  )
+    facts.isEveryYear = true;
+  if (
+    /\b(?:monthly|quarterly|annually|yearly|installments?|instalments?|each|every|equally|evenly|ratabl[ey])\b/i.test(
+      text,
+    )
+  )
+    facts.hasSteps = true;
+  if (/\b(?:fourth|4th) anniversary\b/i.test(text)) facts.isAtEnd = true;
+  text = text
+    .replace(
+      /\b(?:first|1st|fourth|4th) (?:year |month |quarter )?anniversar(?:y|ies)\b|\bfirst year\b/gi,
+      " ",
+    )
+    // "After" a set time is a schedule. After anything else is a condition.
+    .replace(
+      /\b(?:after|upon|following|on|until|through)(?=\s{2,}|\s+(?:of |the |your |each |that,? |the date|vesting\b|which\b|cliff))/gi,
+      " ",
+    )
+    .replace(/\bthereafter\b|\bafter that\b|\bfully[- ]vested\b(?= (?:at|on|by))/gi, " ");
+
+  const words = text.match(/[A-Za-z][\w'-]*/g) ?? [];
+  const isKnown = words.every((word, i) => {
+    const plain = word.toLowerCase().replace(/^'|'s?$/g, "");
+    if (KNOWN.has(plain) || plain.split("-").every((p) => KNOWN.has(p) || /^\d*$/.test(p)))
+      return true;
+    // A name, such as of a plan or a company. A lone word that starts the sentence may not be one.
+    const isName = /^[A-Z]/.test(word) && !TELLING.test(word);
+    return (
+      isName &&
+      (i > 0 || /^[A-Z]/.test(words[1] ?? "") || /^(?:is|will|would|has)$/.test(words[1] ?? ""))
+    );
+  });
+  // Any number left is one we haven't explained.
+  return isKnown &&
+    !/\d/.test(
+      text.replace(
+        /\b(?:401 ?\(?k?\)?|20\d\d|\d{1,2}\/\d{1,2}\/\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2})/g,
+        "",
+      ),
+    )
+    ? true
+    : null;
+}
+
+/** Any time, share or condition. */
+const TIMED =
+  /\b(?:years?|yrs?|months?|quarters?|anniversar\w+|installments?|instalments?|schedule|halfway|half|thirds?|percent|until|unless|once|only|if|when|whenever|before|after|upon|except|however|instead|provided|contingent|depend\w*|conditional|condition|exact timing|delay\w*|defer\w*|accelerat\w*|forfeit\w*|release\w*|deliver\w*|hold|held|lock\w*|earlier|later|sooner|slower|faster)\b|\d ?%/i;
+/** What else a letter talks about. A sentence with a time in it has to be about one of these. */
+const ELSE =
+  /\b(?:salary|base|payouts?|wages?|pay|paid|payroll|paychecks?|bonus\w*|commissions?|sign[- ]?on|signing|relocat\w*|moving|vacation|pto|time off|holidays?|sick|leave|parental|parents?|sabbatical|benefits?|insurance|health|medical|dental|vision|wellness|gym|stipend|allowance|reimburse\w*|expenses?|budget|401|retire\w*|pension|match\w*|start date|start|starts|started|starting|join\w*|first day|begin\w*|orientation|onboarding|training|offer|letter|sign|signed|signature|reply|respond|accept\w*|call|questions?|email|contact|background|references?|drug|screening|verif\w*|eligib\w*|i-9|visa|employment|at[- ]will|terminat\w*|resign\w*|notice|confidential\w*|agreement|policy|policies|handbook|review\w*|probation\w*|office|remote\w*|hybrid|on-?site|home|commut\w*|parking|travel\w*|hours|shift|weekends?|overtime|meet\w*|interview\w*|team|teams|manager|report\w*|laptop|equipment|phone|dress|lunch\w*|snacks?|desk|city|law|laws|arbitrat\w*|enrol\w*|coverage|premiums?|deductible|hsa|fsa|tuition|degree|license|certif\w*|course\w*|conference\w*|learning|founded|customers?|clients?|launched|hiring|hired|role|position|title|responsib\w*|duties)\b/i;
+/** Something that happens to a company, which stock often waits for. */
+const DEAL =
+  /\b(?:ipo|go(?:es|ing)? public|public offering|listing|listed|liquidity|acqui(?:red|res?|sition)|change (?:in|of) control|exit|merger|merges?|(?:company|business|firm|we) (?:is|are|were|gets?|be) (?:sold|bought)|sale of|sells?|lenders?|investors?)\b/i;
+/** Points back at the grant without naming it. */
+const POINTS_BACK =
+  /^(?:\W*|p\.?s\.?\W*|note:?\W*)(?:they|these|those|none|nothing|half|all of (?:it|them|these)|delivery|release|settlement|the (?:schedule|clock|four years|first (?:portion|part|quarter)|remainder|balance|rest|timing))\b/i;
+
+/** "You get a third of it a year", straight after the grant. An offer can be called "it" too. */
+const SAYS_IT = /\b(?:it|it's|they|them|these|those)\b/i;
+const OF_OFFER = /\b(?:offer|letter|accept\w*|sign|questions?|benefits?|policy|policies)\b/i;
+
+/** The sentences about the grant, and what they come to. */
+export function timingOf(statements: string[]): { timing: Timing; about: string[] } {
+  const facts: Facts = {
+    isFour: false,
+    hasWait: false,
+    isRestOfFour: false,
+    hasQuarter: false,
+    hasSteps: false,
+    isEveryYear: false,
+    isAtEnd: false,
+  };
+  const about: string[] = [];
+  let isUnclear = false;
+  let isOtherLength = false;
+  let wasGrant = false;
+  for (const s of statements) {
+    const plain = s.replace(NOT_STOCK, " ");
+    const isRetirement =
+      RETIREMENT.test(s) && !/\b(?:rsus?|restricted|shares?|equity)\b/i.test(plain);
+    const isGrant =
+      OF_GRANT.test(plain) &&
+      !isRetirement &&
+      (CLEARLY_STOCK.test(plain) || !OTHER_PAY.test(plain));
+    if (DEAL.test(s)) isUnclear = true;
+    if (isRetirement && /\bvest|\byears?\b|\bschedule\b/i.test(s)) isOtherLength = true;
+    if (
+      isGrant ||
+      (wasGrant && (POINTS_BACK.test(s) || (SAYS_IT.test(s) && TIMED.test(s) && !OF_OFFER.test(s))))
+    ) {
+      about.push(s);
+      if (!understand(s, facts)) isUnclear = true;
+    } else if (
+      TIMED.test(s.replace(/\belectronic delivery\b/i, " ")) &&
+      !ELSE.test(s) &&
+      // An amount for each year on its own is a salary, unless it follows the grant.
+      (wasGrant ||
+        !/^[^a-z]*(?:[a-z']+\W+){0,3}\$[\d,.]+k? ?(?:\/|an?|per) ?(?:year|yr|annum)\W*$/i.test(s))
+    )
+      isUnclear = true;
+    // A heading, a value under it or a sentence that carries on.
+    wasGrant = isGrant || (wasGrant && s.length < 30);
+  }
+  const isPlain =
+    (facts.isFour && (!facts.isAtEnd || facts.hasSteps)) ||
+    (facts.isRestOfFour && (facts.hasWait || facts.hasQuarter)) ||
+    (facts.hasQuarter && facts.isEveryYear);
+  const saysAny =
+    facts.hasWait || facts.isRestOfFour || facts.hasQuarter || facts.isAtEnd || facts.hasSteps;
+  if (isUnclear) return { timing: "unclear", about };
+  if (isPlain && (!facts.isRestOfFour || facts.hasWait || facts.hasQuarter))
+    return { timing: "plain", about };
+  const mentionsVesting = statements.some((s) => /\bvest|\bcliff\b/i.test(s));
+  return { timing: saysAny || mentionsVesting || isOtherLength ? "unclear" : "silent", about };
+}
