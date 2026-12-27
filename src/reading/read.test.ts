@@ -166,6 +166,7 @@ const FULL_OFFER = {
   stock: "$240,000",
   vesting: "Same amount each year",
   signOn: "$25,000",
+  match: "50% up to 6% of salary",
   blank: [],
 };
 
@@ -498,7 +499,7 @@ test("shares are saved with the price they typed", () => {
   const after = confirm(
     emptyRecord(),
     { stock: 12_000, stockUnit: "shares", vesting: "later" },
-    40,
+    { price: 40 },
   );
   expect(read(after)).toMatchObject({
     stock: 12_000,

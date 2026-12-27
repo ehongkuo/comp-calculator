@@ -1,6 +1,7 @@
 import { dollars } from "../flow/words";
 import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
+import { extrasIn } from "./extras";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
@@ -594,6 +595,7 @@ export function readOffer(lines: Line[]): Reading {
         doubt(id, "The job may be outside the US.");
   if (isStockYearly(statements) && findings.some((f) => f.id === "stock"))
     doubt("stock", "It may be for one year, and we need the total.");
+  findings.push(...extrasIn(statements));
   if (hasOtherMoney(whole))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);

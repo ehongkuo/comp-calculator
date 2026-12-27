@@ -1,10 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { dollars } from "../flow/words";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { dateText, dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
+import { readDates } from "../homepage/dates";
 import { parseNumber } from "../homepage/questions";
 import { answerText, share401k } from "../homepage/words";
+import type { PayRecord } from "../model/pay";
 import { payStore, usePay } from "../storage/usePay";
-import { confirm } from "./confirm";
+import { confirm, startError } from "./confirm";
 import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
 import type { Line } from "./lines";
 import type { Trouble } from "./pdf";
@@ -243,17 +253,27 @@ function Choose(props: {
 const FORMS: Record<Id, Form | null> = {
   salary: "salary",
   state: "state",
+  start: null,
   bonus: "bonus",
   stock: "stock",
   vesting: null,
   signOn: "signOn",
+  match: "match",
+  stockPlan: null,
   k401: null,
   afterTax: null,
   hsa: "hsa",
   filing: "filing",
 };
+/** What can only be added with another. */
+const NEEDS: Partial<Record<Id, Id>> = { vesting: "stock", start: "salary" };
+
 /** What confirming this would take the place of. */
-function replaces({ id, answers }: Found, now: Answers): string | null {
+function replaces({ id, answers, start }: Found, now: Answers, record: PayRecord): string | null {
+  if (start) {
+    const old = readDates(record).start;
+    return old && (old === start ? "Already in your pay" : `Replaces ${dateText(old)}`);
+  }
   const isSame = Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
   if (isSame) return "Already in your pay";
   if (id === "vesting") return now.vesting && "Replaces the schedule you have now";
@@ -266,6 +286,8 @@ function replaces({ id, answers }: Found, now: Answers): string | null {
     return now.afterTax
       ? `Replaces ${now.afterTax === "max" ? "the most allowed" : dollars(now.afterTax)}`
       : null;
+  if (id === "stockPlan")
+    return now.plan && now.planDiscount ? `Replaces ${now.planDiscount}%` : null;
   const form = FORMS[id];
   return form && has(form, now) ? `Replaces ${answerText(form, now)}` : null;
 }
@@ -276,8 +298,10 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const now = useMemo(() => read(record), [record]);
   const [ticked, setTicked] = useState<Id[]>([]);
   const [price, setPrice] = useState("");
+  const [plan, setPlan] = useState("");
   const [isTried, setIsTried] = useState(false);
   const priceField = useRef<HTMLInputElement>(null);
+  const planField = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const chosen = found.filter((f) => ticked.includes(f.id));
@@ -285,12 +309,23 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const needsPrice = answers.stockUnit === "shares" && now.price == null;
   const typedPrice = parseNumber(price.replace("$", ""));
   const isPriceBad = needsPrice && !(typedPrice > 0 && typedPrice <= 1e6);
+  const needsPlan = answers.planDiscount != null && !now.plan;
+  const typedPlan = parseNumber(plan.replace("%", ""));
+  const isPlanBad = needsPlan && !(typedPlan > 0 && typedPlan <= 100);
+  const start = chosen.find((f) => f.start)?.start;
+  const hasJob = answers.salary != null || record.jobs.length > 0;
   const hasStock = answers.stock != null || now.stock != null;
 
   const add = () => {
     setIsTried(true);
     if (isPriceBad) return priceField.current?.focus();
-    payStore.update((latest) => confirm(latest, answers, needsPrice ? typedPrice : undefined));
+    if (isPlanBad) return planField.current?.focus();
+    const rest = {
+      ...(needsPrice && { price: typedPrice }),
+      ...(needsPlan && { plan: typedPlan }),
+      ...(start && { start }),
+    };
+    payStore.update((latest) => confirm(latest, answers, rest));
     props.onAdd(chosen.length);
   };
   return (
@@ -298,24 +333,30 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
       <p className="home-quiet">Tick the ones that are right. Only those are added to your pay.</p>
       <ul className="reader-found">
         {found.map((f) => {
-          const note = replaces(f, now);
-          const isWaiting = f.id === "vesting" && !hasStock;
+          const note = replaces(f, now, record);
+          const dateError = f.start && startError(record, f.start);
+          const waitsFor =
+            f.id === "vesting" && !hasStock
+              ? "Tick the stock grant first."
+              : f.start && !hasJob
+                ? "Tick your salary first."
+                : dateError
+                  ? "It doesn’t fit the moves or earlier pay you’ve added."
+                  : null;
           return (
             <li key={f.id}>
               <label>
                 <input
                   type="checkbox"
-                  disabled={isWaiting}
-                  checked={ticked.includes(f.id) && !isWaiting}
+                  disabled={!!waitsFor}
+                  checked={ticked.includes(f.id) && !waitsFor}
                   aria-describedby={`${id}-${f.id}`}
                   onChange={(e) =>
                     setTicked(
                       e.target.checked
                         ? [...ticked, f.id]
-                        : // Its schedule goes with it.
-                          ticked.filter(
-                            (t) => t !== f.id && !(f.id === "stock" && t === "vesting"),
-                          ),
+                        : // What needs it goes with it.
+                          ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
                     )
                   }
                 />
@@ -328,37 +369,36 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                 <q>{f.words}</q>
                 {f.how && <p>{f.how}</p>}
                 {note && <p>{note}</p>}
-                {isWaiting && <p>Tick the stock grant first.</p>}
+                {f.id === "match" && !now.k401 && <p>Counts once you put money in a 401(k).</p>}
+                {waitsFor && <p>{waitsFor}</p>}
               </div>
               {f.id === "stock" && needsPrice && (
-                <div className="field">
-                  <label htmlFor={`${id}-price`}>Share price today</label>
-                  <div className="field-box" data-bad={(isTried && isPriceBad) || undefined}>
-                    <span aria-hidden="true">$</span>
-                    <input
-                      ref={priceField}
-                      id={`${id}-price`}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={price}
-                      aria-invalid={isTried && isPriceBad}
-                      aria-describedby={`${id}-price-help`}
-                      onChange={(e) => {
-                        setPrice(e.target.value);
-                        setIsTried(false);
-                      }}
-                    />
-                  </div>
-                  <p
-                    id={`${id}-price-help`}
-                    className={isTried && isPriceBad ? "field-error" : "field-hint"}
-                  >
-                    {isTried && isPriceBad
-                      ? "Enter a share price, like 50."
-                      : "Turns your shares into dollars."}
-                  </p>
-                </div>
+                <Needed
+                  label="Share price today"
+                  before="$"
+                  hint="Turns your shares into dollars."
+                  error={isTried && isPriceBad ? "Enter a share price, like 50." : ""}
+                  field={priceField}
+                  text={price}
+                  onChange={(text) => {
+                    setPrice(text);
+                    setIsTried(false);
+                  }}
+                />
+              )}
+              {f.id === "stockPlan" && needsPlan && (
+                <Needed
+                  label="Share of salary you’ll put in"
+                  after="%"
+                  hint="The discount only counts on what you buy."
+                  error={isTried && isPlanBad ? "Enter a percent, like 10." : ""}
+                  field={planField}
+                  text={plan}
+                  onChange={(text) => {
+                    setPlan(text);
+                    setIsTried(false);
+                  }}
+                />
               )}
             </li>
           );
@@ -384,6 +424,44 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
         </button>
       </div>
     </>
+  );
+}
+
+/** A number a value can't be used without, which the document doesn't say. */
+function Needed(props: {
+  label: string;
+  before?: string;
+  after?: string;
+  hint: string;
+  error: string;
+  field: RefObject<HTMLInputElement | null>;
+  text: string;
+  onChange: (text: string) => void;
+}) {
+  const { error } = props;
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <div className="field-box" data-bad={!!error || undefined}>
+        {props.before && <span aria-hidden="true">{props.before}</span>}
+        <input
+          ref={props.field}
+          id={id}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={props.text}
+          aria-invalid={!!error}
+          aria-describedby={`${id}-help`}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+        {props.after && <span aria-hidden="true">{props.after}</span>}
+      </div>
+      <p id={`${id}-help`} className={error ? "field-error" : "field-hint"}>
+        {error || props.hint}
+      </p>
+    </div>
   );
 }
 
