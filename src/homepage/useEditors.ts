@@ -6,8 +6,8 @@ let ready: Editors | null = null;
 
 /**
  * The groups of questions, which load once the page has nothing else to do. That's before most people have typed
- * anything, so opening one is instant, and nothing is requested once their pay is in the page. Pressed sooner, or when
- * that failed, they load right then.
+ * anything, so opening one is instant. Pressed sooner, or when that failed, they load right then. It only fetches the
+ * page's own code, and never sends what they typed.
  */
 export function useEditors(isOpen: boolean) {
   const [editors, setEditors] = useState(ready);

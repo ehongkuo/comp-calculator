@@ -18,7 +18,15 @@ export function Waiting(props: {
       </p>
       <div className="editor-actions">
         {hasFailed && (
-          <button type="button" className="home-main" onClick={props.onRetry}>
+          <button
+            type="button"
+            className="home-main"
+            onClick={() => {
+              // This button goes while it tries, so focus waits on the heading, which stays.
+              heading.current?.focus({ preventScroll: true });
+              props.onRetry();
+            }}
+          >
             Try again
           </button>
         )}

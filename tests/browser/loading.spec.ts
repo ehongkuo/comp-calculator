@@ -67,6 +67,27 @@ test("questions that can't load say so, and trying again opens them", async ({ p
   await button(page, "Cancel").click();
   await expect(part(page, "salary")).toBeFocused();
 
+  // Failing again, slowly, keeps focus on the message all the way through.
+  await part(page, "salary").click();
+  await expect(failed(page)).toBeFocused();
+  await page.unroute(LATER);
+  let fail = () => {};
+  const held = new Promise<void>((go) => {
+    fail = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.abort();
+  });
+  await button(page, "Try again").press("Enter");
+  await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
+  fail();
+  await expect(failed(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Try again")).toBeFocused();
+  await button(page, "Cancel").click();
+  await expect(part(page, "salary")).toBeFocused();
+
   // Their numbers are still there, and the same press works once the connection does.
   await expect(part(page, "salary")).toContainText("$12,500");
   await part(page, "salary").click();
@@ -108,4 +129,22 @@ test("the sample explains a part once it's tapped", async ({ page }) => {
   await part(page, "salary").click();
   await expect(said).toBeVisible();
   await expect(sorry).toHaveCount(0);
+});
+
+test("the sample says so while an explanation is on its way", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((go) => {
+    release = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await part(page, "salary").click();
+  const flow = page.locator(".money-flow");
+  await expect(flow.getByText("One moment…").first()).toBeVisible();
+  release();
+  await expect(flow.getByText("Paid in cash through the year.").first()).toBeVisible();
+  await expect(flow.getByText("One moment…")).toHaveCount(0);
 });

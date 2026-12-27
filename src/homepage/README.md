@@ -40,8 +40,8 @@ Dates and moves have their own files, since their answers depend on each other:
 
 ## Rules
 
-- **The first load has only what a first result needs.** The groups of questions load right after it, before
-  anything is typed, so nothing is requested once their pay is in the page. Nothing the page
+- **The first load has only what a first result needs.** The groups of questions load once the page is idle.
+  Someone quick may have typed their pay by then. That only fetches the page's own code, and never sends what they typed. Nothing the page
   starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx` or an editor, except as a type.
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.

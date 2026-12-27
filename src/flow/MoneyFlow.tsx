@@ -245,14 +245,14 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const isBars = isPhone || choseBars;
   const explain = useExplain(selected != null);
   const about = selected
-    ? (explain?.(selected, { job, year, shown, period, person, whose }) ?? "")
+    ? (explain?.(selected, { job, year, shown, period, person, whose }) ?? "One moment…")
     : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {
-    onAbout?.(title && about ? { title, text: about } : null);
+    onAbout?.(title && about && explain ? { title, text: about } : null);
     return () => onAbout?.(null);
-  }, [onAbout, title, about]);
+  }, [onAbout, title, about, explain]);
   const limit = limitText(year);
   const detail =
     selected && !isBars && !edit ? (
