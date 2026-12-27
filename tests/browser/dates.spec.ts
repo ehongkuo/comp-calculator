@@ -498,15 +498,21 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   await expectYearsMatch(page, 4);
 });
 
-test("the questions about dates load when they're opened, and say so if they can't", async ({
+test("questions about dates that can't load say so, and trying again opens them", async ({
   page,
-  context,
 }) => {
-  await enterJob(page);
-  await context.setOffline(true);
+  // They load once the page is idle, so they have to fail from the start.
+  const QUESTIONS = /\/editors-[^/]*\.js$/;
+  await page.route(QUESTIONS, (route) => route.abort());
+  await page.goto("/");
+  await field(page, "Yearly salary").fill("180000");
+  await field(page, "State you work in").selectOption("CA");
   await offer(page, "Start date");
-  await expect(page.getByText("That question didn’t load.")).toBeInViewport();
-  await expect(page.locator(".editor")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "That didn’t load" })).toBeInViewport();
+  await expect(field(page, "Date this job starts")).toHaveCount(0);
+  await page.unroute(QUESTIONS);
+  await button(page, "Try again").click();
+  await expect(field(page, "Date this job starts")).toBeVisible();
 });
 
 test.describe("on desktop, with a move, a start partway through a year and an earlier job", () => {
