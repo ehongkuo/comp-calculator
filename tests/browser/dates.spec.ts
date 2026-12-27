@@ -601,6 +601,10 @@ test.describe("on desktop, with a move, a start partway through a year and an ea
     for (const width of [1040, 1100, 1280, 1512]) {
       // Short enough that both charts scroll well past the row.
       await page.setViewportSize({ width, height: 600 });
+      // The page measures its new width, then draws the row for it.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
       for (const isScrolled of [false, true]) {
         for (const chart of ["Show bars", "Show flow"]) {
           await page.evaluate((all) => scrollTo(0, all ? 600 : 0), isScrolled);
