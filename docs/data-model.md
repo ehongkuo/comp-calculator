@@ -33,13 +33,15 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 | Paycheck deductions | Amount and whether it comes out before tax, such as health insurance |
 
 **A vesting schedule is a list of steps:** months after the start, and the percent that vests. It must add up to
-100%. "Same amount each year" and "more later" are shortcuts that fill in the list.
+100%. "Same amount each year" and "more later" are shortcuts that fill in the list. How many years a grant covers, from
+1 to 6, and how much arrives in each are read from the list ([schedule.ts](../src/model/schedule.ts)), not saved beside it.
 
 ## Person
 
 - **Tax situation:** filing status, age, other household income, and pay already earned elsewhere this year.
 - **Choices:** 401(k) percent and type, after-tax 401(k), HSA, stock purchase percent, and what happens to shares when
   they vest or are bought through the plan. The job sets the limits, and the choice belongs to the person.
+  Each 401(k) and HSA amount can be "max", the most the IRS allows that year.
 - **Monthly spending**, if they want to see what's left over.
 
 ## Every value knows where it came from
@@ -79,7 +81,7 @@ people want to keep their picture for longer, that's the reason to add a file do
 | Level | Details | If they don't say |
 |---|---|---|
 | **Quick picture** | Salary, state, bonus, stock amount. In New York, whether they live in the city | No bonus and no stock. In New York, that they live in the city. Salary and state are required |
-| **When they add stock** | Vesting pattern, dollars or shares | Same amount each year for 4 years, every 3 months, first vest after 1 year |
+| **When they add stock** | Years it covers, how much arrives each year, dollars or shares | Same amount each year for 4 years, every 3 months, first vest after 1 year. A 1-year grant has no wait |
 | **More detail** | One-time cash, 401(k), HSA, filing status, purchase plan, spending, more grants | Single, no savings, some shares sold to cover tax |
 | **Exact dates** | Start date, move dates, grant prices, pay earned elsewhere | A full year in one state, with today's share price |
 

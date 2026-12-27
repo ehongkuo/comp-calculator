@@ -298,6 +298,103 @@ test("Escape keeps a small salary", async ({ page }) => {
   await expect(part(page, "salary")).toContainText("$750");
 });
 
+test.describe("a grant that doesn't last four years", () => {
+  const year = (page: Page, n: number) => page.getByRole("button", { name: `Year ${n}` });
+  const percent = (page: Page, n: number) => page.getByRole("textbox", { name: `Year ${n}` });
+  const go = async (page: Page, n: number) => {
+    if (isPhone(page)) await page.getByRole("button", { name: "Next year" }).click();
+    else await year(page, n).click();
+  };
+
+  test("shows its own amount in each year, and none after it ends", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    await page.getByRole("radio", { name: "3", exact: true }).click();
+    await expect(field(page, "Stock grant, total over 3 years")).toHaveValue("120,000");
+    await page.getByRole("radio", { name: "Another split" }).click();
+    await percent(page, 1).fill("50");
+    await percent(page, 2).fill("30");
+    await expect(page.getByText("20% left to place")).toBeVisible();
+    await button(page, "Done").click();
+    await expect(percent(page, 3)).toBeFocused();
+    await percent(page, 3).fill("20");
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+    await go(page, 2);
+    await expect(part(page, "vesting")).toContainText("$3,000");
+    await go(page, 3);
+    await expect(part(page, "vesting")).toContainText("$2,000");
+    await go(page, 4);
+    await expect(part(page, "vesting")).toHaveCount(0);
+    await page.reload();
+    await part(page, "vesting").click();
+    await expect(percent(page, 2)).toHaveValue("30");
+  });
+
+  test("going back to a length brings back how it arrived", async ({ page }) => {
+    const years = (n: number) => page.getByRole("radio", { name: `${n}`, exact: true });
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    // The arrow keys choose each length they pass.
+    await page.getByRole("radio", { name: "More later" }).click();
+    await years(3).click();
+    await years(4).click();
+    await expect(page.getByRole("radio", { name: "More later" })).toBeChecked();
+    await years(3).click();
+    await page.getByRole("radio", { name: "Another split" }).click();
+    await percent(page, 1).fill("50");
+    await percent(page, 2).fill("30");
+    // Even one that isn't finished.
+    await years(3).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(years(4)).toBeChecked();
+    await page.keyboard.press("ArrowLeft");
+    await expect(percent(page, 2)).toHaveValue("30");
+    await expect(percent(page, 3)).toHaveValue("");
+    await percent(page, 3).fill("20");
+    await button(page, "Done").click();
+    await page.reload();
+    await part(page, "vesting").click();
+    await years(3).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(percent(page, 4)).toHaveValue("");
+    await page.keyboard.press("ArrowLeft");
+    for (const [i, value] of ["50", "30", "20"].entries())
+      await expect(percent(page, i + 1)).toHaveValue(value);
+    // Another way for it to arrive, and back.
+    await page.getByRole("radio", { name: "Same amount each year" }).click();
+    await expect(percent(page, 1)).toHaveCount(0);
+    await page.getByRole("radio", { name: "Another split" }).click();
+    for (const [i, value] of ["50", "30", "20"].entries())
+      await expect(percent(page, i + 1)).toHaveValue(value);
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+  });
+
+  test("the years sit in one row", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    const row = page.getByRole("group", { name: "Years it covers" }).locator("label");
+    await expect(row).toHaveCount(6);
+    const tops = await row.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  test("asks nothing about the years of a one-year grant", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("60000");
+    await page.getByRole("radio", { name: "1", exact: true }).click();
+    await expect(page.getByRole("group", { name: "How it arrives" })).toHaveCount(0);
+    await button(page, "Done").click();
+    await expect(part(page, "vesting")).toContainText("$5,000");
+    await go(page, 2);
+    await expect(part(page, "vesting")).toHaveCount(0);
+  });
+});
+
 test("Done asks for the amount when only a schedule was chosen", async ({ page }) => {
   await start(page);
   await open(page, "Stock");
@@ -1012,4 +1109,31 @@ test("pay saved before there were stock plan shares to keep still opens", async 
   await expect(part(page, "salary")).toContainText("$12,500");
   await add(page, "Stock purchase plan", "Share of salary you put in", "10");
   expect((await saved(page)).person.choices.whenPlanBuys?.value).toBe("sellAll");
+});
+
+test("Max fills in the most allowed, and follows the age until an amount is typed", async ({
+  page,
+}) => {
+  await start(page, "180000", "TX");
+  await open(page, "401(k)");
+  const share = field(page, "Share of salary you put in");
+  await button(page, "Max 401(k)").click();
+  await expect(share).toHaveValue("14.167");
+  await expect(share).toHaveAccessibleDescription(/\$25,500 a year, the 2027 IRS limit/);
+  await button(page, "Max after-tax 401(k)").click();
+  await expect(field(page, "Extra after-tax 401(k), per year")).toHaveValue("49,500");
+  await button(page, "Done").click();
+  // The age is a guess, and it decides the limit, so it can be changed.
+  await page.getByRole("button", { name: /^(Your age|you’re 30)/ }).click();
+  await page.getByRole("textbox", { name: "Your age" }).fill("52");
+  await button(page, "Done").click();
+  await part(page, "k401").click();
+  await expect(share).toHaveValue("18.889");
+  await share.fill("10");
+  await expect(share).not.toHaveAccessibleDescription(/IRS limit/);
+  await button(page, "Done").click();
+  expect((await saved(page)).person.choices).toMatchObject({
+    percent401k: { value: 10 },
+    afterTax401kYearly: { value: "max" },
+  });
 });

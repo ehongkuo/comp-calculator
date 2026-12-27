@@ -225,7 +225,7 @@ describe("the share price behind the stock is always shown", () => {
   test("grants with different prices, by the year they vest", () => {
     const pay = [salary, grant("a", 80), grant("b", 50), grant("c", 20, 2)];
     const years = yearsOf(person, job({ sharePrice: null, pay }));
-    expect(years.map((y) => y.prices)).toEqual([[50, 80], [20]]);
+    expect(years.map((y) => y.prices)).toEqual([[50, 80], [20], [20, 50, 80]]);
     const what = job({ sharePrice: null, pay });
     expect(assumedIn(years[0] as Year, what)).toContain("their $50 to $80 grant prices");
     expect(priceText([50, 80], -50)).toBe("$25 to $40, 50% lower");
@@ -267,6 +267,22 @@ describe("a yearly limit that cuts savings is named", () => {
     const text = said({ afterTax401kYearly: typed(100000), hsaYearly: typed(20000) });
     expect(text).toContain(`After-tax 401(k) stops at ${money(limit.total401k)}`);
     expect(text).toContain(`HSA stops at ${money(limit.hsaSingle)}`);
+  });
+  test("Max in a year with an earlier job says what it counts", () => {
+    const years = (choices: Partial<Person["choices"]>, start = "2027-07-01") =>
+      yearsOf(
+        choosing(choices, { earnedElsewhere: typed({ taxYear: 2027, amount: 60000 }) }),
+        job({ start: typed(start) }),
+      ).map(limitText);
+    const max = typed("max" as const);
+    const [first, second] = years({ percent401k: max, hsaYearly: max });
+    expect(first).toBe(
+      "We used the full 2027 401(k) limits, up to what this job pays, as if nothing was saved at your earlier job. The HSA limit goes by the month, so it’s for 6 of 12 months.",
+    );
+    // The next year is a whole one.
+    expect(second).toBeNull();
+    expect(years({ hsaYearly: max }, "2027-11-15")[0]).toContain("1 of 12 months");
+    expect(years({ percent401k: typed(5), hsaYearly: typed(1000) })[0]).toBeNull();
   });
   test("and nothing is said when nothing was cut", () => {
     expect(said({ percent401k: typed(5), hsaYearly: typed(1000) })).toBeNull();

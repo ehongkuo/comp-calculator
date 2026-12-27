@@ -1,5 +1,6 @@
-import type { IsoDate, Job, Person, Piece, Place, Step } from "../model/pay";
+import type { IsoDate, Job, OrMax, Person, Piece, Place, Step } from "../model/pay";
 import { payDefaults } from "./compensation";
+import { savingsFor } from "./mostSaved";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
 import { isFederalEstimate, isStateEstimate, limits } from "./taxEngine";
 import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
@@ -332,13 +333,38 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   if (problems.length) return { ok: false, problems };
 
   const { choices } = person;
-  const ownContribution = (salary * choices.percent401k.value) / 100;
   const savings = pieces("employerSavings");
   const matches = savings.flatMap((s) => (s.match401k ? [s.match401k] : []));
   if (matches.length > 1) assumptions.add("onlyFirstMatchCounted");
   const match = matches[0];
-  const matchedPay = Math.min(salary, limits(taxYear).compensation);
+  const l = limits(taxYear);
+  const matchedPay = Math.min(salary, l.compensation);
   const matchLimit = match?.limit.value;
+  const matchRate = (match?.ratePercent.value ?? 0) / 100;
+  const matchPercent = matchLimit
+    ? matchLimit.unit === "percent"
+      ? matchLimit.amount / 100
+      : matchLimit.amount / matchedPay
+    : 0;
+  const employerHsa = add(savings.map((s) => s.hsaYearly?.value ?? 0)) * worked;
+  const isFamily = choices.hsaCoverage.value === "family";
+  const age = person.age?.value ?? 30;
+  /** Typed amounts are for a full year, so they're cut to the months worked. */
+  const part = (yearly: OrMax) => (yearly === "max" ? yearly : yearly * worked);
+  const hsaMonths = 12 - Math.ceil(overlap(0, start, 0, 12));
+  const saves = savingsFor({
+    limits: l,
+    age,
+    salary,
+    percent401k: choices.percent401k.value,
+    afterTax: part(choices.afterTax401kYearly.value),
+    hsa: part(choices.hsaYearly.value),
+    isFamily,
+    matchOn: (own) => Math.min(own, matchedPay * matchPercent) * matchRate,
+    employerHsa,
+    hsaMonths,
+  });
+  const ownContribution = saves.own401k;
   const deductions = (beforeTax: boolean) =>
     pieces("deduction")
       .filter((d) => d.beforeTax.value === beforeTax)
@@ -365,7 +391,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
   const home = places.work[0];
   const input = merge(payDefaults(), {
     taxYear,
-    age: person.age?.value ?? 30,
+    age,
     // Two paychecks every month, so no month has an extra one.
     frequency: "semimonthly",
     startDate: isTaxYear && start >= 0 ? job.start?.value : undefined,
@@ -386,22 +412,19 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     retirement: {
       traditional: choices.type401k.value === "traditional" ? ownContribution : 0,
       roth: choices.type401k.value === "roth" ? ownContribution : 0,
-      megaEnabled: choices.afterTax401kYearly.value > 0,
-      mega: choices.afterTax401kYearly.value * worked,
-      matchRate: (match?.ratePercent.value ?? 0) / 100,
-      matchPercent: matchLimit
-        ? matchLimit.unit === "percent"
-          ? matchLimit.amount / 100
-          : matchLimit.amount / matchedPay
-        : 0,
+      megaEnabled: saves.afterTax > 0,
+      mega: saves.afterTax,
+      matchRate,
+      matchPercent,
       // The person's 401(k) percent is of salary.
       bonusEligible: false,
       priorYearWages: paidLastYear,
     },
     hsa: {
-      coverage: choices.hsaCoverage.value === "family" ? "family" : "single",
-      employee: choices.hsaYearly.value * worked,
-      employer: savings.reduce((n, s) => n + (s.hsaYearly?.value ?? 0), 0) * worked,
+      coverage: isFamily ? "family" : "single",
+      employee: saves.hsa,
+      employer: employerHsa,
+      eligibleMonths: choices.hsaYearly.value === "max" ? hsaMonths : 12,
     },
     benefits: { health: deductions(true), otherPosttax: deductions(false) },
     espp: plan,

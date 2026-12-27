@@ -3,7 +3,10 @@ import { payStore, usePay } from "../storage/usePay";
 import {
   type Answers,
   chooseState,
+  chooseVesting,
+  chooseYears,
   isPiece,
+  isSame,
   OWNER,
   read,
   restore,
@@ -58,7 +61,7 @@ export function useAnswers(
     setWaiting(
       pick(
         { ...now, ...all },
-        idsOf(all).filter((id) => all[id] !== now[id]),
+        idsOf(all).filter((id) => !isSame(all[id], now[id])),
       ),
     );
   };
@@ -71,6 +74,15 @@ export function useAnswers(
         const [chosen, known] = chooseState(answers, changes.state, byState);
         setByState(known);
         all = { ...all, ...chosen };
+      }
+      if (changes.grantYears) {
+        const [chosen, known] = chooseYears(answers, changes.grantYears, byState);
+        setByState(known);
+        all = { ...all, ...chosen, ...changes };
+      } else if (changes.vesting !== undefined) {
+        const [chosen, known] = chooseVesting(answers, changes.vesting, byState);
+        setByState(known);
+        all = { ...all, ...chosen, ...changes };
       }
       const [first] = idsOf(changes);
       if (!first) return;
@@ -96,7 +108,7 @@ export function useAnswers(
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.
           const now = read(latest);
-          const untouched = ids.filter((i) => now[i] === mine[i]);
+          const untouched = ids.filter((i) => isSame(now[i], mine[i]));
           return untouched.includes(id)
             ? restore(latest, OWNER[id], pick(before, untouched))
             : latest;
