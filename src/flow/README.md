@@ -43,7 +43,8 @@ explaining it.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
 - **When a move makes a date matter** (`datesMatter`), the bonus and stock dates we assume show with the other
-  assumptions. Tapping one opens its question. They also show month by month, where they decide what a month brings.
+  assumptions. Tapping one opens its question, and the answer decides which state taxes that pay in every year. They also
+  show month by month, where they decide what a month brings.
 - **A calendar year** comes first in the list when someone earned pay at another job in the year this one starts. It's a
   real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
 - **Payroll taxes** name only the states in `payrollStates`. A state someone left can still tax their stock, but takes

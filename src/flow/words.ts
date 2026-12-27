@@ -654,7 +654,9 @@ export function notes(job: Job, year: Year): string[] {
   const OTHER_SIDE = "on the other side of a move, its state and city tax changes";
   if (year.datesMatter && has("bonus"))
     list.push(
-      `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
+      saidBonusMonth(job)
+        ? `We count your bonus as paid on the first day of ${bonusMonth(job)}, so a move later that month comes after it.`
+        : `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
     );
   if (year.datesMatter && year.stockArrives) {
     const [, , text] = stockTiming(year.stockArrives);

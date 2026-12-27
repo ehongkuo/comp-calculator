@@ -1,4 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { flowYears } from "../flow/flow";
+import { guesses, notes } from "../flow/words";
 import { calculatePay } from "../math/compensation";
 import { fromPay, fromPayTaxYear } from "../math/fromPay";
 import type { PayRecord } from "../model/pay";
@@ -223,5 +225,69 @@ describe("a move to where they already are, once the first state changes", () =>
     const record = save(moved(), NEW_MOVE, { state: "TX", date: "2027-06-15" });
     const back = save(record, NEW_MOVE, { state: "WA", date: "2027-08-15" });
     expect(readDates(back).moves.map((p) => p.state.value)).toEqual(["WA", "TX", "WA"]);
+  });
+});
+
+describe("the dates of a bonus and stock decide which state taxes them", () => {
+  type Said = Partial<ReturnType<typeof read>>;
+  const say = (record: PayRecord, form: "bonus" | "stock", changes: Said) =>
+    write(record, form, { ...read(record), ...changes });
+  /** A move from Texas to New York City. */
+  const toCity = (record: PayRecord, start: string, date: string) =>
+    save(record, NEW_MOVE, { start, state: "NY", city: "yes", date });
+  const yearsIn = (record: PayRecord) => {
+    const [job] = record.jobs;
+    if (!job) throw new Error("There's a job");
+    const result = flowYears(record.person, job);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    return result.years.map((year) => ({
+      name: year.isCalendar ? year.taxYear : "job year",
+      tax: Math.round(year.flow.parts.state + year.flow.parts.city),
+      asks: guesses(record.person, job, year).flatMap((g) =>
+        g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.asks.topic] : [],
+      ),
+      notes: notes(job, year).join(" "),
+    }));
+  };
+
+  test("first-year stock before a move isn't taxed after it", () => {
+    // $250,000 a year. At the year's end, all of it arrives in New York City. Every 3 months, only the last quarter does.
+    const stock = say(base("TX"), "stock", { stock: 1000000 });
+    const record = toCity(stock, "2026-01-01", "2026-12-02");
+    expect(yearsIn(record)[0]).toMatchObject({ tax: 27290, asks: ["stockDates"] });
+    const answered = say(record, "stock", { stockEvery: "3", stockWaits: "no" });
+    expect(yearsIn(answered)[0]).toMatchObject({ tax: 7845, asks: [] });
+    expect(yearsIn(answered)[0]?.notes).not.toContain("stock arrives");
+    // Saying the guess was right changes no tax, and there's nothing left to ask.
+    const agreed = say(record, "stock", { stockEvery: "3", stockWaits: "yes" });
+    expect(yearsIn(agreed)[0]).toMatchObject({ tax: 27290, asks: [] });
+  });
+
+  test("a bonus on the other side of a move is worth about $1,700", () => {
+    const bonus = say(base("TX"), "bonus", { bonus: 10 });
+    const record = toCity(bonus, "2026-01-01", "2026-03-15");
+    const tax = (bonusMonth: Said["bonusMonth"]) =>
+      yearsIn(say(record, "bonus", { bonusMonth: bonusMonth ?? null }))[0];
+    expect(tax(null)?.asks).toEqual(["bonus"]);
+    // March 1 comes before a move on March 15, which is what we'd assumed.
+    expect(tax("3")).toMatchObject({ tax: tax(null)?.tax, asks: [] });
+    expect(tax("3")?.notes).toContain("paid on the first day of March");
+    // $18,000 more is taxed in New York, at a little over 9% for the state and city together.
+    expect(tax("3")?.tax).toBe(12796);
+    expect(tax("4")?.tax).toBe(14454);
+  });
+
+  test("the answers count in a real calendar year too", () => {
+    // $90,000 earlier in 2026, then this job from February, and a move on November 10.
+    const pay = say(say(base("TX"), "bonus", { bonus: 10 }), "stock", { stock: 1000000 });
+    const record = save(toCity(pay, "2026-02-01", "2026-11-10"), EARLIER, { amount: "90000" });
+    const [before] = yearsIn(record);
+    expect(before).toMatchObject({ name: 2026, asks: ["bonus", "stockDates"] });
+    const dated = say(record, "bonus", { bonusMonth: "12" });
+    const answered = say(dated, "stock", { stockEvery: "3", stockWaits: "no" });
+    const [after] = yearsIn(answered);
+    expect(after).toMatchObject({ name: 2026, asks: [] });
+    // The bonus now comes after the move. The three parts of stock still come before it.
+    expect([before?.tax, after?.tax]).toEqual([2442, 4050]);
   });
 });
