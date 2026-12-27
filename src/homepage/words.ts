@@ -1,6 +1,6 @@
 import type { PartId } from "../flow/flow";
 import { dollars, stateName } from "../flow/words";
-import { type Answers, asksCity, type Form, needsRate } from "./answers";
+import { type Answers, asksCity, type Form, needsRate, USUAL_YEARS } from "./answers";
 import { hasNextMatch } from "./matchAndPlan";
 import { showNumber } from "./questions";
 
@@ -87,6 +87,9 @@ export const PART_OF: Record<Form, PartId | null> = {
 
 const limitText = (a: Answers, limit: number | null) =>
   a.matchUnit === "percent" ? `${showNumber(limit, 3)}%` : dollars(limit ?? 0);
+/** " over 3 years". Blank for a schedule longer than we ask about. */
+export const overYears = (years: Answers["grantYears"]) =>
+  years ? ` over ${years} ${years === "1" ? "year" : "years"}` : "";
 /** "8%", or "Max" for the most allowed. */
 export const share401k = (k401: Answers["k401"]) =>
   k401 === "max" ? "Max" : `${showNumber(k401 ?? 0, 3)}%`;
@@ -105,8 +108,11 @@ export function answerText(form: Form, a: Answers): string {
       );
     case "bonus":
       return a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0);
-    case "stock":
-      return a.stockUnit === "shares" ? `${showNumber(a.stock)} shares` : dollars(a.stock ?? 0);
+    case "stock": {
+      const amount =
+        a.stockUnit === "shares" ? `${showNumber(a.stock)} shares` : dollars(a.stock ?? 0);
+      return a.grantYears === USUAL_YEARS ? amount : `${amount}${overYears(a.grantYears)}`;
+    }
     case "signOn":
       return dollars(a.signOn ?? 0);
     case "k401": {

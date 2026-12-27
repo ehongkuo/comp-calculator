@@ -3,7 +3,10 @@ import { payStore, usePay } from "../storage/usePay";
 import {
   type Answers,
   chooseState,
+  chooseVesting,
+  chooseYears,
   isPiece,
+  isSame,
   OWNER,
   read,
   restore,
@@ -56,7 +59,7 @@ export function useAnswers(
   /** Lets go of whatever the record now holds. */
   const settle = (all: Partial<Answers>) => {
     const now = read(payStore.get().record);
-    const changed = idsOf(all).filter((id) => all[id] !== now[id]);
+    const changed = idsOf(all).filter((id) => !isSame(all[id], now[id]));
     // The same number in another unit isn't the same limit, and a limit never waits without its unit.
     const isLimitWaiting = changed.some(isLimit);
     setWaiting(
@@ -75,6 +78,15 @@ export function useAnswers(
         const [chosen, known] = chooseState(answers, changes.state, byState);
         setByState(known);
         all = { ...all, ...chosen };
+      }
+      if (changes.grantYears) {
+        const [chosen, known] = chooseYears(answers, changes.grantYears, byState);
+        setByState(known);
+        all = { ...all, ...chosen, ...changes };
+      } else if (changes.vesting !== undefined) {
+        const [chosen, known] = chooseVesting(answers, changes.vesting, byState);
+        setByState(known);
+        all = { ...all, ...chosen, ...changes };
       }
       const [first] = idsOf(changes);
       if (!first) return;
@@ -101,9 +113,9 @@ export function useAnswers(
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.
           const now = read(latest);
-          const isSame = (i: Id) => now[i] === mine[i];
-          const areLimitsSame = ids.filter(isLimit).every(isSame);
-          const untouched = ids.filter((i) => (isLimit(i) ? areLimitsSame : isSame(i)));
+          const isUntouched = (i: Id) => isSame(now[i], mine[i]);
+          const areLimitsUntouched = ids.filter(isLimit).every(isUntouched);
+          const untouched = ids.filter((i) => (isLimit(i) ? areLimitsUntouched : isUntouched(i)));
           return untouched.includes(id)
             ? restore(latest, OWNER[id], pick(before, untouched))
             : latest;

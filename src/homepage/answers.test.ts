@@ -1,13 +1,20 @@
 import { describe, expect, test } from "vitest";
+import { flowYears } from "../flow/flow";
 import { fromPay } from "../math/fromPay";
 import type { PayRecord } from "../model/pay";
+import { isWhole, stepsFor, yearlyIn } from "../model/schedule";
 import { emptyRecord } from "../model/start";
 import { isPayRecord } from "../storage/check";
 import {
   type Answers,
   bonusIn,
   chooseState,
+  chooseVesting,
+  chooseYears,
+  forgetYears,
+  GRANT_YEARS,
   has,
+  NAMED,
   needsRate,
   offered,
   PIECES,
@@ -15,11 +22,11 @@ import {
   read,
   remove,
   stockIn,
-  vestingSteps,
   write,
+  yearlyFor,
 } from "./answers";
 import { matchLimitIn, NO_NEXT_MATCH, withChanges, withUnit } from "./matchAndPlan";
-import { errorIn, parseNumber, questionsIn, readTyped } from "./questions";
+import { checkSplit, errorIn, parseNumber, questionsIn, readTyped } from "./questions";
 import { answerText } from "./words";
 
 // Every number here is made up.
@@ -58,7 +65,9 @@ test("every answer reads back as it was given, in a record the app can save and 
     bonusUnit: "percent",
     stock: 240000,
     stockUnit: "dollars",
+    grantYears: "4",
     vesting: "later",
+    yearly: null,
     price: 60,
     grantPrice: 40,
     sales: "sellAll",
@@ -149,6 +158,112 @@ test("a schedule we have no name for is kept", () => {
   });
 });
 
+describe("a grant that doesn't last four years", () => {
+  const start = build(["salary", { salary: 180000 }], ["state", { state: "TX" }]);
+  const stockIn = (record: PayRecord) => {
+    const [job] = record.jobs;
+    const result = job && flowYears(record.person, job);
+    if (!result?.ok) throw new Error("no years");
+    return result.years.map((y) => Math.round(y.flow.parts.vesting));
+  };
+
+  test("arrives evenly in each of its years, and then stops", () => {
+    const after = change(start, "stock", { stock: 150000, grantYears: "3" });
+    expect(stockIn(after)).toEqual([50000, 50000, 50000, 0]);
+    // They said how long. How it's split is still our guess.
+    expect(after.jobs[0]?.pay[1]).toMatchObject({ vesting: { source: "assumed" } });
+    expect(read(after)).toMatchObject({ grantYears: "3", vesting: null, yearly: null });
+    expect(stockIn(change(start, "stock", { stock: 60000, grantYears: "1" }))).toEqual([60000, 0]);
+    const six = change(start, "stock", { stock: 60000, grantYears: "6", vesting: "even" });
+    expect(stockIn(six)).toEqual(Array(6).fill(10000));
+  });
+
+  test("can have its own amount in each year", () => {
+    const own = { grantYears: "3", vesting: "own", yearly: [50, 30, 20] } as const;
+    const after = change(start, "stock", { stock: 150000, ...own, yearly: [...own.yearly] });
+    expect(stockIn(after)).toEqual([75000, 45000, 30000, 0]);
+    expect(read(after)).toMatchObject(own);
+    expect(isPayRecord(after)).toBe(true);
+    // Another amount keeps the split.
+    expect(stockIn(change(after, "stock", { stock: 300000 }))).toEqual([150000, 90000, 60000, 0]);
+    const none = change(start, "stock", { ...own, stock: 100000, yearly: [0, 100, 0] });
+    expect(stockIn(none)).toEqual([0, 100000, 0, 0]);
+    expect(read(none)).toMatchObject({ yearly: [0, 100, 0] });
+  });
+
+  test("a split that isn't finished doesn't change the last whole one", () => {
+    const after = change(start, "stock", {
+      stock: 150000,
+      grantYears: "3",
+      vesting: "own",
+      yearly: [50, 30, 20],
+    });
+    expect(change(after, "stock", { yearly: [50, 30, 0] })).toEqual(after);
+    const longer = change(after, "stock", chooseYears(read(after), "5", {})[0]);
+    expect(stockIn(longer)).toEqual(Array(5).fill(30000));
+  });
+
+  test("another length keeps only what still means something", () => {
+    const a = { ...read(start), grantYears: "4" } as const;
+    const next = (...[some, years]: [Partial<Answers>, "1" | "3"]) =>
+      chooseYears({ ...a, ...some }, years, {})[0];
+    expect(next({ vesting: "even" }, "3")).toMatchObject({ vesting: "even" });
+    expect(next({ vesting: "front" }, "3")).toMatchObject({ vesting: null });
+    expect(next({}, "1")).toMatchObject({ vesting: "even" });
+  });
+
+  test("going back to a length brings back how it arrived", () => {
+    const own = { grantYears: "3", vesting: "own" } as const;
+    const three = { ...read(start), ...own, yearly: [50, 30, 20] };
+    const [four, known] = chooseYears(three, "4", {});
+    expect(four).toEqual({ grantYears: "4", vesting: "own", yearly: null });
+    const later = { ...three, ...four, vesting: "later" } as const;
+    const [back, both] = chooseYears(later, "3", known);
+    expect(back).toEqual({ grantYears: "3", vesting: "own", yearly: [50, 30, 20] });
+    const [one, all] = chooseYears({ ...later, ...back }, "1", both);
+    expect(chooseYears({ ...later, ...one }, "4", all)[0].vesting).toBe("later");
+    // A new grant starts over, and the states' answers stay.
+    expect(forgetYears({ ...all, NJ: { rate: 6 } })).toEqual({ NJ: { rate: 6 } });
+  });
+
+  test("going back to their own split brings back its percents", () => {
+    const own = { grantYears: "3", vesting: "own" } as const;
+    const three = { ...read(start), ...own, yearly: [50, 30, 20] };
+    const [even, known] = chooseVesting(three, "even", {});
+    expect(even).toEqual({ vesting: "even", yearly: null });
+    const now = { ...three, ...even };
+    expect(chooseVesting(now, "own", known)[0].yearly).toEqual([50, 30, 20]);
+    // Even by way of another length, which has none of its own.
+    const [five, both] = chooseYears(now, "5", known);
+    expect(chooseVesting({ ...now, ...five }, "own", both)[0].yearly).toBeNull();
+    const [back, all] = chooseYears({ ...now, ...five }, "3", both);
+    expect(back).toEqual({ grantYears: "3", vesting: "even", yearly: null });
+    expect(chooseVesting({ ...now, ...back }, "own", all)[0].yearly).toEqual([50, 30, 20]);
+  });
+
+  test("all of a one-year grant arrives in that year, so it's never a guess", () => {
+    const record = change(start, "stock", { stock: 60000, grantYears: "1", vesting: null });
+    const grant = record.jobs[0]?.pay.find((p) => p.kind === "stockGrant");
+    expect(grant?.vesting.source).toBe("typed");
+    expect(stockIn(record)).toEqual([60000, 0]);
+  });
+
+  test("each year's percent is checked against the whole", () => {
+    expect(checkSplit(["50", "30", "20%"])).toMatchObject({ isDone: true, yearly: [50, 30, 20] });
+    // Thirds never quite add up when they're written out.
+    const thirds = checkSplit(["33.3", "33.3", "33.3"]);
+    expect(thirds).toMatchObject({ isDone: true, yearly: [33.3, 33.3, 33.4] });
+    expect(checkSplit(["50", "", ""])).toMatchObject({
+      isDone: false,
+      isBad: [false, true, true],
+      yearly: [50, NaN, NaN],
+      text: "50% left to place, so the years add up to 100%.",
+    });
+    expect(checkSplit(["60", "30", "20"]).text).toMatch(/10% over/);
+    expect(checkSplit(["lots", "", ""])).toMatchObject({ isBad: [true, false, false] });
+  });
+});
+
 test("removing a piece leaves everything else", () => {
   for (const form of PIECES) {
     const after = read(remove(full(), form));
@@ -158,15 +273,17 @@ test("removing a piece leaves everything else", () => {
 });
 
 test("schedules add up to 100%, with the yearly split they promise", () => {
-  for (const pattern of ["even", "later", "front"] as const)
-    expect(vestingSteps(pattern).reduce((n, s) => n + s.percent, 0)).toBeCloseTo(100, 8);
+  for (const grantYears of GRANT_YEARS)
+    for (const vesting of ["even", "later", "front"] as const) {
+      const yearly = yearlyFor({ grantYears, vesting, yearly: null });
+      // A named split means something only over four years, and one year has nothing to split.
+      const isKnown = vesting === "even" || grantYears === "4" || grantYears === "1";
+      expect(yearly?.length ?? 0).toBe(isKnown ? +grantYears : 0);
+      if (yearly) expect(isWhole(yearlyIn(stepsFor(yearly)))).toBe(true);
+    }
   for (const paid of ["first", "split"] as const)
     expect(paidSteps(paid).reduce((n, s) => n + s.percent, 0)).toBe(100);
-  const yearly = [1, 2, 3, 4].map((year) =>
-    vestingSteps("later")
-      .filter((s) => Math.ceil(s.monthsAfterStart / 12) === year)
-      .reduce((n, s) => n + s.percent, 0),
-  );
+  const yearly = yearlyIn(stepsFor(NAMED.later));
   expect(yearly).toEqual([5, 15, 40, 40]);
 });
 
@@ -235,7 +352,7 @@ describe("states", () => {
 });
 
 describe("questions", () => {
-  test("never more than three at once", () => {
+  test("never more than four at once", () => {
     const forms = [
       "basics",
       "salary",
@@ -250,7 +367,7 @@ describe("questions", () => {
       expect(
         questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
           .length,
-      ).toBeLessThanOrEqual(3);
+      ).toBeLessThanOrEqual(4);
   });
   test("numbers can be written the way people write them", () => {
     expect(
