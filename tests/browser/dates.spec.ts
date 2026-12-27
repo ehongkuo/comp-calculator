@@ -493,7 +493,20 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   for (const name of said) await expect(assumed.getByRole("button", { name })).toHaveCount(0);
   await expect(page.locator(".answers")).toContainText("10% in September");
   await expect(page.locator(".answers")).toContainText("Every 3 months, from the start");
+  // The headline is about the stock they just changed, until they come back.
+  await page.reload();
   await expectYearsMatch(page, 4);
+});
+
+test("the questions about dates load when they're opened, and say so if they can't", async ({
+  page,
+  context,
+}) => {
+  await enterJob(page);
+  await context.setOffline(true);
+  await offer(page, "Start date");
+  await expect(page.getByText("That question didn’t load.")).toBeInViewport();
+  await expect(page.locator(".editor")).toHaveCount(0);
 });
 
 test.describe("on desktop, with a move, a start partway through a year and an earlier job", () => {

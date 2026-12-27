@@ -92,9 +92,10 @@ export function PeriodSwitch(props: {
   hasMonths: boolean;
   onChange: (period: Period) => void;
 }) {
-  const option = (period: Period, name: string) => (
+  const option = (period: Period, name: string, says = name) => (
     <button
       type="button"
+      aria-label={says}
       aria-pressed={props.period === period}
       onClick={() => props.onChange(period)}
     >
@@ -103,7 +104,7 @@ export function PeriodSwitch(props: {
   );
   return (
     <fieldset className="flow-switch flow-period" aria-label="Show amounts">
-      {option("month", "Average month")}
+      {option("month", props.hasMonths ? "Average" : "Average month", "Average month")}
       {props.hasMonths && option("oneMonth", "Each month")}
       {option("year", "Yearly")}
     </fieldset>

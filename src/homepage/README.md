@@ -27,7 +27,8 @@ Dates and moves have their own files, since their answers depend on each other:
 | `DatesAndMoves.tsx` | What to list behind "Add something else", and the rows in the list of answers |
 | `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job          |
 | `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it           |
-| `dates.ts`          | Reads and writes them in the saved record, and says what's wrong with a date  |
+| `dates.ts`          | What those questions read, write and check. Loads with them, when one opens   |
+| `savedDates.ts`     | What's been said about dates and moves, which the page needs from the start   |
 | `earlierJob.ts`     | Keeps the earlier job's state when the state this job starts in changes       |
 
 ## Rules

@@ -26,7 +26,8 @@ const withStockAndBonus = async (page: Page) => {
   await add(page, "bonus", "Yearly bonus", "10");
 };
 const pick = async (page: Page, name: string) => {
-  if (!isPhone(page)) return page.getByRole("button", { name: new RegExp(`^${name}:`) }).click();
+  if (!isPhone(page))
+    return page.getByRole("button", { name: new RegExp(`^${name.slice(0, 3)}:`) }).click();
   const at = page.getByRole("group", { name: "Month", exact: true });
   while (!(await at.textContent())?.includes(name)) await button(page, "Next month").click();
 };

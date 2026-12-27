@@ -58,7 +58,7 @@ export function Months(props: {
             <button
               key={m.name}
               type="button"
-              aria-label={`${m.name}: ${inWords(m)}`}
+              aria-label={`${m.name.slice(0, 3)}: ${inWords(m)}`}
               aria-pressed={i === at}
               onClick={() => onChange(i)}
             >

@@ -1,7 +1,7 @@
 import { dateText, dollars, stateName } from "../flow/words";
 import type { PayRecord, Place } from "../model/pay";
 import "../styles/dates.css";
-import { type DatesForm, readDates } from "./dates";
+import { type DatesForm, readDates } from "./savedDates";
 
 type Props = {
   record: PayRecord;

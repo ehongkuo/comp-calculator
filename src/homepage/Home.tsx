@@ -27,16 +27,26 @@ import {
   type StateAnswers,
 } from "./answers";
 import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
-import { DatesEditor } from "./DatesEditor";
-import { type DatesForm, formFor, isNew } from "./dates";
 import { type About, Editor, finishTyping } from "./Editor";
 import { Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import type { Next } from "./next";
 import { hasOnlyBegun } from "./onlyBegun";
 import { StartOver } from "./StartOver";
+import { type DatesForm, formFor, isNew } from "./savedDates";
 import { useAnswers } from "./useAnswers";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
+
+/** Most people never add a date or a move, so its questions load when someone does. */
+let DatesEditor: typeof import("./DatesEditor").DatesEditor | null = null;
+const loadDatesEditor = async () => {
+  try {
+    DatesEditor ??= (await import("./DatesEditor")).DatesEditor;
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Wide enough for the questions beside the flow. The same width is in home.css. */
 const wide = matchMedia("(min-width: 65em)");
@@ -245,8 +255,13 @@ export function Home() {
     const isAdding = isPiece(form) && !has(form, answers);
     show({ form, part: PART_OF[form], isAdding, from });
   };
-  const openDates = (dates: DatesForm, from: string, part: PartId | null = null) =>
-    show({ form: null, dates, part, isAdding: isNew(record, dates), from });
+  const [didFail, setFailed] = useState(false);
+  const openDates = async (dates: DatesForm, from: string, part: PartId | null = null) => {
+    const isLoaded = await loadDatesEditor();
+    flushSync(() => setFailed(!isLoaded));
+    if (!isLoaded) document.querySelector(".home-failed")?.scrollIntoView({ block: "center" });
+    else show({ form: null, dates, part, isAdding: isNew(record, dates), from });
+  };
   const add = (form: Form) => edit(form, `[data-add="${form}"]`);
 
   /** Where the answer is, at the top of the picture. */
@@ -351,7 +366,7 @@ export function Home() {
   );
   const panel = open && (
     <div key="editor" ref={editor}>
-      {open.dates ? (
+      {open.dates && DatesEditor ? (
         <DatesEditor
           key={open.from}
           form={open.dates}
@@ -397,6 +412,9 @@ export function Home() {
         Your salary is enough to start, and it stays in this browser.
       </p>
       <SaveProblem />
+      <div className="home-failed" role="status">
+        {didFail && "That question didn’t load. Check your connection and try again."}
+      </div>
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
         <div className="home-side">

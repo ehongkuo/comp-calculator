@@ -8,15 +8,14 @@ import { read, write } from "./answers";
 import {
   asks,
   canRemoveDates,
-  type DatesForm,
   type Draft,
   draftOf,
   entryOf,
   errorsIn,
-  readDates,
   removeDates,
   writeDates,
 } from "./dates";
+import { type DatesForm, readDates } from "./savedDates";
 
 // Every number and date here is made up.
 const base = (state = "CA", rate: number | null = null) => {

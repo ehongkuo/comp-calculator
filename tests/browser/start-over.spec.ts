@@ -115,7 +115,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   // The month they picked comes back too.
   await button(page, "Each month").click();
   if (isPhone) await button(page, "Next month").click();
-  else await page.getByRole("button", { name: /^February:/ }).click();
+  else await page.getByRole("button", { name: /^Feb:/ }).click();
   const month = await look();
   expect(month.controls).not.toBe(before.controls);
   await button(page, "Start over").click();

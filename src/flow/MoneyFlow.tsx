@@ -278,6 +278,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     onSelect: (id: PartId) => setPart(id === selected ? null : id),
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
+  const isCrowded = size != null && size.width < 704 * size.text;
   /** Bars are all that fits on phones. Wider screens can choose. */
   const isBars = isPhone || choseBars;
   const about = selected
@@ -351,7 +352,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             <YearSwitch
               years={years}
               at={at}
-              compact={isPhone}
+              // A calendar year and three periods don't fit in one row on the narrowest desktops.
+              compact={isPhone || (isCrowded && !!base[0]?.isCalendar && hasMonths)}
               onChange={(next) => {
                 animate();
                 look({ year: next + first });
@@ -374,9 +376,9 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           />
         </div>
       )}
-      <p role="status" className="money-flow-quiet">
+      <div role="status">
         {hasFailed && "That didn’t load. Check your connection and try again."}
-      </p>
+      </div>
       {!isSample && <YearDates job={job} year={year} number={at + first} />}
       {picked != null && months && byMonth && size && (
         <byMonth.Months
