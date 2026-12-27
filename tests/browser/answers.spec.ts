@@ -765,6 +765,190 @@ test("every group of questions keeps Done on screen beside the flow", async ({ p
   expect(opened.size).toBeGreaterThan(8);
 });
 
+test("two share prices say what the drop cost after tax, then offer the way back", async ({
+  page,
+}) => {
+  const title = page.locator("#money-flow-title");
+  await start(page);
+  await add(page, "Stock", STOCK, "200000");
+  await page.locator("[data-type-price]").click();
+  await field(page, "Share price today").fill("45");
+  await field(page, "Share price when it was granted").fill("80");
+  await button(page, "Done").click();
+  await expect(title).toHaveText(/^At \$45 a share, you keep \$[\d,]+ less a month than at \$80$/);
+  await expect(page.getByText(/^After tax, that’s \$[\d,]+ less in stock/)).toBeVisible();
+  await button(page, "Yearly").click();
+  await expect(title).toHaveText(/ less a year than at \$80$/);
+  await expect(page.locator(".next")).toContainText("What if shares climb back?");
+  await button(page, "Try $80 a share").click();
+  await expect(title).toHaveText(/^With shares 78% higher, you keep \$[\d,]+ more a year$/);
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$80, 78% higher");
+  // $50,000 of stock a year, as granted.
+  await expect(part(page, "vesting")).toContainText("$50,000");
+});
+
+test.describe("two typed share prices", () => {
+  const title = (page: Page) => page.locator("#money-flow-title");
+  const price = async (page: Page, today: string, grant: string, stock = "200000") => {
+    await start(page);
+    await add(page, "Stock", STOCK, stock);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill(today);
+    await field(page, "Share price when it was granted").fill(grant);
+    await button(page, "Done").click();
+  };
+
+  test("bring the headline into view", async ({ page }) => {
+    await price(page, "45", "80");
+    await expect(title(page)).toHaveText(/^At \$45 a share/);
+    await expect(title(page)).toBeInViewport({ ratio: 1 });
+  });
+  test("leave the scale alone when the price falls after going back", async ({ page }) => {
+    await price(page, "40", "80", "1200000");
+    await button(page, "Try $80 a share").click();
+    if (!isPhone(page)) await button(page, "Show bars").click();
+    const width = async () => (await part(page, "salary").locator("i").boundingBox())?.width;
+    const before = await width();
+    expect(before).toBeGreaterThan(0);
+    await page.getByRole("slider").fill("0");
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$40");
+    expect(await width()).toBeCloseTo(before ?? 0, 0);
+  });
+  const salaryBar = async (page: Page) => {
+    if (!isPhone(page) && (await button(page, "Show bars").count()))
+      await button(page, "Show bars").click();
+    return async () => (await part(page, "salary").locator("i").boundingBox())?.width ?? 0;
+  };
+  test("start the scale over when one is corrected", async ({ page }) => {
+    // Enough stock to outgrow the salary at $80 a share.
+    await price(page, "4", "80", "2400000");
+    const width = await salaryBar(page);
+    const before = await width();
+    await button(page, "Try $80 a share").click();
+    // Trying it makes room, and going back down keeps it.
+    await expect.poll(width).toBeLessThan(before / 2);
+    const tried = await width();
+    await page.getByRole("slider").fill("0");
+    await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$4");
+    await expect.poll(width).toBeCloseTo(tried, 0);
+    // An answer about something else keeps it too.
+    await part(page, "salary").click();
+    await field(page, "Yearly salary").fill("151000");
+    await button(page, "Done").click();
+    await expect.poll(width).toBeLessThan(before / 2);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await button(page, "Done").click();
+    const corrected = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(corrected, 0);
+    expect(corrected).toBeGreaterThan(tried);
+  });
+  test("start the scale over for a new grant", async ({ page }) => {
+    await price(page, "20", "80");
+    await button(page, "Try $80 a share").click();
+    const width = await salaryBar(page);
+    await part(page, "vesting").click();
+    await button(page, "Remove stock").click();
+    await add(page, "Stock", STOCK, "200000");
+    const again = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(again, 0);
+  });
+  test("bring the headline into view on Escape", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "200000");
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await field(page, "Share price when it was granted").fill("80");
+    await page.keyboard.press("Escape");
+    await expect(title(page)).toHaveText(/^At \$45 a share/);
+    await expect(title(page)).toBeInViewport({ ratio: 1 });
+  });
+  test("stay the headline when a state's tax is added", async ({ page }) => {
+    const cost = /^At \$45 a share, you keep \$([\d,]+) less a month than at \$80$/;
+    await page.goto("/");
+    await field(page, "Yearly salary").fill("150000");
+    await add(page, "Stock", STOCK, "200000");
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price today").fill("45");
+    await field(page, "Share price when it was granted").fill("80");
+    await button(page, "Done").click();
+    await expect(title(page)).toHaveText(
+      /^Before state tax, at \$45 a share, you keep \$1,280 less/,
+    );
+    await field(page, "State you work in").selectOption("CA");
+    await expect(title(page)).toHaveText(cost);
+    const inCalifornia = await title(page).textContent();
+    // Another state, whose rate they have to type.
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("NJ");
+    await field(page, "Your state income tax rate").fill("6");
+    await button(page, "Done").click();
+    await expect(title(page)).toHaveText(cost);
+    expect(await title(page).textContent()).not.toBe(inCalifornia);
+    // A state whose city has its own tax.
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("NY");
+    const city = page.getByRole("group", { name: "Do you live in New York City?" });
+    await city.getByRole("radio", { name: "Yes", exact: true }).click();
+    await button(page, "Done").click();
+    await expect(part(page, "city")).toBeVisible();
+    await expect(title(page)).toHaveText(cost);
+    // Another kind of answer moves on.
+    await add(page, "Bonus", "Yearly bonus", "10");
+    await expect(title(page)).not.toHaveText(/a share/);
+  });
+  test("give way to the state when they're trying another price", async ({ page }) => {
+    await price(page, "45", "80");
+    await page.getByRole("slider").fill("20");
+    await part(page, "state").click();
+    await field(page, "State you work in").selectOption("TX");
+    await button(page, "Done").click();
+    await expect(title(page)).not.toHaveText(/than at \$80/);
+  });
+  test("start the scale over along with everything else", async ({ page }) => {
+    await price(page, "4", "80", "2400000");
+    const width = await salaryBar(page);
+    await button(page, "Try $80 a share").click();
+    const tried = await width();
+    await button(page, "Start over").click();
+    await button(page, "Undo").click();
+    await expect.poll(width).toBeCloseTo(tried, 0);
+    await button(page, "Start over").click();
+    await field(page, "Yearly salary").fill("150000");
+    await field(page, "State you work in").selectOption("CA");
+    await add(page, "Stock", STOCK, "200000");
+    await salaryBar(page);
+    const again = await width();
+    await page.reload();
+    await salaryBar(page);
+    await expect.poll(width).toBeCloseTo(again, 0);
+    expect(again).toBeGreaterThan(tried);
+  });
+  test("almost the same say nothing, and never 0%", async ({ page }) => {
+    await price(page, "80", "80.01");
+    await expect(page.getByText("What if shares drop?")).toBeVisible();
+    await expect(page.getByText("What if shares climb back?")).toHaveCount(0);
+    await page.locator("[data-type-price]").click();
+    await field(page, "Share price when it was granted").fill("80.30");
+    await button(page, "Done").click();
+    await button(page, "Try $80.30 a share").click();
+    await expect(title(page)).toHaveText(/^With shares under 1% higher, you keep \$10 more/);
+  });
+  test("aren't asked about while another price is being tried", async ({ page }) => {
+    await price(page, "45", "80");
+    const back = page.getByText("What if shares climb back?");
+    await expect(back).toBeVisible();
+    await page.getByRole("slider").fill("100");
+    await expect(back).toHaveCount(0);
+    await page.getByRole("slider").fill("0");
+    await expect(back).toBeVisible();
+  });
+});
+
 test("a share price can be typed from beside the slider", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "192000");

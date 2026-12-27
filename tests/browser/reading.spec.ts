@@ -535,7 +535,13 @@ test("the first load brings in none of it", async ({ page }) => {
   });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
-  expect(scripts.map((s) => s.name.replace(/-.*/, ""))).toEqual(["index"]);
+  // The page itself, and the questions it fetches once it's idle.
+  expect(scripts.map((s) => s.name.replace(/-.*/, "")).sort()).toEqual([
+    "editors",
+    "explain",
+    "index",
+  ]);
+  expect(scripts[0]?.name).toMatch(/^index-/);
   expect(scripts[0]?.kb).toBeLessThan(MOST_SCRIPT_KB);
   // Opening the panel, or pasting, doesn't need the PDF reader either.
   await button(page, WAY_IN).click();
