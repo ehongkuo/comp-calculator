@@ -514,7 +514,8 @@
 }
 
 /* The rates behind each tax, and links to check them */
-.flow-rates {
+.flow-rates,
+.money-flow details > [role="status"]:not(:empty) {
   padding-bottom: var(--space-16);
 }
 
