@@ -5,12 +5,11 @@ import {
   income,
   isShown,
   type NoStateTax,
-  type PartId,
   type Period,
   takeHome,
   type Year,
 } from "./flow";
-import { dollars, per, pool, stateName, whenPaid } from "./words";
+import { dollars, movedBy, per, pool, stateName, whenPaid } from "./words";
 
 // The headline over the flow: what they'd keep of more pay, or what the last thing they added did.
 
@@ -33,6 +32,8 @@ export type Told = {
   period: Period;
   /** The amounts before the share price moved, and how far it moved, in percent. */
   price: { change: number; was: Amounts } | null;
+  /** The amounts at the grant price, and both prices, once they've typed two that differ. */
+  typed: { today: string; atGrant: string; was: Amounts } | null;
   last: { added: Added; was: Amounts } | null;
   /** What they keep of $1,000 more. */
   next: number | null;
@@ -52,16 +53,21 @@ const WITHOUT: Record<Added, string> = {
 const keptOf = (flow: Flow) => income(flow) - flow.parts.taxes;
 
 export function tell(told: Told): Story {
-  const { now, period, price, last, missing } = told;
+  const { now, period, price, typed, last, missing } = told;
+  const typedSaid = !price && typed ? tellTyped(now, typed, period) : null;
   const was = price?.was ?? last?.was;
   // A match within the yearly limit never touches cash. Rounding can still move the amount shown by a step.
   const isApart = last?.added === "match" && !price && !isShown(told.year.cutByMatch);
   const cash = was && !isApart ? takeHome(now) - takeHome(was) : 0;
   const than = last && WITHOUT[last.added];
   // One comparison at a time: a moved price has its own in the title.
-  const note = cash && than && !price ? `${less(cash)} ${per(period)} than ${than}` : null;
+  const note =
+    cash && than && !price && !typedSaid ? `${less(cash)} ${per(period)} than ${than}` : null;
   const story =
-    (price && tellPrice(now, price, period)) ?? (last && tellAdded(told, last, cash)) ?? null;
+    (price && tellPrice(now, price, period)) ??
+    typedSaid ??
+    (last && tellAdded(told, last, cash)) ??
+    null;
   const { title, text } = story ?? tellPay(told);
   if (!missing) return { title, text, note };
   return { title: `Before state tax, ${title[0]?.toLowerCase()}${title.slice(1)}`, text, note };
@@ -83,21 +89,39 @@ function tellPay({ job, year, next, missing }: Told): Said {
 }
 
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
-  const by = (id: PartId) => now[id] - price.was[id];
-  const moved = `${Math.abs(price.change)}% ${price.change < 0 ? "lower" : "higher"}`;
-  // The two amounts the title adds up, so neither "Stock you keep" nor take-home seems to disagree with it.
-  const [stock, cash] = [by("stock"), takeHome(now) - takeHome(price.was)];
+  const moved = movedBy(price.change);
+  const { kept, parts } = keptMore(now, price.was);
   // A real year can end before any stock arrives.
   if (!now.vesting && !price.was.vesting)
     return {
       title: `With shares ${moved}, you keep the same`,
       text: "No stock arrives this year.",
     };
-  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
   return {
-    title: `With shares ${moved}, you keep ${less(stock + cash)} ${per(period)}`,
-    text: `That’s ${parts.filter(Boolean).join(" and ") || "too little to show"}.`,
+    title: `With shares ${moved}, you keep ${less(kept)} ${per(period)}`,
+    text: `That’s ${parts || "too little to show"}.`,
   };
+}
+
+/** What moving from the grant price to today's did. Null in a year with no stock, or when it's too little to show. */
+export function tellTyped(
+  now: Amounts,
+  typed: NonNullable<Told["typed"]>,
+  period: Period,
+): Said | null {
+  const { kept, parts } = keptMore(now, typed.was);
+  if (!now.vesting || !kept) return null;
+  return {
+    title: `At ${typed.today} a share, you keep ${less(kept)} ${per(period)} than at ${typed.atGrant}`,
+    text: `After tax, that’s ${parts}.`,
+  };
+}
+
+/** The two amounts add up to `kept`, so neither "Stock you keep" nor take-home seems to disagree with it. */
+function keptMore(now: Amounts, was: Amounts) {
+  const [stock, cash] = [now.stock - was.stock, takeHome(now) - takeHome(was)];
+  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
+  return { kept: stock + cash, parts: parts.filter(Boolean).join(" and ") };
 }
 
 /** Null when it isn't in this year, such as sign-on cash in year 2. */

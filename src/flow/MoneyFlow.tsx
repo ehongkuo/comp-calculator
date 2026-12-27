@@ -16,6 +16,7 @@ import { ChartSwitch, PeriodSwitch, SharePrice, YearSwitch, yearName } from "./C
 import { Diagram } from "./Diagram";
 import {
   amounts,
+  atGrantPrices,
   type Flow,
   flowYears,
   INS,
@@ -32,7 +33,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
-import { type Last, tell } from "./story";
+import { type Last, tell, tellTyped } from "./story";
 import { Totals } from "./Totals";
 import { useExplain } from "./useExplain";
 import { useMotion } from "./useMotion";
@@ -47,6 +48,7 @@ import {
   notes,
   otherGuesses,
   per,
+  priceRange,
   priceText,
   problemText,
   sampleTitle,
@@ -73,6 +75,10 @@ export type Editing = {
   onPrice: (change: number) => void;
   /** They moved the price after their last answer, so the headline is about that. */
   isPriceLatest: boolean;
+  /** A share price was their last answer, so the headline is about how far today's is from the grant's. */
+  isTypedPriceLatest: boolean;
+  /** Whether today's typed price and the grant's make a difference worth showing, in the year and period chosen. */
+  onPriceGap: (hasGap: boolean) => void;
   /** The last thing they added, so the headline can say what it did. */
   last: Last | null;
   /** The next question, when there's no room for it beside the flow. */
@@ -140,6 +146,10 @@ const problemsIn = (person: Person, job: Job) => {
   return years.ok ? [] : years.problems;
 };
 
+/** What a percent of the share price is a percent of. */
+const grantIn = (job: Job) =>
+  JSON.stringify([job.sharePrice, job.pay.filter((p) => p.kind === "stockGrant")]);
+
 /** `job` is the one behind the numbers. `named` is what they entered, which may still need a state or its rate. */
 function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax | null }) {
   const { person, job, named, edit, base, missing } = props;
@@ -157,6 +167,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   }
   const [movedPrice, movePrice] = useState(0);
   const [chosenPrice, setPrice] = edit ? [edit.price, edit.onPrice] : [movedPrice, movePrice];
+  const grant = grantIn(named);
+  const [triedOn, setTriedOn] = useState(grant);
   const [tapped, setTapped] = useState<PartId | null>(null);
   const [chosenPart, setPart] = edit ? [edit.part, edit.onPart] : [tapped, setTapped];
   const how = useRef<HTMLDetailsElement>(null);
@@ -164,6 +176,14 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const hasStock = base.some((y) => isShown(y.flow.parts.vesting));
   const price = hasStock ? chosenPrice : 0;
+  if (triedOn !== grant) {
+    // Another grant, or another price typed for it, so what they tried before says nothing about this one.
+    setTriedOn(grant);
+    look({ highest: Math.max(0, price) });
+  } else if (price > highest) {
+    // However it got there: the slider, or a button beside the flow.
+    look({ highest: price });
+  }
   const [years, scale] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
@@ -204,6 +224,23 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     const years = last && yearsSoFar(last.person, last.job, price / 100);
     return years?.ok ? years.years : null;
   }, [last, price]);
+  /** The same years with shares still at their grant price. */
+  const atGrant = useMemo(() => {
+    const then = atGrantPrices(job);
+    const years = then && flowYears(person, then);
+    return years?.ok ? years.years : null;
+  }, [person, job]);
+  const then = atGrant?.[at];
+  const typed = then
+    ? {
+        today: priceRange(before.prices),
+        atGrant: priceRange(then.prices),
+        was: amounts(then.flow, period),
+      }
+    : null;
+  const hasGap = typed != null && tellTyped(amounts(before.flow, period), typed, period) != null;
+  const onPriceGap = edit?.onPriceGap;
+  useLayoutEffect(() => onPriceGap?.(hasGap), [onPriceGap, hasGap]);
   const next = useMemo(
     () => keepOfNext(person, job, at + first - 1, price / 100, year.isCalendar),
     [person, job, at, first, price, year.isCalendar],
@@ -219,6 +256,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       price && (edit?.isPriceLatest ?? true)
         ? { change: price, was: amounts(before.flow, period) }
         : null,
+    typed: edit?.isTypedPriceLatest ? typed : null,
     last: last && was ? { added: last.added, was: amounts(was.flow, period) } : null,
     next,
     missing,
@@ -346,7 +384,6 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             onChange={(next) => {
               stop();
               setPrice(next);
-              look({ highest: Math.max(highest, next) });
             }}
           />
         )}

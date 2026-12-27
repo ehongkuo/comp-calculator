@@ -60,6 +60,6 @@ explaining it.
 - **The switches stay at the top** beside the page's title, where the window is wide and tall enough.
 - **Rounding:** to $10 a month or $100 a year. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
-  when the price falls, and only changes when the price passes that highest point.
+  when the price falls, and only changes when the price passes that highest point. A new grant or a newly typed price starts it over.
 - **To see hard cases,** run `npm run dev` and open `/tests/browser/money-flow.html#everything`. The others are listed in
   `tests/browser/money-flow.tsx`.

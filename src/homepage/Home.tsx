@@ -31,7 +31,7 @@ import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
 import type { About } from "./Editor";
 import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
-import type { Next } from "./next";
+import { backToGrant, type Next } from "./next";
 import { hasOnlyBegun } from "./onlyBegun";
 import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
@@ -89,17 +89,27 @@ export function Home() {
   const didTry = (id: Next) => setTried((all) => new Set(all).add(id));
   /** What their latest answer was about. */
   const [changed, setChanged] = useState<Form | null>(null);
+  /** Their two typed prices make a difference worth showing. */
+  const [hasPriceGap, setPriceGap] = useState(false);
   /** The headline is about whichever came last: an answer, or a price they tried. */
   const [isPriceLatest, setPriceLatest] = useState(false);
   const movePrice = (change: number) => {
     setPriceLatest(true);
     setPrice(change);
   };
+  const isTryingPrice = isPriceLatest && price !== 0;
   const onChange = (form: Form, typed: (keyof Answers)[]) => {
     setPriceLatest(false);
     // A price they typed replaces one they tried. Other answers leave it where it is.
-    if (typed.includes("price") || typed.includes("grantPrice")) setPrice(0);
-    setChanged(form);
+    const isPrice = typed.includes("price") || typed.includes("grantPrice");
+    if (isPrice) {
+      setPrice(0);
+      // Going back to the grant price is a new question for new prices.
+      setTried((all) => new Set([...all].filter((id) => id !== "grantPrice")));
+    }
+    // A state's tax changes what the price cost them, so that stays the answer. It isn't a new subject.
+    const isStillPrice = form === "state" && changed === "prices" && hasPriceGap && !isTryingPrice;
+    setChanged(isPrice || isStillPrice ? "prices" : form);
   };
   const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
@@ -231,17 +241,6 @@ export function Home() {
     };
   }, [open, isWide, editors]);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      flushSync(finishTyping);
-      setOpen(null);
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
-
   const show = (next: Open) => {
     setMovedOn(true);
     setClearing("idle");
@@ -264,9 +263,21 @@ export function Home() {
   };
   const close = () => {
     setOpen(null);
-    // On phones the next question sits below the picture, so what it changed is out of sight above.
-    if (open?.isAdding && !isWide) requestAnimationFrame(showResult);
+    // On phones the next question and the share price sit below the picture, so what they changed is out of sight above.
+    const isBelow = open?.isAdding || (open?.form === "prices" && changed === "prices");
+    if (isBelow && !isWide) requestAnimationFrame(showResult);
   };
+  // Every time, so it closes with their latest answer in mind.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      flushSync(finishTyping);
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   const putBackPage = useRef(() => {});
   const startOver = () => {
@@ -344,13 +355,17 @@ export function Home() {
       key="next"
       answers={answers}
       tried={tried}
+      // With the slider elsewhere, going back could be a rise or a fall.
+      canGoBack={hasPriceGap && !price}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
-      onDropPrice={() => {
+      onTryPrice={(to) => {
+        // Either one shows what moving the price does.
         didTry("price");
+        didTry(to);
         setMovedOn(true);
-        movePrice(DROP);
+        movePrice(to === "price" ? DROP : (backToGrant(answers) ?? 0));
         showResult();
       }}
     />
@@ -439,6 +454,8 @@ export function Home() {
                 onTypePrice: () => edit("prices", "[data-type-price]"),
                 price,
                 isPriceLatest,
+                isTypedPriceLatest: changed === "prices",
+                onPriceGap: setPriceGap,
                 onPrice: (change) => {
                   didTry("price");
                   movePrice(change);
