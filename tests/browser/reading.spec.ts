@@ -438,7 +438,11 @@ test("says plainly when it can’t read a file, and still takes the next one", a
     ["a PDF about something else", pdf(letter("Soup of the day")), /didn’t find any pay/],
   ];
   for (const [what, file, message, options] of cases) {
-    await choose(page, file, options);
+    // Waits for the reader to start, so finding none running means it was stopped.
+    const ready = async () => {
+      await expect.poll(() => page.workers().length, { message: what, timeout: 15_000 }).toBe(1);
+    };
+    await choose(page, file, { ...options, ready });
     await expect(trouble(page), what).toHaveText(message, { timeout: 15_000 });
     await expect(button(page, "Choose a PDF"), what).toBeEnabled();
     await expect.poll(() => page.workers().length, what).toBe(0);

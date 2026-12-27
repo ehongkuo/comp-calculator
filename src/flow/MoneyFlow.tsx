@@ -33,6 +33,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
+import { RatesSection } from "./RatesSection";
 import { type Last, tell, tellTyped } from "./story";
 import { Totals } from "./Totals";
 import { useExplain } from "./useExplain";
@@ -99,7 +100,7 @@ export type View = {
   /** The sections they opened below the picture. */
   sections: readonly Section[];
 };
-type Section = "table" | "how";
+type Section = "rates" | "table" | "how";
 const START: View = {
   year: 1,
   period: "month",
@@ -414,6 +415,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         )
       )}
       {limit && <p className="money-flow-quiet">{limit}</p>}
+      <RatesSection year={year} {...section("rates")} />
       <details {...section("table")}>
         <summary>See these numbers as a table</summary>
         <Table flow={flow} period={period} />
