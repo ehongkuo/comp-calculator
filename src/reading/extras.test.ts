@@ -121,6 +121,68 @@ test.each([
   expect(get("stockPlan", words)).toBeUndefined();
 });
 
+// The number's own sentence is plain, and another part of the letter changes it.
+const MATCH = "We match 50% of your 401(k) contributions up to 6% of salary.";
+const ESPP = "ESPP: 15% discount";
+const START = "Your start date is June 7, 2027.";
+
+test.each([
+  "Company retirement contributions start after twelve months of service.",
+  "Matching payments have been on hold since last summer.",
+  "The company's contributions to the plan begin in your second year.",
+  "Your first 90 days are a probationary period.",
+  "There is a six-month waiting period for some benefits.",
+  "The match has been paused.",
+  "Employer contributions resume in January.",
+  "We stopped matching in the spring and hope to restart.",
+])("a match changed elsewhere: %s", (other) => {
+  expect(get("match", `${MATCH}\nYou will have 15 days of vacation.\n${other}`)).toBeUndefined();
+  expect(get("match", `${other}\nYou will have 15 days of vacation.\n${MATCH}`)).toBeUndefined();
+});
+
+test.each([
+  "The stock plan enrolls people only in November.",
+  "You can join the purchase plan after a year.",
+  "Your first 90 days are a probationary period.",
+  "The stock plan is on hold this year.",
+  "The next window to buy shares opens in January 2028.",
+  "Employees may start buying stock once they have worked here for six months.",
+])("a purchase plan changed elsewhere: %s", (other) => {
+  expect(get("stockPlan", `${ESPP}\nYou will have 15 days of vacation.\n${other}`)).toBeUndefined();
+});
+
+test.each([
+  "We'll push the start back; send me a day that works.",
+  "*Assumes your work visa is approved by then.",
+  "If the decision comes later, we will need to agree on another date.",
+  "We can move that date if your notice runs long.",
+  "Tell me if a different day suits you.",
+  "The date depends on when the lab opens.",
+])("a start date changed elsewhere: %s", (other) => {
+  expect(get("start", `${START}\nYou will have 15 days of vacation.\n${other}`)).toBeUndefined();
+});
+
+test("a match and a plan under a heading that makes them wait", () => {
+  const words = `When you complete your training, you will also have:\n- 401(k) match: 50% of the first 6% of pay\n- ${ESPP}`;
+  expect(get("match", words)).toBeUndefined();
+  expect(get("stockPlan", words)).toBeUndefined();
+  expect(get("start", "Start date: June 7, 2027*")).toBeUndefined();
+});
+
+test.each([
+  "Your health coverage starts on your first day.",
+  "The match is yours from your first day.",
+  "Your RSUs vest over four years, starting one year after your start date.",
+  "Please sign and return this letter by May 3, 2027.",
+  "You must show proof of work authorization on your first day.",
+  "This offer is contingent on a background check.",
+])("left alone by: %s", (other) => {
+  const words = `${START}\n${MATCH}\n${ESPP}\n${other}`;
+  expect(get("start", words)).toBe("June 7, 2027");
+  expect(get("match", words)).toBe("50% up to 6% of salary");
+  expect(get("stockPlan", words)).toBe("15% off the share price");
+});
+
 test("each is saved as from the document, and what they typed as typed", () => {
   const { found } = readIn(
     "Your start date is June 7, 2027.\nWe match 100% of the first 3% and 50% of the next 2% of salary you put in the 401(k).\nESPP: 10% discount",

@@ -286,8 +286,62 @@ function planIn(statements: string[]): Finding[] {
   return found;
 }
 
-export const extrasIn = (statements: string[]): Finding[] => [
-  ...startIn(statements),
-  ...matchIn(statements),
-  ...planIn(statements),
-];
+// ---- Said elsewhere in the letter ----
+
+const WHEN =
+  /\b(?:after|until|once|when|unless|only|if|starts?|starting|begins?|beginning|opens?|resum\w*|restart\w*|stop\w*|suspend\w*|paus\w*|hold|closed|wait\w*|later|next(?! \d)|hope|plan to|depend\w*|chang\w*|review\w*|no longer|months?|(?<!\b(?:each|every|per|a) )years?)\b/i;
+/** These say it's theirs right away. */
+const AT_ONCE =
+  /\b(?:from|on|starting|beginning|as of|effective|open from) (?:on )?(?:your |the )?(?:first day|day one|start date|date of hire|hire date)\b|\bimmediately\b|\bright away\b/gi;
+const OF_MATCH =
+  /\bmatch(?:es|ed|ing)?\b|\b(?:retirement|employer|company(?:'s)?|401 ?\(?k\)?) (?:\w+ )?contributions?\b|\bcontributions? to (?:the|your) (?:plan|401|retirement)/i;
+const OF_BUYING =
+  /\b(?:espp|(?:stock|share|purchase) (?:purchase )?(?:plan|program)|buy(?:ing)? (?:\w+ )?(?:stock|shares)|purchase (?:window|period))\b/i;
+/** Nothing but pay may be theirs until this is over. */
+const PROBATION = /\b(?:probation\w*|(?:introductory|trial|waiting|qualifying) period)\b/i;
+const HEADS_A_WAIT = /\b(?:after|once|when|upon|following|until|if|later|complet\w*)\b.*:\W*$/i;
+const OF_THE_DATE =
+  /\b(?:by then|(?:that|this|the|another|a different|a new|a) (?:start(?: date)?|date|day))\b/i;
+const ON_A_VISA = /\b(?:visa|petition|work permit|immigration)\b/i;
+
+/** What another sentence puts in doubt, wherever it is. */
+function elsewhere(statements: string[]): Finding[] {
+  const found: Finding[] = [];
+  const doubt = (id: Finding["id"], why: string) => found.push({ id, why });
+  for (const raw of statements) {
+    const s = raw.replace(/’/g, "'");
+    if (PROBATION.test(s) || HEADS_A_WAIT.test(s)) {
+      doubt("match", "It may not start right away.");
+      doubt("stockPlan", "It may not start right away.");
+    }
+    if (!/\bvest/i.test(s)) {
+      const isWaiting = WHEN.test(s.replace(AT_ONCE, " "));
+      if (isWaiting && OF_MATCH.test(s) && !OTHER_MATCH.test(s))
+        doubt("match", "It may change, or not start right away.");
+      if (isWaiting && OF_BUYING.test(s))
+        doubt("stockPlan", "It may change, or not start right away.");
+    }
+    const hasNote =
+      datesIn(s).some((d) => s[d.to] === "*") && STARTS.test(s.slice(0, datesIn(s)[0]?.from));
+    if (
+      hasNote ||
+      ON_A_VISA.test(s) ||
+      (OF_THE_DATE.test(s) && COULD_MOVE.test(s) && !datesIn(s).length && !ABOUT_OFFER.test(s)) ||
+      /\b(?:push|move|shift|delay|postpone)\w* (?:the|your|that|this) (?:start|date|day|first day)\b/i.test(
+        s,
+      ) ||
+      /\b(?:date|day) that (?:works|suits)\b/i.test(s)
+    )
+      doubt("start", "It may not be the final date.");
+  }
+  return found;
+}
+
+/** Only what was found can be put in doubt, so a letter without a match says nothing about one. */
+export const extrasIn = (statements: string[]): Finding[] => {
+  const found = [...startIn(statements), ...matchIn(statements), ...planIn(statements)];
+  return [
+    ...found,
+    ...elsewhere(statements).filter((d) => found.some((f) => f.id === d.id && "value" in f)),
+  ];
+};
