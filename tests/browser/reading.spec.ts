@@ -454,6 +454,43 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   expect(grant.vesting.source).toBe("assumed");
 });
 
+test("the years they typed are there with more than six answers", async ({ page }) => {
+  await open(page);
+  await page
+    .getByLabel("Or paste its text")
+    .fill(
+      `${THREE_YEARS}\nYour target annual bonus is 10% of your base salary.\nYou will receive a one-time sign-on bonus of $10,000.\nYour start date is June 7, 2027.\nWe match 50% of your 401(k) contributions up to 6% of salary.`,
+    );
+  await button(page, "Read this text").click();
+  const boxes = dialog(page).getByRole("checkbox");
+  await expect(boxes).toHaveCount(7);
+  await box(page, "Yearly salary").check();
+  for (const one of await boxes.all()) await one.check();
+  await button(page, "Add 7 values").click();
+  await expect(page.getByLabel("Years the grant covers")).toBeFocused();
+  await page.keyboard.type("3");
+  await page.keyboard.press("Enter");
+  await button(page, "Add 7 values").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.reload();
+  const isWide = (page.viewportSize()?.width ?? 0) > 1000;
+  if (isWide) await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
+  const row = page.locator(".answers li").filter({ hasText: /^Stock/ });
+  await expect(row).toContainText("90,000");
+  await expect(row).toContainText(/3 years/);
+  await picture(page, "10-years-full");
+  await row.getByRole("button").first().click();
+  const total = page.getByRole("textbox", { name: "Stock grant, total over 3 years" });
+  // A phone moves to the heading instead, so its keyboard stays down.
+  await expect(isWide ? total : page.getByRole("heading", { name: "Stock vesting" })).toBeFocused();
+  await expect(total).toBeInViewport();
+  await expect(total).toHaveValue("90,000");
+  await expect(
+    page.getByRole("group", { name: "Years it covers" }).getByRole("radio", { name: "3" }),
+  ).toBeChecked();
+  await picture(page, "11-years-full-open");
+});
+
 test("asks for the years and then a price when the grant is in shares", async ({ page }) => {
   await open(page);
   await page
