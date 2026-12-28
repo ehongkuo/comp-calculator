@@ -6,7 +6,7 @@ import { expect, type Page, test } from "@playwright/test";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
 const failed = (page: Page) => page.getByRole("heading", { name: "That didn’t load" });
-const LATER = /\/(editors|explain)-[^/]*\.js$/;
+const LATER = /\/(editors|explain|monthView)-[^/]*\.js$/;
 
 const answer = async (page: Page) => {
   await page.getByLabel("Yearly salary").fill("150000");
@@ -25,7 +25,7 @@ test("the questions load before anyone presses one, and then work offline", asyn
   const loaded: string[] = [];
   page.on("requestfinished", (r) => LATER.test(r.url()) && loaded.push(r.url()));
   await page.goto("/");
-  await expect.poll(() => loaded.length).toBe(2);
+  await expect.poll(() => loaded.length).toBe(3);
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   await answer(page);
@@ -175,6 +175,62 @@ test("half a date typed early isn't put in the field", async ({ page }) => {
   await expect(page.locator("#editor-title")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
+});
+
+test("typing early for a bonus, a start date or when stock arrives does no harm", async ({
+  page,
+}) => {
+  await enter(page);
+  await button(page, "Add stock").click();
+  await page.getByLabel(STOCK, { exact: true }).fill("200000");
+  await button(page, "Done").click();
+  await expect(page.locator(".editor")).toHaveCount(0);
+  /** Starts over with only the questions held back, since the guesses about dates are only listed by month. */
+  const early = async (open: () => Promise<void>, typing: string) => {
+    let release = () => {};
+    const held = new Promise<void>((go) => {
+      release = go;
+    });
+    await page.unrouteAll();
+    await page.route(/\/editors-[^/]*\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.reload();
+    await open();
+    await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
+    await page.keyboard.type(typing);
+    release();
+    await expect(page.getByRole("heading", { name: "One moment…" })).toHaveCount(0);
+  };
+  const guess = (topic: string) => async () => {
+    await button(page, "Each month").click();
+    const asked = page.locator(`[data-topic="${topic}"]`);
+    const more = page.getByRole("button", { name: /^Show \d+ more guesses$/ });
+    await expect(asked.or(more).first()).toBeVisible();
+    if (!(await asked.count())) await more.click();
+    await asked.press("Enter");
+  };
+  const title = page.locator("#editor-title");
+  const unsure = page.locator(".editor").getByRole("radio", { name: "Not sure", checked: true });
+
+  // Only choices, so there's nowhere to type, and none is made for them.
+  await early(guess("stockDates"), "3");
+  await expect(title).toHaveText("When stock arrives");
+  await expect(title).toBeFocused();
+  await expect(unsure).toHaveCount(2);
+
+  await early(guess("start"), "06");
+  await expect(title).toBeFocused();
+  await expect(page.getByLabel("Date this job starts")).toHaveValue("");
+
+  // The amount goes in the amount, not in the month below it.
+  await early(async () => {
+    await button(page, "Add something else").click();
+    await button(page, "Bonus").press("Enter");
+  }, "12");
+  await expect(page.getByLabel("Yearly bonus", { exact: true })).toHaveValue("12");
+  await expect(unsure).toHaveCount(1);
 });
 
 test("questions that arrive late don't take focus from what they've moved on to", async ({

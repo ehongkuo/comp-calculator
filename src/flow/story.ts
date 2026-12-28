@@ -168,7 +168,7 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
           cash === 0
             ? "The rest is sold for tax."
             : cash < 0
-              ? "Tax takes the rest, plus some cash."
+              ? "Selling shares doesn’t cover the tax."
               : "The rest is sold for tax, and some comes back as cash.",
       };
     }

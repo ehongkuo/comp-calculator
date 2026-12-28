@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadExplain } from "../flow/useExplain";
+import { whenIdle } from "../whenIdle";
 
 type Editors = typeof import("./editors");
 let ready: Editors | null = null;
@@ -29,14 +30,4 @@ export function useEditors(isOpen: boolean) {
     return;
   }, [editors, isOpen, load]);
   return { editors, hasFailed, load };
-}
-
-/** Safari doesn't say when it's idle, so there it's a moment later. */
-function whenIdle(work: () => void) {
-  if (!("requestIdleCallback" in window)) {
-    const wait = setTimeout(work, 200);
-    return () => clearTimeout(wait);
-  }
-  const wait = requestIdleCallback(work, { timeout: 2000 });
-  return () => cancelIdleCallback(wait);
 }
