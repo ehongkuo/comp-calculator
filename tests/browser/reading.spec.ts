@@ -271,6 +271,51 @@ test("reads a start date, a 401(k) match and a stock purchase plan, and asks wha
   ]);
 });
 
+test("a letter that fills in more than six answers shows them all, or says how many more there are", async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .getByLabel("Or paste its text")
+    .fill(
+      "Your base salary will be $120,000 per year.\nYour work location is Austin, Texas.\nYour target annual bonus is 10% of your base salary.\nYou will receive a one-time sign-on bonus of $10,000.\nYour start date is June 7, 2027.\nWe match 50% of your 401(k) contributions up to 6% of salary.\nOur ESPP lets you buy company stock at a 10% discount.",
+    );
+  await button(page, "Read this text").click();
+  const boxes = dialog(page).getByRole("checkbox");
+  await expect(boxes).toHaveCount(7);
+  for (const one of await boxes.all()) await expect(one).not.toBeChecked();
+  // The salary first, since the start date waits for a job.
+  await box(page, "Yearly salary").check();
+  for (const one of await boxes.all()) await one.check();
+  await button(page, "Add 7 values").click();
+  await page.getByLabel("Share of salary you’ll put in").fill("8");
+  await button(page, "Add 7 values").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(result(page)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Yearly salary" })).toHaveValue("120,000");
+  // The first result keeps the salary and state open. The list is there from the next visit.
+  await page.reload();
+  const rows = page.locator(".answers li");
+  const more = page.getByRole("button", { name: /^Show \d+ more$/ });
+  if ((page.viewportSize()?.width ?? 0) > 1000) {
+    await expect(rows).toHaveCount(3);
+    await picture(page, "8-full");
+    await more.click();
+  }
+  await expect(more).toHaveCount(0);
+  for (const text of [
+    /^Salary.*120,000/,
+    /^State.*Texas/,
+    /10%/,
+    /10,000/,
+    /50%.*6%/,
+    /^Stock purchase plan.*8%/,
+    /June 7, 2027|Jun 7, 2027/,
+  ])
+    await expect(rows.filter({ hasText: text }).first()).toBeVisible();
+  await picture(page, "9-full-all");
+});
+
 test("a document with no state shows a result before state tax, and asks for the state", async ({
   page,
 }) => {
