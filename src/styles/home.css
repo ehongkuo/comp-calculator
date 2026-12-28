@@ -163,7 +163,7 @@
   text-align: right;
 }
 
-.answers [data-all-answers] b {
+.answers :where([data-all-answers]) b {
   color: var(--color-control);
 }
 
