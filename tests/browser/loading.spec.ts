@@ -117,6 +117,77 @@ test("a new kind of pay is ready to type in, however slowly it loads", async ({ 
   await expect(page.getByLabel("Stock grant, total over 4 years", { exact: true })).toBeFocused();
 });
 
+/** Opens the questions with their files held back. Returns what lets them load. */
+const openLate = async (page: Page, open: () => Promise<void>) => {
+  let release = () => {};
+  const held = new Promise<void>((go) => {
+    release = go;
+  });
+  await page.route(LATER, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await enter(page);
+  await open();
+  await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
+  return release;
+};
+const STOCK = "Stock grant, total over 4 years";
+
+test("an amount typed while its question loads is all there, and Done takes it", async ({
+  page,
+}) => {
+  const release = await openLate(page, () => button(page, "Add stock").press("Enter"));
+  await page.keyboard.type("29");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("5");
+  release();
+  const field = page.getByLabel(STOCK, { exact: true });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("0k");
+  await expect(field).toHaveValue("250k");
+  await button(page, "Done").press("Enter");
+  await expect(page.locator(".editor")).toHaveCount(0);
+  await part(page, "vesting").click();
+  await expect(field).toHaveValue("250,000");
+});
+
+test("typing for one question never ends up in another", async ({ page }) => {
+  const release = await openLate(page, () => button(page, "Add stock").press("Enter"));
+  await page.keyboard.type("250000");
+  await button(page, "Cancel").press("Enter");
+  await button(page, "Add stock").press("Enter");
+  release();
+  const field = page.getByLabel(STOCK, { exact: true });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+});
+
+test("half a date typed early isn't put in the field", async ({ page }) => {
+  const release = await openLate(page, async () => {
+    await button(page, "Add something else").click();
+    await button(page, "Start date").press("Enter");
+  });
+  await page.keyboard.type("0615");
+  release();
+  const field = page.getByLabel("Date this job starts");
+  await expect(field).toHaveValue("");
+  await expect(page.locator("#editor-title")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+});
+
+test("questions that arrive late don't take focus from what they've moved on to", async ({
+  page,
+}) => {
+  const release = await openLate(page, () => button(page, "Add stock").press("Enter"));
+  const elsewhere = page.locator("summary", { hasText: "See these numbers as a table" });
+  await elsewhere.focus();
+  release();
+  await expect(page.getByLabel(STOCK, { exact: true })).toBeVisible();
+  await expect(elsewhere).toBeFocused();
+});
+
 test("the sample explains a part once it's tapped", async ({ page }) => {
   const said = page.locator(".money-flow").getByText("Paid in cash through the year.").first();
   await page.route(LATER, (route) => route.abort());

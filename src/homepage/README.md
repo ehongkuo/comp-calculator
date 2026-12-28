@@ -7,6 +7,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `Home.tsx`                 | The page: the sample or their own pay, what's open, and where focus goes              |
 | `useEditors.ts`            | Loads the groups of questions once the page is idle, or right away when one is opened |
 | `editors.ts`               | What loads with them                                                                  |
+| `useTypedEarly.ts`         | Keeps what's typed while they load, and puts it in the first field                    |
 | `Waiting.tsx`              | Stands in for a group that hasn't loaded, or couldn't                                 |
 | `Editor.tsx`               | One group of questions, opened from the flow, a guess, the list or an add button      |
 | `NextQuestion.tsx`         | One suggested question, with the rest behind "Add something else"                     |

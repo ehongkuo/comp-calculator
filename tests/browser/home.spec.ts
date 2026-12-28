@@ -329,6 +329,8 @@ test("the whole path works by keyboard", async ({ page }) => {
     }
     throw new Error(`Tab never reached ${name}`);
   };
+  // The page draws itself just after it loads, and Tab has nowhere to go until then.
+  await expect(page.getByLabel("Yearly salary")).toBeVisible();
   await tabTo("Yearly salary");
   await page.keyboard.type("150k");
   await tabTo("State you work in");
@@ -337,6 +339,8 @@ test("the whole path works by keyboard", async ({ page }) => {
   await tabTo("Add stock");
   await page.keyboard.press("Enter");
   await page.keyboard.type("200k");
+  // Tab goes on from the field, which can still be loading.
+  await expect(page.getByLabel(STOCK, { exact: true })).toBeFocused();
   await tabTo("Dollars");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: "4", exact: true })).toBeFocused();
