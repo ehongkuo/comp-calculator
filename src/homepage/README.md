@@ -49,6 +49,8 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Beside the flow, tall questions scroll on their own,** and "Done" stays on screen.
 - **"Start over" shows once something is entered,** and asks nothing first. On a first visit it waits until they go past
   the first two answers, since a first result has no room for it.
+- **With more than six answers beside the flow, only the salary and state are listed.** The rest are behind "Show 5 more",
+  and each kind of pay also opens from its own part of the flow. Phones list them all, at the end of the page.
 - **Undo brings back their pay and how they were looking at it.** It stays until there's more than a state or a salary
   under $10,000, which is probably half typed, or until another tab changes something or the page is refreshed.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.

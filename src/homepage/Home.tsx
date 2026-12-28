@@ -27,7 +27,7 @@ import {
   type StateAnswers,
 } from "./answers";
 import { basicsIn } from "./basics";
-import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
+import { DatesRows, datesRows, MovesAfter, offers } from "./DatesAndMoves";
 import type { About } from "./Editor";
 import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
@@ -76,6 +76,9 @@ const LISTED: Form[] = [
   "filing",
   "age",
 ];
+
+/** With more answers than this, only the salary and state are listed. The rest are parts of the flow, or one tap away. */
+const MOST_LISTED = 6;
 
 /** How far "Try 30% lower" moves the share price. */
 const DROP = -30;
@@ -147,6 +150,7 @@ export function Home() {
   /** How they were looking at the flow, kept only so undo can bring it back. */
   const view = useRef<View | null>(null);
   const [startView, setStartView] = useState<View | null>(null);
+  const [showsAll, setShowsAll] = useState(false);
   if (hadJob !== (job != null)) {
     setHadJob(job != null);
     if (!job) {
@@ -157,6 +161,7 @@ export function Home() {
       setTried(new Set());
       setBeganEmpty(true);
       setStartView(null);
+      setShowsAll(false);
       setVisit(visit + 1);
     }
   }
@@ -194,7 +199,14 @@ export function Home() {
         ? `[data-dates^="${before.dates.kind}"]`
         : `[data-edit="${before.form}"]`;
       const more = before.dates ? ["[data-more]"] : [];
-      const places = [before.from, row, ...more, "[data-edit]", ".basics input"];
+      const places = [
+        before.from,
+        row,
+        "[data-all-answers]",
+        ...more,
+        "[data-edit]",
+        ".basics input",
+      ];
       for (const place of places) {
         const element = document.querySelector<HTMLElement>(place);
         if (!element) continue;
@@ -293,6 +305,7 @@ export function Home() {
       setMovedOn(movedOn);
       setBeganEmpty(beganEmpty);
       setStartView(seen);
+      setShowsAll(showsAll);
       setOpen(open);
       // Anything half typed since then goes.
       setVisit((visit) => visit + 1);
@@ -315,6 +328,12 @@ export function Home() {
     if (!document.querySelector(".editor")) focusOn(".start-over button");
   };
 
+  const showAll = () => {
+    flushSync(() => setShowsAll(true));
+    // The button they pressed is gone, so focus moves to the first answer it showed.
+    focusOn(".answers li:nth-child(3) button");
+  };
+
   const asksBasics = !movedOn || !hasState;
   const basics = asksBasics && !open && (
     <form
@@ -326,11 +345,16 @@ export function Home() {
       <Questions form="basics" ask={basicsIn} asking={asking} />
     </form>
   );
+  const given = LISTED.filter((form) => has(form, answers));
+  const count = 2 + given.length + datesRows(record).length;
+  // On phones they're at the end of the page, where there's room.
+  const isFull = isWide && count > MOST_LISTED;
+  const isShort = isFull && !showsAll;
   const listed = !asksBasics && (
     <section key="answers" className="answers">
       <h2 className="visually-hidden">Your pay</h2>
       <ul>
-        {(["salary", "state", ...LISTED.filter((f) => has(f, answers))] as Form[]).map((form) => (
+        {(["salary", "state", ...(isShort ? [] : given)] as Form[]).map((form) => (
           <li key={form}>
             <button
               type="button"
@@ -341,7 +365,15 @@ export function Home() {
             </button>
           </li>
         ))}
-        <DatesRows record={record} onOpen={openDates} />
+        {isShort ? (
+          <li>
+            <button type="button" data-all-answers aria-expanded={false} onClick={showAll}>
+              <b>Show {count - 2} more</b>
+            </button>
+          </li>
+        ) : (
+          <DatesRows record={record} onOpen={openDates} />
+        )}
       </ul>
     </section>
   );
@@ -358,6 +390,7 @@ export function Home() {
       tried={tried}
       // With the slider elsewhere, going back could be a rise or a fall.
       canGoBack={hasPriceGap && !price}
+      isBrief={isFull}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
