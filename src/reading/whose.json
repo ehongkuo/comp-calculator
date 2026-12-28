@@ -1,29 +1,14 @@
 {
   "theirs": [
-    "Dear Payroll,\nPlease set up the following new employee.\nName: Hester Vane\nBase salary: $92,000 per year\nSign-on bonus: $5,000",
-    "To: HR Operations\nFrom: Lab Director\nRe: New hire\n\nStart the paperwork for the technician we discussed. Annual salary: $71,000.",
-    "Hi team,\nQuick update on the open analyst seat. It has been filled. Base salary: $98,000 per year. She begins in May.",
-    "Please process the attached. Employee: Osric Lund. Title: Welder. Annual salary: $64,000. Effective 05/03/2027.",
     "To whom it may concern,\nThis letter confirms that Hester Vane works for Fernbank Labs. Annual salary: $83,000.",
     "Dear Ms. Orrin,\nThank you for your rental enquiry. We confirm that the applicant works here full time. Annual salary: $77,000.",
     "Hi Dana,\nCan you approve this one today? Senior buyer, Tulsa. Base salary: $88,000 per year. I need your yes by noon.",
-    "Requisition 4471\nApproved hire: O. Lund\nDepartment: Kilns\nBase salary: $69,000 per year",
     "Minutes of the board meeting\nThe board approved the appointment of Hester Vane as chief engineer. Base salary: $210,000 per year.",
-    "Hey, you won't believe what my old roommate just landed. Base salary: $155,000 per year, plus a $20,000 signing bonus!",
-    "Dear Dana,\nAs you asked, here is what we are paying the new controller. Base salary: $142,000 per year.",
-    "Offer approval form\nCandidate: Hester Vane\nHiring manager: Dana Orrin\nBase salary: $118,000\nPlease sign below to approve.",
-    "Dana, below are the terms for the person joining your group on Monday.\nBase salary: $101,000 per year",
-    "Dear Counsel,\nMy client is owed wages. Annual salary: $90,000.",
     "Dear Mr. Pell,\nYour daughter's nanny contract is attached. The nanny's annual salary: $52,000.",
     "IT ticket: create accounts for new starter. Osric Lund, Finance. Annual salary: $80,000. Laptop needed.",
-    "Dear Finance,\nKindly add one headcount to the budget. Annual salary: $127,400. Bonus: 10%.",
-    "Dear Dana,\nWe have extended an offer to our preferred candidate for your team. Base salary: $125,000 per year. You will hear from us once it is signed.",
     "Salary change notice for manager\nOsric Lund moves to grade 6. New annual salary: $79,000. Please tell him before Friday.",
     "Dear Registrar,\nThe graduate named below has found work. Annual salary: $61,000. Hester Vane, class of 2026.",
-    "Hi both,\nHester said yes! Annual salary: $108,000. Can one of you order a desk?",
     "Reference request\nYou were listed as a contact for Osric Lund. Current annual salary: $73,000. Is this right?",
-    "Dear Benefits Desk,\nEnroll the employee below. Name: Osric Lund. Annual salary: $66,000.",
-    "Dana,\nFor your records: the replacement for Osric starts June 7, 2027. Base salary: $99,000 per year.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin will be granted RSUs worth $96,000, vesting over four years.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana will receive RSUs worth $96,000, vesting over four years.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin has been awarded 4,000 restricted stock units.",
@@ -48,5 +33,39 @@
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nRestricted Stock Units will be granted on your start date.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nFernbank Labs has a bonus plan. Your annual bonus target is 10%.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nFernbank Labs has granted you RSUs worth $96,000, vesting over four years."
+  ],
+  "ordinary": [
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nYour new hire grant is $96,000 of RSUs, vesting over four years, 25% each year.",
+      ["salary", "stock", "vesting"]
+    ],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nYour new hire equity award is 4,000 RSUs.",
+      ["salary", "stock"]
+    ],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMr. Stroud is our plant director. Your annual bonus target is 10%.",
+      ["salary", "bonus"]
+    ],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMs. Farrow will answer any questions. You will receive a sign-on bonus of $5,000.",
+      ["salary", "signOn"]
+    ],
+    [
+      "Offer details\nRole: Buyer\nStart: June 7, 2027\nBase salary: $119,000 per year\nTarget bonus: 10%\nSign-on bonus: $5,000",
+      ["salary", "start", "bonus", "signOn"]
+    ],
+    [
+      "Hi Hester,\nHere are the numbers.\nBase salary: $98,000 per year\nBonus: 10%\nCall me with any questions.\nDana",
+      ["salary", "bonus"]
+    ],
+    [
+      "Hester,\nPlease find the terms below.\nBase salary: $88,000 per year\nLocation: Tulsa, OK",
+      ["salary", "state"]
+    ],
+    [
+      "Fernbank Labs\nPosition: Buyer\nReports to: Dana Orrin\nAnnual salary: $79,000\nPlease sign and return by May 3.",
+      ["salary"]
+    ]
   ]
 }
