@@ -64,6 +64,7 @@ type Open = {
 const LISTED: Form[] = [
   "bonus",
   "stock",
+  "stockDates",
   "prices",
   "sales",
   "signOn",
@@ -446,7 +447,7 @@ export function Home() {
                       : setOpen(null),
                 onTopic: (topic) => {
                   const from = `[data-topic="${topic}"]`;
-                  if (topic === "move" || topic === "earlier")
+                  if (topic === "start" || topic === "move" || topic === "earlier")
                     openDates(formFor(topic, record), from);
                   else edit(topic, from);
                 },

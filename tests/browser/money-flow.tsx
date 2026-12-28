@@ -26,6 +26,8 @@ const bonus: Piece = {
 };
 const grant = (amount: number, years = 4): StockGrant => ({
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id: "grant",
   total: typed({ unit: "dollars", amount }),
   grantPrice: null,

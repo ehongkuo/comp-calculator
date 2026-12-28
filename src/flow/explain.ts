@@ -1,6 +1,6 @@
 import type { Assumption } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
-import { type Amounts, isShown, type PartId, type Period, type Year } from "./flow";
+import { type Amounts, isShown, type PartId, type Period, ROUNDING, type Year } from "./flow";
 import {
   amount,
   changesState,
@@ -57,11 +57,8 @@ export function explain(
   const { flow, places, taxYear } = year;
   const { parts, links } = flow;
   const stockSoldForTax = links.find((l) => l.from === "vesting" && l.to === "taxes")?.value ?? 0;
-  const unit = period === "month" ? 10 : 100;
-  const fromStock = Math.min(
-    shown.taxes,
-    Math.round(stockSoldForTax / (period === "month" ? 12 : 1) / unit) * unit,
-  );
+  const { months, unit } = ROUNDING[period];
+  const fromStock = Math.min(shown.taxes, Math.round(stockSoldForTax / months / unit) * unit);
   const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
   const taxing = joined(
     places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
@@ -75,8 +72,8 @@ export function explain(
     purchasePlan: "What stock plan shares are worth beyond the discounted price paid for them.",
     match: "Added by the employer for money put into the 401(k).",
     matchSaved: "It goes straight into the 401(k), so it can’t be spent now.",
-    fromSavings:
-      "More goes out than comes in this year, so the rest has to come from somewhere else.",
+    fromSavings: `More goes out than comes in this ${period === "oneMonth" ? "month" : "year"}, so the rest has to come from somewhere else.`,
+    setAside: "Taken from earlier paychecks for the stock bought that month.",
     vesting: "Shares are taxed as pay on the day they arrive.",
     cashPay: "All the cash, before taxes and savings.",
     taxes:
@@ -110,12 +107,16 @@ export function explain(
             : `Based on ${possessive(taxing)} ${taxYear} tax ${places.some(isIn("MA")) ? "rates" : "brackets"}.`,
     city: "On top of New York’s tax, for people who live in the city.",
     payroll: payrollText(year),
-    waiting: "Taken from paychecks for a stock purchase that happens next year.",
+    waiting: `Taken from paychecks for a stock purchase that happens ${period === "oneMonth" ? "later" : "next year"}.`,
     planShares: "Their full value on the day they’re bought, with tax due once they’re sold.",
     stock: isShown(parts.vesting - parts.stock)
       ? "What’s left after some shares are sold, worth more or less as the share price moves."
       : "Its value moves with the share price.",
   };
+  // Settling up happens once, when they file, so a month's tax is only what's withheld in it.
+  if (period === "oneMonth")
+    for (const tax of ["federal", "state", "city"] as const)
+      why[tax] = "What the employer takes out, which can be more or less than the tax due.";
   const part = share(id, flow);
   const ofPay = part ? `, ${part} of ${whose} ${pool(flow)}` : "";
   return `${amount(shown[id], period)} ${per(period)}${ofPay}. ${why[id]}`;

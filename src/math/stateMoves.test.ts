@@ -20,6 +20,8 @@ const place = (state: string, start: string | null = null, city: boolean | null 
 const salary: Salary = { kind: "salary", id: "salary", yearly: typed(180000), start: null };
 const stock: StockGrant = {
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id: "stock",
   total: typed({ unit: "dollars", amount: 50000 }),
   grantPrice: typed(50),

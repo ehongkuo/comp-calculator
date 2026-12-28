@@ -19,10 +19,12 @@ export function Totals(props: {
   period: Period;
   marks: Set<PartId>;
   missing: NoStateTax | null;
+  /** The month these are for, when they're for one. */
+  month: string | null;
   /** What changed the take-home cash, in plain words. */
   note: string | null;
 }) {
-  const { flow, shown, period, marks, missing, note } = props;
+  const { flow, shown, period, month, marks, missing, note } = props;
   const home = takeHome(shown);
   const { taxes } = flow.parts;
   const homeExact = takeHome(flow.parts);
@@ -39,13 +41,13 @@ export function Totals(props: {
         <dd>
           <b>{say(totalPay(shown), income(flow))}</b>{" "}
           <small>
-            {per(period)}
+            {month ? `in ${month}` : per(period)}
             {INS.some((id) => marks.has(id)) && <em> estimate</em>}
           </small>
         </dd>
       </div>
       <div>
-        <dt>Taxes</dt>
+        <dt>{month ? "Tax withheld" : "Taxes"}</dt>
         <dd>
           <b>{say(shown.taxes, taxes)}</b> <span>{percent(taxes, flow)}</span>
           {taxMark && <small>{taxMark}</small>}
