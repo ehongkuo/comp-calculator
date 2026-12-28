@@ -580,7 +580,9 @@ test("the first load brings in none of it", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   // The page itself, and the questions it fetches once it's idle.
+  // "dates" is part of those questions, in a file of its own because the reader uses it too.
   expect(scripts.map((s) => s.name.replace(/-.*/, "")).sort()).toEqual([
+    "dates",
     "editors",
     "explain",
     "index",
