@@ -56,7 +56,7 @@ test("one tap from a result shows the rates of each tax, and links to the offici
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });
-  // The flow is drawn again just after the window changes size.
+  // The picture is redrawn for its new width a frame after the window changes.
   await expect.poll(sideways).toBe(0);
 });
 
