@@ -31,6 +31,19 @@ export const STORIES = [
     ],
   },
   {
+    id: "every-kind",
+    who: "The same person with a match of 50% up to 6%, and 10% into a stock purchase plan",
+    salary: "150000",
+    state: "CA",
+    adds: [
+      ["Bonus", "Yearly bonus", "10"],
+      ["Stock", "Stock grant", "200000"],
+      ["401(k)", "Share of salary", "10"],
+      ["401(k) match", "How much your employer adds", "50", "Up to how much of your salary", "6"],
+      ["Stock purchase plan", "Share of salary", "10"],
+    ],
+  },
+  {
     id: "typed-rate",
     who: "Someone in New Jersey, where the app needs their tax rate: $140,000 and a 10% bonus",
     salary: "140000",

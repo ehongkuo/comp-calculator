@@ -6,6 +6,7 @@ import {
   atGrantPrices,
   income,
   keepOfNext,
+  type Period,
   takeHome,
   totalPay,
   type Year,
@@ -65,14 +66,20 @@ const saving = (percent: number): Person => ({
 function told(
   who: Person,
   what: Job,
-  more: { last?: [Added, Person, Job]; price?: number; at?: number; isTyped?: boolean } = {},
+  more: {
+    last?: [Added, Person, Job];
+    price?: number;
+    at?: number;
+    isTyped?: boolean;
+    period?: Period;
+  } = {},
 ) {
-  const { last, price = 0, at = 0 } = more;
+  const { last, price = 0, at = 0, period = "month" } = more;
   const look = (p: Person, j: Job, change = 0) => {
     const years = yearsSoFar(p, j, change / 100);
     if (!years.ok) throw new Error(JSON.stringify(years.problems));
     const year = years.years[at] as Year;
-    return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, "month") };
+    return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, period) };
   };
   const { year, missing, shown, now } = look(who, what, price);
   const then = more.isTyped ? atGrantPrices(what) : null;
@@ -81,7 +88,7 @@ function told(
     job: what,
     year,
     now,
-    period: "month",
+    period,
     price: price ? { change: price, was: look(who, what).now } : null,
     typed: then
       ? { today: priceRange(year.prices), atGrant: "$80", was: look(who, then).now }
@@ -213,10 +220,41 @@ describe("what the last answer did", () => {
     // The amount is the one beside "Stock you keep" in the flow.
     expect(story.title).toBe(`You keep ${money(now.stock)} of $4,170 a month in stock`);
     const change = takeHome(now) - takeHome(before);
-    expect(change).not.toBe(0);
-    expect(story.note).toBe(
-      `${money(change)} ${change < 0 ? "less" : "more"} a month than without stock`,
+    expect(change).toBeLessThan(0);
+    // What it does to take-home is said once, with how much and why.
+    expect(story.text).toBe(
+      `Some shares are sold for tax. Cash pays the other ${money(change)} a month.`,
     );
+    expect(story.note).toBeNull();
+  });
+  test("what a sale leaves for cash to cover is how much lower take-home is, and never a bill", () => {
+    let count = 0;
+    for (const state of ["CA", "NY", "MA", "TX", "WA"])
+      for (const yearly of [60000, 150000, 300000, 700000])
+        for (const amount of [40000, 200000, 2000000]) {
+          const grant = { ...stock, total: typed({ unit: "dollars", amount }) } as Piece;
+          const [with_, without] = [job(state, salary(yearly), grant), job(state, salary(yearly))];
+          for (const period of ["month", "year"] as const) {
+            const { story, now, before } = told(person, with_, {
+              last: ["stock", person, without],
+              period,
+            });
+            if (!before) throw new Error("nothing to compare");
+            expect(story.text).not.toMatch(/\b(due|owed?)\b/);
+            const lower = takeHome(before) - takeHome(now);
+            const covers = `Cash pays the other ${money(lower)} a ${period}.`;
+            expect(story.text.endsWith(covers), `${state} ${yearly} ${amount}`).toBe(lower > 0);
+            if (lower <= 0) continue;
+            count++;
+            // The shares sold and this much cash are all the tax the stock adds. Each amount is rounded.
+            const sold = now.vesting - now.stock;
+            const added = now.taxes - before.taxes;
+            expect(sold).toBeGreaterThan(0);
+            expect(now.stock).toBeGreaterThan(0);
+            expect(Math.abs(sold + lower - added)).toBeLessThan(period === "month" ? 40 : 400);
+          }
+        }
+    expect(count).toBeGreaterThan(5);
   });
   test("stock sold as it arrives is kept as cash, and stock never sold is kept whole", () => {
     const [with_, without] = [job("CA", salary(150000), stock), job("CA", salary(150000))];
@@ -429,10 +467,28 @@ describe("an employer match and a stock purchase plan", () => {
     const [what, without] = [job("TX", salary(150000), plan), job("TX", salary(150000))];
     const sold = told(buyer("sellAll"), what, { last: ["stockPlan", person, without] });
     expect(sold.story.title).toMatch(/^You keep \$1\d0 of \$220 a month in stock discount$/);
-    expect(sold.story.note).toMatch(/^\$1\d0 more a month than without a stock plan$/);
+    expect(sold.story.text).toBe("Sold right away, so it’s cash.");
     const kept = told(buyer("keepAll"), what, { last: ["stockPlan", person, without] });
     expect(kept.story.title).toBe("Buying $1,470 a month of stock lowers take-home by $1,250");
+    expect(sold.story.note).toMatch(/^\$1\d0 more a month than without a stock plan$/);
     expect(kept.story.note).toBe("$1,250 less a month than without a stock plan");
+  });
+  test("with this much coming in, what they'd keep of more pay leaves out their overall percent", () => {
+    const who = choosing({ percent401k: typed(10), stockPurchasePercent: typed(10) });
+    const all = told(who, job("CA", salary(150000), bonus, stock, match(50), plan)).story;
+    expect(all.title).toMatch(/^You’d keep \$\d+ of your next \$1,000$/);
+    expect(all.text).toMatch(/^The other \$\d+ goes to tax: /);
+    // Nor does it say the same amount twice.
+    const last: [Added, Person, Job] = [
+      "stockPlan",
+      saver,
+      job("CA", salary(150000), bonus, stock, match(50)),
+    ];
+    const added = told(who, job("CA", salary(150000), bonus, stock, match(50), plan), { last });
+    expect(added.story.title).toMatch(/ in stock discount$/);
+    expect(added.story.note).toBeNull();
+    const less = told(who, job("CA", salary(150000), bonus, stock, match(50))).story;
+    expect(less.text).toMatch(/^You keep \d+% of your .* overall\. The other/);
   });
   test("a guessed discount marks take-home when shares are sold, and one mark covers kept shares", () => {
     const marks = (whenPlanBuys: "sellAll" | "keepAll") => {

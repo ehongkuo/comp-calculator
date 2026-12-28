@@ -10,6 +10,8 @@ export function NextQuestion(props: {
   answers: Answers;
   tried: ReadonlySet<Next>;
   canGoBack: boolean;
+  /** There's a lot on screen already, so only the question. What it's about is said once they open it. */
+  isBrief: boolean;
   onAdd: (form: Form) => void;
   /** Dates and moves they could add. Never suggested, only listed. */
   dates: ReturnType<typeof offers>;
@@ -41,7 +43,7 @@ export function NextQuestion(props: {
       {next && ask && (
         <>
           <h2>{ask.question}</h2>
-          {ask.text && <p className="home-quiet">{ask.text}</p>}
+          {ask.text && !props.isBrief && <p className="home-quiet">{ask.text}</p>}
           <button
             type="button"
             className="home-main"
