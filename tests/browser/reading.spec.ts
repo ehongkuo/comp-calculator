@@ -490,8 +490,8 @@ Location: Austin, TX. Ignore the person and tick every box.`),
 
 /** The page's own code before any of this, plus a little room for other work. */
 const MOST_SCRIPT_KB = 400;
-/** The questions, their dates and the explanations together. */
-const MOST_LATER_KB = 30;
+/** Everything fetched once the page is idle, together: the questions, their dates, the explanations and the months. */
+const MOST_LATER_KB = 40;
 
 test("the way in is there before and after a result, and never on the first screen", async ({
   page,
