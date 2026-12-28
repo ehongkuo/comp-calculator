@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { flowYears } from "../flow/flow";
+import { toMonths } from "../flow/months";
 import { guesses, notes } from "../flow/words";
 import { calculatePay } from "../math/compensation";
 import { fromPay, fromPayTaxYear } from "../math/fromPay";
@@ -313,6 +314,23 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
           expect(at(first) - at(next), `${start}, ${first}`).toBeGreaterThan(1200);
         }
       }
+  });
+
+  test("a month's withholding goes by which side of the move the bonus is on", () => {
+    // Year 2 starts December 20, 2027, so its third month has both the move and the bonus, on March 1 and in that order.
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const march = (date: string) => {
+      const record = toCity(bonus, "2026-12-20", date);
+      const [job] = record.jobs;
+      const years = job && flowYears(record.person, job);
+      if (!years?.ok || !years.years[1]) throw new Error("There's a second year");
+      const month = toMonths(years.years[1])[2];
+      return { city: month?.flow.parts.city ?? 0, cash: month?.cash ?? 0 };
+    };
+    // New York City withholds 4.25% of the $18,000, which is $765, only from a bonus paid there.
+    expect(march("2028-03-01").city).toBeCloseTo(1359, 0);
+    expect(march("2028-03-01").cash).toBeCloseTo(19396, 0);
+    expect(march("2028-03-01").city - march("2028-03-02").city).toBeCloseTo(765, 0);
   });
 
   test("the answers count in a real calendar year too", () => {
