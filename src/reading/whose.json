@@ -56,7 +56,7 @@
       ["salary", "bonus", "signOn"]
     ],
     [
-      "Hi Hester,\nIt was great talking with you today. Here are the numbers.\nBase salary: $98,000 per year\nBonus: 10%\nCall me with any questions.\nDana",
+      "Hi Hester,\nHere are the numbers.\nBase salary: $98,000 per year\nBonus: 10%\nCall me with any questions.\nDana",
       ["salary", "bonus"]
     ],
     [
