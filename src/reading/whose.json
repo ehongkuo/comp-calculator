@@ -13,7 +13,16 @@
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana will receive RSUs worth $96,000, vesting over four years.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin has been awarded 4,000 restricted stock units.",
     "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana gets $96,000 of stock, a quarter each year.",
-    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin, our new controller, is eligible for an annual bonus of 10%."
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDana Merrin, our new controller, is eligible for an annual bonus of 10%.",
+    "Ms. Tarn is on a base salary of $118,000 per year.",
+    "Ms. Tarn will be on an annual salary of $118,000.",
+    "Ms. Tarn will have a base salary of $118,000 per year.",
+    "Ms. Tarn is entitled to a base salary of $118,000 per year.",
+    "Ms. Tarn will also be paid an annual salary of $118,000.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMs. Merrin will have a target bonus of 15%.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nYour colleague Ms. Merrin is getting a sign-on bonus of $8,000.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMr. Stroud holds a grant of 4,000 RSUs.",
+    "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nDr. Pell's team shares a 12% bonus, and Dr. Pell has $96,000 of stock."
   ],
   "yours": [
     "Dear Hester,\nWe are pleased to offer you the role of Welder. Annual salary: $64,000. Mr. Stroud has approved this offer.",
@@ -66,6 +75,23 @@
     [
       "Fernbank Labs\nPosition: Buyer\nReports to: Dana Orrin\nAnnual salary: $79,000\nPlease sign and return by May 3.",
       ["salary"]
+    ],
+    [
+      "Dear Hester,\nMr. Stroud is pleased to offer you a base salary of $118,000 per year.",
+      ["salary"]
+    ],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMr. Stroud has approved this offer. Ms. Farrow will show you around.",
+      ["salary"]
+    ],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nYou will report to Mr. Stroud. Your target bonus is 10%.",
+      ["salary", "bonus"]
+    ],
+    ["Dear Ms. Vane, we are pleased to offer you a base salary of $118,000 per year.", ["salary"]],
+    [
+      "Dear Hester,\nWe are pleased to offer you the role of Buyer. Your base salary will be $119,000 per year.\nMr. Stroud runs the plant. Your target bonus is 10%.",
+      ["salary", "bonus"]
     ]
   ]
 }
