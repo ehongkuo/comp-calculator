@@ -15,7 +15,8 @@ const get = (id: string, words: string) => readIn(words).found.find((f) => f.id 
 test.each([
   "Your start date is June 7, 2027.",
   "Your start date will be Monday, June 7, 2027.",
-  "Start date: 06/07/2027",
+  "Start date: 06/07/2027\nPlease sign by 04/28/2027.",
+  "Start date: Monday, 06/07/2027",
   "Start Date\n2027-06-07",
   "Anticipated start date: 7 June 2027",
   "Your first day will be June 7th, 2027.",
@@ -28,8 +29,17 @@ test.each([
   expect(get("start", words)).toBe("June 7, 2027");
 });
 
+test("a slash date is read the way round another date in the letter shows", () => {
+  expect(get("start", "Start date: 06/07/2027\nOffer issued: 28/04/2027")).toBe("July 6, 2027");
+  expect(
+    get("start", "Start date: 06/07/2027\nOffer issued: 28/04/2027\nReply by 04/29/2027"),
+  ).toBeUndefined();
+});
+
 test.each([
   "Your start date is June 7.",
+  "Start date: 06/07/2027",
+  "Start date: 06/07/2027\nPlease sign by 04/05/2027.",
   "Your start date is Tuesday, June 7, 2027.",
   "Your start date is February 30, 2027.",
   "Your start date will be June 7, 2027 or June 14, 2027.",
@@ -181,6 +191,58 @@ test.each([
   expect(get("start", words)).toBe("June 7, 2027");
   expect(get("match", words)).toBe("50% up to 6% of salary");
   expect(get("stockPlan", words)).toBe("15% off the share price");
+});
+
+// Written before the rule they test. Each stands away from the value it changes.
+const LETTER = (other: string) =>
+  `Dear Hester,\n${START}\n${MATCH}\n${ESPP}\nYou will have 15 days of vacation.\n${other}\nSincerely,\nDana Orrin`;
+const leftBy = (other: string) =>
+  readIn(LETTER(other))
+    .found.map((f) => f.id)
+    .filter((id) => ["start", "match", "stockPlan"].includes(id));
+
+test.each([
+  ["Your start date depends on your background check and may move.", ["match", "stockPlan"]],
+  ["If your move takes longer than planned, your start will shift.", ["match", "stockPlan"]],
+  ["Your first day hinges on the results of your fingerprint check.", ["match", "stockPlan"]],
+  ["You could begin sooner should you wish.", ["match", "stockPlan"]],
+  ["You may be placed in the July training group.", ["match", "stockPlan"]],
+  ["The match described above ends on December 31, 2027.", []],
+  ["Buyers do not receive the match.", ["start", "stockPlan"]],
+  ["The match is being phased out.", ["start", "stockPlan"]],
+  ["The purchase plan is awaiting shareholder approval.", ["start", "match"]],
+  ["Our ESPP is for employees in California.", ["start", "match"]],
+  ["The stock purchase plan has run out of shares.", ["start", "match"]],
+  ["Both programs are under review and may not be offered next year.", ["start"]],
+  ["Neither plan is open to rehired staff in their first year.", []],
+  ["This is a fixed-term position.", ["start"]],
+  ["The company may drop any of its plans.", ["start"]],
+  ["This offer, including the start date, is subject to a drug screen.", []],
+  ["Some of the terms above are out of date.", []],
+  ["Everything above is subject to budget approval.", []],
+])("%s leaves %j", (other, ids) => {
+  expect(leftBy(other).sort()).toEqual([...ids].sort());
+});
+
+test.each([
+  "Your health insurance starts on your first day.",
+  "Please sign and return this letter to our front desk by May 3, 2027.",
+  "You can enroll in the 401(k) through our HR portal.",
+  "The match vests at 25% a year over four years.",
+  "Bring your passport on your first day.",
+  "This offer is contingent on a satisfactory background check and a clean driving record.",
+  "We look forward to seeing you on June 7.",
+  "More details about our benefits are in the enclosed guide.",
+  "If you have any questions about these terms, call Dana.",
+])("changes nothing: %s", (other) => {
+  expect(leftBy(other)).toEqual(["start", "match", "stockPlan"]);
+});
+
+test("a match in another country isn't a 401(k)", () => {
+  expect(
+    get("match", "Group RRSP: the company matches 50% of the first 6% of pay."),
+  ).toBeUndefined();
+  expect(get("match", `${MATCH}\nAll amounts are in Canadian dollars.`)).toBeUndefined();
 });
 
 test("each is saved as from the document, and what they typed as typed", () => {

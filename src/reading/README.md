@@ -40,6 +40,9 @@ are saved, marked as from a `document`.
 - **A document is only ever text.** It's never run, followed or shown as HTML. Size, pages, text and time are capped.
 - **Scans and photos aren't read.** We say so, and offer pasting or typing.
 
+- **The rest of the letter has to agree.** A start date, match or purchase plan counts only when every other sentence about it
+  is made of words we know change nothing. Anything else about it, wherever it is, leaves it blank.
+- **A slash date needs settling.** 06/07 is used only when another date or its weekday shows which way round it goes.
 - **What a letter can't know is asked.** Shares need a price, and a stock purchase plan needs what the person puts in.
   Both are saved as typed.
 

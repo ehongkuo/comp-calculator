@@ -596,6 +596,9 @@ export function readOffer(lines: Line[]): Reading {
   if (isStockYearly(statements) && findings.some((f) => f.id === "stock"))
     doubt("stock", "It may be for one year, and we need the total.");
   findings.push(...extrasIn(statements));
+  if (hasOtherMoney(whole) || (!isInUS && isAbroad(statements)))
+    for (const id of ["match", "stockPlan"] as const)
+      if (findings.some((f) => f.id === id)) doubt(id, "The job may be outside the US.");
   if (hasOtherMoney(whole))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);
