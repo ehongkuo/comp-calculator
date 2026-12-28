@@ -247,6 +247,7 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
         g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.asks.topic] : [],
       ),
       notes: notes(job, year).join(" "),
+      moves: year.datesMatter,
     }));
   };
 
@@ -291,6 +292,27 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
     const without = yearsIn(toCity(none, "2026-03-10", "2026-03-20"))[0]?.tax ?? 0;
     expect((first?.tax ?? 0) - without).toBeGreaterThan(1500);
     expect(second?.notes).not.toContain("We count your bonus");
+  });
+
+  test("a move on the day a bonus is paid comes first, in leap years too", () => {
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const tax = (date: string) => yearsIn(toCity(bonus, "2026-12-20", date))[1]?.tax ?? 0;
+    // 2028 is a leap year. The $18,000 is paid in New York City if they move by March 1, and in Texas after that. It's
+    // taxed at a little over 9% there, and each day of salary there adds a little too.
+    expect(tax("2028-02-29") - tax("2028-03-01")).toBeLessThan(100);
+    expect(tax("2028-03-01") - tax("2028-03-02")).toBeGreaterThan(1600);
+    // The same around every first of the month, whatever day they start.
+    for (const start of ["2026-01-31", "2026-08-30", "2026-12-20", "2027-02-28"])
+      for (const month of [1, 3, 7, 12]) {
+        const paid = say(bonus, "bonus", { bonusMonth: `${month}` });
+        for (const year of [2028, 2029]) {
+          const first = `${year}-${String(month).padStart(2, "0")}-01`;
+          const at = (date: string) =>
+            Math.max(...yearsIn(toCity(paid, start, date)).map((y) => (y.moves ? y.tax : 0)));
+          const next = first.replace(/01$/, "02");
+          expect(at(first) - at(next), `${start}, ${first}`).toBeGreaterThan(1200);
+        }
+      }
   });
 
   test("the answers count in a real calendar year too", () => {
