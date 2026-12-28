@@ -127,3 +127,31 @@ describe("an earlier job in the same year", () => {
     expect(year.months[6]?.state).toBe(0);
   });
 });
+
+describe("a bonus and a move in the same month", () => {
+  const texas = { state: "none", customStateRate: 0, from: 0 } as const;
+  const city = { state: "NY", customStateRate: 0, newYorkCity: true, from: 2.3 } as const;
+  const california = { state: "CA", customStateRate: 0, from: 2.3 } as const;
+  /** The third month with an $18,000 bonus, less the same month without one. `paidAt` is the day, in months. */
+  const onBonus = (to: typeof city | typeof california, paidAt: number) => {
+    const month = (amount: number) => {
+      const cashPayments = [{ date: "2027-03-01", amount, paidAt }];
+      return pay({ cashPayments, places: [texas, to] }).months[2] as Month;
+    };
+    const [has, none] = [month(18000), month(0)];
+    return { city: has.city - none.city, state: has.state - none.state, sdi: has.sdi - none.sdi };
+  };
+  test("New York withholds only from one paid after it", () => {
+    // 4.25% for the city and 11.7% for the state (NYS-50-T-NYC and NYS-50-T-NYS).
+    const after = onBonus(city, 2.4);
+    expect(after.city).toBeCloseTo(765, 1);
+    expect(after.state).toBeCloseTo(765 + 2106, 1);
+    expect(onBonus(city, 2.2)).toEqual({ city: 0, state: 0, sdi: 0 });
+  });
+  test("so does California, for income tax and disability insurance", () => {
+    const after = onBonus(california, 2.4);
+    expect(after.state).toBeCloseTo(0.1023 * 18000, 1);
+    expect(after.sdi).toBeGreaterThan(0);
+    expect(onBonus(california, 2.2)).toEqual({ city: 0, state: 0, sdi: 0 });
+  });
+});
