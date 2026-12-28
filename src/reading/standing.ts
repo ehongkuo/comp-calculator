@@ -228,12 +228,16 @@ const PAYS_A_PERSON = new RegExp(
 );
 /** Up to the first "you" in the sentence. */
 const BEFORE_YOU = "(?:(?!\\b[Yy]ou(?:rs?|'\\w+)?\\b)(?:[^.;]|\\.(?=\\d))){0,120}?";
+/** They confirm, explain or run it, so it isn't theirs. "Has confirmed her salary" and "has been approved for" are. */
+const HANDLES_PAY =
+  "(?: (?:has|will|can|also))* (?:(?:confirm(?:s|ed)?|approve[sd]?|explain(?:s|ed)?|go(?:es)? over|went over|gone over|walk you through)(?! (?:that )?(?:she|he|they|her|his|their)\\b)|(?:runs?|manages?|oversees?|administers?) (?:our|the) (?:[\\w()-]+ ){0,3}(?:plan|program|benefits|payroll))\\b";
 /**
  * "Ms. Tarn is on a base salary of $118,000": pay and its figure in what a sentence says of a titled name, whatever the
- * verb. Not when it's to or for "you", or when the name is only who they report to or who the letter greets.
+ * verb. Not when it's to or for "you", when the name is only who they report to or who the
+ * letter is for, or when that person only handles the pay.
  */
 const PAYS_THE_TITLED = new RegExp(
-  `(?<!\\b(?:[Dd]ear|[Hh]i|[Hh]ello|[Hh]ey|to|with|by|from|under) )\\b${TITLED}(?=${BEFORE_YOU}\\b(?:salary|pay|paid|wages?|compensation|bonus|commission|rsus?|RSUs?|stock|shares|units|options|equity|grant|award|(?:per|a|each) (?:year|month|week|hour)|annual(?:ly)?|yearly)\\b)(?=${BEFORE_YOU}(?:\\$ ?\\d|\\d(?:\\.\\d+)? ?(?:%|percent)|\\d,\\d{3}\\b|\\d+ (?:rsu|RSU|shares|units|options)))(?![^.;]*\\b(?:for|to) you\\b)`,
+  `(?<!\\b(?:[Dd]ear|[Hh]i|[Hh]ello|[Hh]ey|to|with|by|from|under|[Nn]ame:|[Oo]ffer for) )\\b${TITLED}(?![\\w'-]|${HANDLES_PAY})(?=${BEFORE_YOU}\\b(?:salary|pay|paid|wages?|compensation|bonus|commission|rsus?|RSUs?|stock|shares|units|options|equity|grant|award|(?:per|a|each) (?:year|month|week|hour)|annual(?:ly)?|yearly)\\b)(?=${BEFORE_YOU}(?:\\$ ?\\d|\\d(?:\\.\\d+)? ?(?:%|percent)|\\d,\\d{3}\\b|\\d+ (?:rsu|RSU|shares|units|options)))(?![^.;]*\\b(?:for|to) you\\b)`,
 );
 /** What only someone writing about another person says. */
 const OF_THEIRS =
