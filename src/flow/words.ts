@@ -463,6 +463,14 @@ function bonusMonth(job: Job): string {
 const saidBonusMonth = (job: Job) =>
   job.pay.some((p) => p.kind === "bonus" && !isUnsure(p.paidInMonth));
 
+/** The day a bonus counts as paid, and whether they move later that same month. */
+function paidOn(date: IsoDate, job: Job): string {
+  const isBeforeMove = job.places.some(
+    ({ start }) => start && start.value > date && start.value.slice(0, 7) === date.slice(0, 7),
+  );
+  return `We count your bonus as paid on ${dateText(date)}${isBeforeMove ? ", before you move later that month" : ""}.`;
+}
+
 /** Our guess at its month comes before the job starts, so none is counted, but the real month could be after. */
 const isBonusLeftOut = (job: Job, { isCalendar, taxYear, flow }: Year) =>
   isCalendar &&
@@ -555,7 +563,9 @@ export function notes(job: Job, year: Year): string[] {
   const OTHER_SIDE = "on the other side of a move, its state and city tax changes";
   if (year.datesMatter && has("bonus"))
     list.push(
-      `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
+      saidBonusMonth(job) && year.bonusPaid
+        ? paidOn(year.bonusPaid, job)
+        : `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
     );
   if (isBonusLeftOut(job, year))
     list.push(
