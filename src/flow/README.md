@@ -77,5 +77,6 @@ explaining it.
   difference, so the three amounts shown add up exactly. A part can be off by less than one step, so the total is exact.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point. A new grant or a newly typed price starts it over.
+  Month by month also leaves room for the grant price, so a lower price does the same whether it's typed or tried.
 - **To see hard cases,** run `npm run dev` and open `/tests/browser/money-flow.html#everything`. The others are listed in
   `tests/browser/money-flow.tsx`.

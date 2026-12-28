@@ -200,6 +200,12 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   const isByMonth = period === "oneMonth";
   /** What the headline compares: whole years, or their average months. One month on its own has its own headline. */
   const perAverage = period === "year" ? "year" : "month";
+  /** The same years with shares still at their grant price. */
+  const atGrant = useMemo(() => {
+    const then = atGrantPrices(job);
+    const years = then && flowYears(person, then);
+    return years?.ok ? years.years : null;
+  }, [person, job]);
   const [years, scale, tallest] = useMemo(() => {
     const at = (change: number) => {
       const changed = change ? flowYears(person, job, change / 100) : null;
@@ -208,9 +214,10 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     // Room for the highest price so far, so nothing rescales between years or as the price falls.
     // Falling can mean drawing more from savings, so there's room for the lowest price too.
     const all = [base, at(hasStock ? highest : 0), at(hasStock ? PRICE_RANGE.min : 0)].flat();
+    // The months also have room for the grant price, so typing a lower one moves them the same way the slider does.
     const flows =
       isByMonth && byMonth
-        ? all.flatMap(byMonth.toMonths).map((m) => m.flow)
+        ? [...all, ...(atGrant ?? [])].flatMap(byMonth.toMonths).map((m) => m.flow)
         : all.map((y) => y.flow);
     // The months' columns hold their scale the same way.
     const tallest = Math.max(
@@ -218,7 +225,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       ...flows.map(({ parts }) => Math.max(takeHome(parts), parts.vesting)),
     );
     return [at(price), scaleFor(flows), tallest];
-  }, [person, job, base, hasStock, price, highest, isByMonth, byMonth]);
+  }, [person, job, base, atGrant, hasStock, price, highest, isByMonth, byMonth]);
   const at = Math.min(Math.max(0, chosenYear - first), years.length - 1);
   const [year, before] = [years[at] as Year, base[at] as Year];
   const months = useMemo(
@@ -259,12 +266,6 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     const years = last && yearsSoFar(last.person, last.job, price / 100);
     return years?.ok ? years.years : null;
   }, [last, price]);
-  /** The same years with shares still at their grant price. */
-  const atGrant = useMemo(() => {
-    const then = atGrantPrices(job);
-    const years = then && flowYears(person, then);
-    return years?.ok ? years.years : null;
-  }, [person, job]);
   const then = atGrant?.[at];
   const typed = then
     ? {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { calculatePay } from "../math/compensation";
 import type { Job, Person, Piece, Value } from "../model/pay";
 import { evenly, stepsFor, type Timing } from "../model/schedule";
 import { emptyRecord } from "../model/start";
@@ -104,6 +105,32 @@ test("the 12 months and tax time add up to the year, exactly as shown", () => {
     const arrives = months.reduce((n, m) => n + m.stock, 0);
     expect(Math.abs(arrives - year.flow.parts.vesting)).toBeLessThanOrEqual(120);
   }
+});
+
+test("a stock month brings the cash the withholding rules leave, whatever the year sells for tax", () => {
+  // The year has 26 paychecks and sells more shares in September than two paychecks a month need. That's tax to settle
+  // when filing, not cash.
+  const grant = {
+    ...stock({ every: 3, waits: true }),
+    total: typed({ unit: "dollars", amount: 400000 }),
+  } as Piece;
+  const what = job([grant]);
+  const years = flowYears(person, what);
+  if (!years.ok) throw new Error("no years");
+  const year = years.years[1] as Year;
+  const { input } = year.behind;
+  const rules = calculatePay({ ...input, frequency: "semimonthly" }).months;
+  toMonths(year).forEach((m, i) => {
+    expect(m.cash, MONTHS[i]).toBeCloseTo(rules[i]?.bankCash ?? 0, 6);
+  });
+  const september = monthSums(year, MONTHS)[8];
+  expect(september).toMatchObject({ name: "September", cash: 9880, stock: 25000 });
+  expect(tellMonths(monthSums(year, MONTHS)).text).toContain("2 other months bring");
+  // It still adds up to the year.
+  const kept = toMonths(year).reduce((n, m) => n + m.flow.parts.stock, 0);
+  expect(kept).toBeCloseTo(year.flow.parts.stock, 0);
+  const cash = toMonths(year).reduce((n, m) => n + m.cash, 0);
+  expect(cash - atTaxTime(year)).toBeCloseTo(takeHome(year.flow.parts), 0);
 });
 
 test("the year is worked out from 26 paychecks, whatever the months need", () => {
