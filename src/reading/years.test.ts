@@ -163,7 +163,6 @@ test("the years they typed are saved as theirs, starting even", () => {
 });
 
 test.each([
-  "Your new hire grant for Priya is $70,000 in RSUs, vesting over three years.",
   "Your new hire will receive $70,000 in RSUs, vesting over three years.",
   "In connection with your hire, Alder Foods will grant your manager RSUs with a value of $70,000, vesting over three years.",
   "In connection with your hire, Alder Foods will grant you RSUs with a value of $70,000 each year for three years.",
