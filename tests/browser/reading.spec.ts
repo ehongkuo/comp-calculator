@@ -383,7 +383,7 @@ test("reading that never ends is stopped, and the page keeps working", async ({ 
   await page.getByLabel("Or paste its text").fill("Base salary: $120,000");
   await button(page, "Read this text").click();
   await expect(button(page, "Reading…")).toBeDisabled();
-  expect(page.workers()).toHaveLength(1);
+  await expect.poll(() => page.workers().length).toBe(1);
   await expect(trouble(page)).toHaveText(/took too long/, { timeout: 10_000 });
   await expect.poll(() => page.workers().length).toBe(0);
   // Closing the panel stops one too.

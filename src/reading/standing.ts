@@ -226,6 +226,15 @@ const PAYS_A_PERSON = new RegExp(
     "\\b[Yy]our (?:(?:former|current|prospective|departing|own) )?(?:employee|staff member|tenant|borrower|patient|student|applicant|worker)(?:'s\\b|,? [A-Z][a-z]+ [A-Z]|[,.;]|$)",
   ].join("|"),
 );
+/** Up to the first "you" in the sentence. */
+const BEFORE_YOU = "(?:(?!\\b[Yy]ou(?:rs?|'\\w+)?\\b)(?:[^.;]|\\.(?=\\d))){0,120}?";
+/**
+ * "Ms. Tarn is on a base salary of $118,000": pay and its figure in what a sentence says of a titled name, whatever the
+ * verb. Not when it's to or for "you", or when the name is only who they report to or who the letter greets.
+ */
+const PAYS_THE_TITLED = new RegExp(
+  `(?<!\\b(?:[Dd]ear|[Hh]i|[Hh]ello|[Hh]ey|to|with|by|from|under) )\\b${TITLED}(?=${BEFORE_YOU}\\b(?:salary|pay|paid|wages?|compensation|bonus|commission|rsus?|RSUs?|stock|shares|units|options|equity|grant|award|(?:per|a|each) (?:year|month|week|hour)|annual(?:ly)?|yearly)\\b)(?=${BEFORE_YOU}(?:\\$ ?\\d|\\d(?:\\.\\d+)? ?(?:%|percent)|\\d,\\d{3}\\b|\\d+ (?:rsu|RSU|shares|units|options)))(?![^.;]*\\b(?:for|to) you\\b)`,
+);
 /** What only someone writing about another person says. */
 const OF_THEIRS =
   /\b(?:his|her) (?:\w+ ){0,2}?(?:notice|start date|employment|references?|background|role|position|tenure|departure|last day|duties)\b/i;
@@ -264,6 +273,7 @@ export const isAboutSomeoneElse = (statements: string[]) =>
         NAMED_ANOTHER.test(s.replace(SENT_BACK, " ")) ||
         ANOTHER_PERSON.test(s) ||
         PAYS_A_PERSON.test(s.replace(/’/g, "'")) ||
+        PAYS_THE_TITLED.test(s.replace(/’/g, "'")) ||
         OF_THEIRS.test(s) ||
         (HE_OR_SHE.test(s) && THEIR_PAY.test(s))),
   );
