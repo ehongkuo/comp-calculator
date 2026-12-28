@@ -141,13 +141,36 @@ test("a view that can't load says so, and one that loads slowly never replaces a
   await expect(title(page)).toHaveText(/^A normal month/);
 });
 
+const tallestIn = (page: Page) => (kind: string) =>
+  page
+    .locator(`.flow-months div [data-kind="${kind}"]`)
+    .evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().height)));
+
+test("typing a lower share price shrinks stock and holds cash still, like the slider", async ({
+  page,
+}) => {
+  await withStockAndBonus(page);
+  await button(page, "Each month").click();
+  const tallest = tallestIn(page);
+  const type = async (today: string, granted: string) => {
+    await page.getByRole("button", { name: /Edit share price$/ }).click();
+    await page.getByLabel("Share price today").fill(today);
+    await page.getByLabel("Share price when it was granted").fill(granted);
+    await button(page, "Done").click();
+  };
+  await type("50", "50");
+  const [cash, stock] = [await tallest("cash"), await tallest("stock")];
+  await type("20", "50");
+  // $20 is 60% less than $50.
+  await expect.poll(() => tallest("stock")).toBeLessThan(stock * 0.42);
+  expect(await tallest("stock")).toBeGreaterThan(stock * 0.38);
+  expect(Math.abs((await tallest("cash")) - cash)).toBeLessThan(2);
+});
+
 test("as the share price falls, stock shrinks and cash holds still", async ({ page }) => {
   await withStockAndBonus(page);
   await button(page, "Each month").click();
-  const tallest = (kind: string) =>
-    page
-      .locator(`.flow-months div [data-kind="${kind}"]`)
-      .evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().height)));
+  const tallest = tallestIn(page);
   const [cash, stock] = [await tallest("cash"), await tallest("stock")];
   const slider = page.getByRole("slider");
   for (let i = 0; i < 40; i++) await slider.press("ArrowLeft");

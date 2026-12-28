@@ -7,7 +7,9 @@ const done = new WeakMap<Year, PayYear["months"]>();
 /**
  * The year with two paychecks every month, so no month has an extra one. The year itself counts one every two weeks.
  * That changes how much of the Social Security limit is left when stock arrives, and so how many shares are sold for
- * tax. Here it's the year's count of shares, and its stock plan, so the months add up to the year.
+ * tax. Here it's the year's count of shares, and its stock plan, so the months add up to the year. The tax those
+ * shares cover beyond what these paychecks need counts as federal tax withheld, which is settled at tax time. So the
+ * cash each month is still what the withholding rules leave.
  */
 export function evenMonths(year: Year): PayYear["months"] {
   const known = done.get(year);
@@ -17,24 +19,17 @@ export function evenMonths(year: Year): PayYear["months"] {
   const put = pay.espp.contributions / Math.max(0.01, even.espp.contributions);
   const months = even.months.map((m, i) => {
     const same = pay.months[i] ?? m;
-    const {
-      rsuWithholding,
-      rsuPayrollTax,
-      rsuSellToCover,
-      esppSpread,
-      esppSaleProceeds,
-      esppRefund,
-    } = same;
+    const { rsuSellToCover, esppSpread, esppSaleProceeds, esppRefund } = same;
+    const more = rsuSellToCover - m.rsuSellToCover;
     const esppContributions = m.esppContributions * put;
     const plan = (x: typeof m) => x.esppSaleProceeds + x.esppRefund - x.esppContributions;
     return {
       ...m,
-      ...{ rsuWithholding, rsuPayrollTax, rsuSellToCover },
+      rsuSellToCover,
+      federal: m.federal + more,
+      withholding: m.withholding + more,
       ...{ esppSpread, esppSaleProceeds, esppRefund, esppContributions },
-      bankCash:
-        m.bankCash +
-        (rsuSellToCover - m.rsuSellToCover) +
-        (plan({ ...same, esppContributions }) - plan(m)),
+      bankCash: m.bankCash + (plan({ ...same, esppContributions }) - plan(m)),
     };
   });
   done.set(year, months);
