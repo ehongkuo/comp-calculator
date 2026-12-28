@@ -154,8 +154,11 @@ export function fromPay(person: Person, job: Job, jobYear = 1): Translation {
     monthOfYear: (month) => (start ? (month - monthOf(start) + 12) % 12 : month - 1),
     firstOfMonth: (month) => {
       if (!start) return month - 1;
-      const first = `${start.slice(0, 5)}${String(month).padStart(2, "0")}-01`;
-      return monthsUntil(start, first < start ? addMonths(first, 12) : first);
+      // Its real date in this year of the job. A leap year's February has another day, so another year's date can fall
+      // on the other side of a move.
+      const from = addMonths(start, toJanuary);
+      const first = `${from.slice(0, 5)}${String(month).padStart(2, "0")}-01`;
+      return monthsUntil(start, first < from ? addMonths(first, 12) : first) - toJanuary;
     },
   });
 }

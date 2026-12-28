@@ -491,6 +491,8 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   await page.getByRole("radio", { name: "No, it arrives along the way" }).check();
   await button(page, "Done").click();
   for (const name of said) await expect(assumed.getByRole("button", { name })).toHaveCount(0);
+  // Beside the flow, this many answers wait behind a button.
+  if (!isPhone(page)) await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
   await expect(page.locator(".answers")).toContainText("10% in September");
   await expect(page.locator(".answers")).toContainText("Every 3 months, from the start");
   // The headline is about the stock they just changed, until they come back.

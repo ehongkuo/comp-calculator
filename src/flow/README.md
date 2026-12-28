@@ -46,7 +46,8 @@ explaining it.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
 - **When a move makes a date matter** (`datesMatter`), the bonus and stock dates we assume show with the other
-  assumptions. Tapping one opens its question. They also show month by month, where they decide what a month brings.
+  assumptions. Tapping one opens its question, and the answer decides which state taxes that pay in every year. They also
+  show month by month, where they decide what a month brings.
 - **A calendar year** comes first in the list when someone earned pay at another job in the year this one starts. It's a
   real January to December with that year's own tax rules, and says "All of 2026". Adding that pay opens it.
   When our March guess leaves the bonus out of it, the page says so and asks.
@@ -67,6 +68,10 @@ explaining it.
   In the year of a move it isn't shown, since it would depend on which side of the move the money is paid.
 - **"Tax rates and official sources"** sits before the table of amounts. The math writes its lines as it works out each
   tax, so they add up to it. A new rate needs its official page in `src/math/officialSources.ts`.
+- **With five kinds of pay coming in, the headline is shorter.** "Your next $1,000" leaves out the overall percent, and
+  what an answer did to take-home isn't repeated beside that amount.
+- **When selling shares doesn't cover the tax on them,** the headline says how much comes out of take-home cash. It never
+  says "due" or "owed", because the year can still end in a refund.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.

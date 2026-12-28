@@ -71,7 +71,7 @@ export async function measure(page, story, url = "/", change = undefined) {
   await page.setViewportSize(WINDOW);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
-  const add = async (piece, label, value) => {
+  const add = async (piece, ...fields) => {
     // It's either the one suggested next, as "Add stock", or in the list behind "Add something else".
     const suggested = page.getByRole("button", { name: `Add ${piece}` });
     if (await suggested.count()) await suggested.click();
@@ -79,13 +79,17 @@ export async function measure(page, story, url = "/", change = undefined) {
       await page.getByRole("button", { name: "Add something else" }).click();
       await page.getByRole("button", { name: piece, exact: true }).click();
     }
-    await page.getByLabel(label).first().fill(value);
+    for (let i = 0; i < fields.length; i += 2)
+      await page
+        .getByLabel(fields[i])
+        .first()
+        .fill(fields[i + 1]);
     await page.getByRole("button", { name: "Done" }).click();
   };
   await page.getByLabel("Yearly salary").fill(story.salary);
   await page.getByLabel("State you work in").selectOption(story.state);
   if (story.rate) await page.getByLabel("Your state income tax rate").fill(story.rate);
-  for (const [piece, label, value] of story.adds) await add(piece, label, value);
+  for (const [piece, ...fields] of story.adds) await add(piece, ...fields);
   await page.evaluate(() => document.fonts.ready);
   if (change) await page.evaluate(change);
 

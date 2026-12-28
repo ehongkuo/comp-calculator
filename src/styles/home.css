@@ -163,6 +163,10 @@
   text-align: right;
 }
 
+.answers :where([data-all-answers]) b {
+  color: var(--color-control);
+}
+
 /* Below the answers, closer to them than to what comes next */
 .start-over {
   display: flex;
