@@ -189,8 +189,8 @@ function tellAdded(
           cash === 0
             ? "The rest is sold for tax."
             : cash < 0
-              ? // Whether it comes out of paychecks or is owed when filing.
-                `The sale covers tax at a set rate, leaving ${dollars(-cash)} ${often} due.`
+              ? // How much lower take-home is, not a bill: the year can still end in a refund.
+                `The sale covers a set tax rate. Your cash covers ${dollars(-cash)} ${often}.`
               : "The rest is sold for tax, and some comes back as cash.",
         saysCash: cash < 0,
       };

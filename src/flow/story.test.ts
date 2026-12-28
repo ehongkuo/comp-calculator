@@ -6,6 +6,7 @@ import {
   atGrantPrices,
   income,
   keepOfNext,
+  type Period,
   takeHome,
   totalPay,
   type Year,
@@ -65,14 +66,20 @@ const saving = (percent: number): Person => ({
 function told(
   who: Person,
   what: Job,
-  more: { last?: [Added, Person, Job]; price?: number; at?: number; isTyped?: boolean } = {},
+  more: {
+    last?: [Added, Person, Job];
+    price?: number;
+    at?: number;
+    isTyped?: boolean;
+    period?: Period;
+  } = {},
 ) {
-  const { last, price = 0, at = 0 } = more;
+  const { last, price = 0, at = 0, period = "month" } = more;
   const look = (p: Person, j: Job, change = 0) => {
     const years = yearsSoFar(p, j, change / 100);
     if (!years.ok) throw new Error(JSON.stringify(years.problems));
     const year = years.years[at] as Year;
-    return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, "month") };
+    return { year, missing: years.missing, shown: years.shown, now: amounts(year.flow, period) };
   };
   const { year, missing, shown, now } = look(who, what, price);
   const then = more.isTyped ? atGrantPrices(what) : null;
@@ -81,7 +88,7 @@ function told(
     job: what,
     year,
     now,
-    period: "month",
+    period,
     price: price ? { change: price, was: look(who, what).now } : null,
     typed: then
       ? { today: priceRange(year.prices), atGrant: "$80", was: look(who, then).now }
@@ -214,28 +221,31 @@ describe("what the last answer did", () => {
     expect(story.title).toBe(`You keep ${money(now.stock)} of $4,170 a month in stock`);
     const change = takeHome(now) - takeHome(before);
     expect(change).toBeLessThan(0);
-    // What the sale doesn't cover is said once, with how much and why.
+    // What it does to take-home is said once, with how much and why.
     expect(story.text).toBe(
-      `The sale covers tax at a set rate, leaving ${money(change)} a month due.`,
+      `The sale covers a set tax rate. Your cash covers ${money(change)} a month.`,
     );
     expect(story.note).toBeNull();
   });
-  test("the tax a sale leaves due is the rest of the tax on the stock, in every state and size", () => {
+  test("what a sale leaves for cash to cover is how much lower take-home is, and never a bill", () => {
     let count = 0;
     for (const state of ["CA", "NY", "MA", "TX", "WA"])
       for (const yearly of [60000, 150000, 300000, 700000])
         for (const amount of [40000, 200000, 2000000]) {
           const grant = { ...stock, total: typed({ unit: "dollars", amount }) } as Piece;
           const [with_, without] = [job(state, salary(yearly), grant), job(state, salary(yearly))];
-          const { story, now, before } = told(person, with_, { last: ["stock", person, without] });
-          if (!before) throw new Error("nothing to compare");
-          const due = story.text.match(/leaving \$([\d,]+) a month due/)?.[1]?.replaceAll(",", "");
-          if (!due) continue;
-          count++;
-          const sold = now.vesting - now.stock;
-          const left = now.taxes - before.taxes - sold;
-          // Each amount is rounded to $10.
-          expect(Math.abs(Number(due) - left), `${state} ${yearly} ${amount}`).toBeLessThan(40);
+          for (const period of ["month", "year"] as const) {
+            const { story, now, before } = told(person, with_, {
+              last: ["stock", person, without],
+              period,
+            });
+            if (!before) throw new Error("nothing to compare");
+            expect(story.text).not.toMatch(/\b(due|owed?)\b/);
+            const lower = takeHome(before) - takeHome(now);
+            const covers = `Your cash covers ${money(lower)} a ${period}.`;
+            expect(story.text.endsWith(covers), `${state} ${yearly} ${amount}`).toBe(lower > 0);
+            if (lower > 0) count++;
+          }
         }
     expect(count).toBeGreaterThan(5);
   });

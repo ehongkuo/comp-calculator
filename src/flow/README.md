@@ -70,8 +70,8 @@ explaining it.
   tax, so they add up to it. A new rate needs its official page in `src/math/officialSources.ts`.
 - **With five kinds of pay coming in, the headline is shorter.** "Your next $1,000" leaves out the overall percent, and
   what an answer did to take-home isn't repeated beside that amount.
-- **When selling shares leaves tax due,** the headline says how much. That's true whether it comes out of paychecks or is
-  owed when filing.
+- **When selling shares doesn't cover the tax on them,** the headline says how much comes out of take-home cash. It never
+  says "due" or "owed", because the year can still end in a refund.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.
