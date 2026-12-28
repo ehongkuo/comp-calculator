@@ -329,6 +329,8 @@ test("the whole path works by keyboard", async ({ page }) => {
     }
     throw new Error(`Tab never reached ${name}`);
   };
+  // The page draws itself just after it loads, and Tab has nowhere to go until then.
+  await expect(page.getByLabel("Yearly salary")).toBeVisible();
   await tabTo("Yearly salary");
   await page.keyboard.type("150k");
   await tabTo("State you work in");
@@ -351,6 +353,7 @@ test("the whole path works by keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(editor(page)).toHaveCount(0);
   await expect(part(page, "Stock vesting")).toBeVisible();
+  await expect(page.locator('.answers [data-edit="stock"]')).toContainText("$200,000");
   // Focus lands somewhere useful, since the button that opened this is gone.
   await expect(page.locator('.answers [data-edit="stock"]')).toBeFocused();
   // Enter in a field is the same as Done.

@@ -37,6 +37,7 @@ import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
 import { useEditors } from "./useEditors";
+import { typeInto, useTypedEarly } from "./useTypedEarly";
 import { Waiting } from "./Waiting";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
@@ -179,12 +180,16 @@ export function Home() {
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
   const lastEditors = useRef(editors);
+  const takeTyped = useTypedEarly(open, open != null && !editors && !hasFailed, heading);
   useLayoutEffect(() => {
     const before = lastOpen.current;
     const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
     lastEditors.current = editors;
-    if (open && (open !== before || isNewlyLoaded)) {
+    const early = takeTyped();
+    // Focus on what stood in for the questions went with it. Anywhere else, they've moved on, so it stays there.
+    const hasMovedOn = open === before && document.activeElement !== document.body;
+    if (open && (open !== before || (isNewlyLoaded && !hasMovedOn))) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
@@ -192,8 +197,13 @@ export function Home() {
       );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
-      (first ?? heading.current)?.focus({ preventScroll: true });
-      first?.select?.();
+      const text = open === before ? early : "";
+      // Part of a date is no use, so if they've begun one they start it again. If what they typed was dropped, they may
+      // still be typing, and the rest mustn't land in the field either.
+      const canType = text === "" || (text != null && first?.type === "text");
+      ((canType && first) || heading.current)?.focus({ preventScroll: true });
+      if (canType) first?.select?.();
+      if (first && canType && text) typeInto(first, text);
     } else if (!open && before) {
       const row = before.dates
         ? `[data-dates^="${before.dates.kind}"]`
@@ -216,7 +226,7 @@ export function Home() {
         break;
       }
     }
-  }, [open, editors]);
+  }, [open, editors, takeTyped]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
