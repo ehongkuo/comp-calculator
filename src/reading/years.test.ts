@@ -26,6 +26,7 @@ test.each([
   "They vest monthly over 24 months, with no cliff.",
   "The grant date is June 1, 2027, and all units vest on June 1, 2028.",
   "They vest over three years.\nLet me know by Friday!",
+  "They vest over three years.\nThe value of the shares when they vest may be higher or lower.",
   "They vest over three years.\nUnvested units are forfeited if you resign or are dismissed.",
   "They vest over three years.\nLet me know by Friday!\nIf a disagreement comes up that we cannot settle by talking, both sides agree to try mediation first.",
   "10% vests after one year, 20% after two years, 30% after three years and 40% after four years.",
@@ -170,6 +171,21 @@ test.each([
   "We want approval first, so you will be granted RSUs worth $70,000, vesting over three years.",
   "You will be granted $70,000 in RSUs, a third of which vests over three years and the rest is forfeited.",
   "You will be granted $70,000 in RSUs, one-half of which you buy, vesting over three years.",
+  ...[
+    "The value of the grant may change before your start date.",
+    "The amount of your award could still be adjusted.",
+    "We may revise this offer before you start.",
+    "The grant is subject to change.",
+    "Its value may change before you join.",
+    "Approval is still pending.",
+    "The board has not yet approved the grant.",
+    "The compensation committee will vote on this in May.",
+  ].flatMap((said) => [
+    `You will be granted RSUs worth $70,000. The RSUs vest over three years. ${said}`,
+    `You will be granted RSUs worth $70,000. The RSUs vest over four years.\n${said}`,
+  ]),
+  "Subject to approval by the board of directors, which has not met yet, we plan the following.\nYou will be granted RSUs worth $70,000. The RSUs vest over three years.",
+  "Once our leadership team approves, we can offer the following.\nYou will be granted RSUs worth $70,000. The RSUs vest over four years.",
 ])("offers no amount: %s", (said) => {
   const letter = `Dear Rowan,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\n${said}`;
   expect(readPay(linesOf(letter)).found.find((f) => f.id === "stock")).toBeUndefined();

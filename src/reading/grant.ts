@@ -378,7 +378,7 @@ const ANY_TIME: RegExp[] = [
   /\b(?:with )?no cliff\b|\b(?:no|nothing|no units) vests?(?:ing)?\b(?: (?:in between|before then|in the first year))?/gi,
   /\b(?:as follows|successive|consecutive|in between|spread|pieces?|become|becomes|entire|completes?|you are|period of|back-weighted|continuous|such that|so that|dates?|during|ending|takes place|shortly|one-time|mentioned above|(?:given|issued?|make)(?= (?:to )?(?:you|a)\b)|new employee|which means you'll own all of it)\b/gi,
   /\b(?:hundred|thousand)\b(?=[^$]{0,60}\(\$)/gi,
-  /\b(?:after|upon|following|on|until|through|then|once|when(?= (?:you|they|it) (?:vest|reach)))\b/gi,
+  /\b(?:after|upon|following|on|until|through|then|once|when(?= (?:you|they|it) (?:vest|reach|join|start)))\b/gi,
   /\b(?:fully|full|gradually|slowly|sooner|later|earlier|early|late|front-loaded|back-loaded|staggered|completed?|completing|completion|end|ends|mark)\b/gi,
 ];
 /** Said near a grant, these can change how much it is, not only when it comes. */
@@ -395,7 +395,6 @@ const KEEPS: RegExp[] = [
   /^you must still be (?:working for us|employed|working here)(?: by us)? on (?:a|each|the) vesting date to receive the (?:units|rsus|shares) that vest(?: that day| then)?\W*$/i,
   /^you are responsible for any taxes due on the (?:award|grant)(?:, and we will (?:hold back|withhold) (?:shares|units) to pay them)?\W*$/i,
   /^you will be able to (?:view|see) the (?:award|grant) in your brokerage account(?: (?:after|once) you accept it)?\W*$/i,
-  /^the board is expected to (?:act on|approve) the (?:grant|award) at its next (?:regular )?meeting\W*$/i,
   /^(?:any )?(?:unvested|un-vested) (?:units|rsus|shares|stock) (?:is|are|will be) (?:forfeited|cancell?ed|lost) (?:if|when) (?:you (?:leave|resign|quit)(?: or are (?:dismissed|let go))?|your employment ends(?: for any reason)?)\W*$/i,
   /^if you leave before then, (?:the|any|all) (?:unvested )?(?:units|rsus|shares) are (?:forfeited|cancell?ed|lost)\W*$/i,
   /^if you (?:die|become disabled|die or become disabled), all unvested (?:units|rsus|shares) vest (?:at once|immediately|in full)\W*$/i,
@@ -412,6 +411,29 @@ const KEEPS: RegExp[] = [
   /^you will owe (?:income )?tax\w* when (?:the )?(?:units|shares|rsus) vest\W*$/i,
   /^the terms of the (?:[A-Z\d][\w&'-]* ){1,8}(?:and the related agreement )?apply\W*$/i,
 ];
+/** The grant, what it's worth or the offer could still change. That blanks a four-year grant too. */
+const GIVEN =
+  "(?:grants?|awards?|equity|rsus?|restricted stock units?|offer|(?:stock|rsu|equity|grant|award|dollar) (?:amounts?|values?|figures?|numbers?)|amounts?|figures?|numbers?)";
+const CHANGE =
+  "(?:chang(?:e|ed)|differ|vary|adjust(?:ed)?|revis(?:e|ed)|amend(?:ed)?|modif(?:y|ied)|reduc(?:e|ed)|increased?|decreased?|lowered|raised|updated?|recalculated?|go up|go down|rise|fall|move|be (?:higher|lower|different|less|more|smaller|larger))";
+const MAY_CHANGE = new RegExp(
+  [
+    `\\b${GIVEN}\\b(?! price)[^.;$]{0,60}\\b(?:may|might|could|can|(?:is|are) (?:likely|going|expected|bound) to|(?:is|are) subject to|(?:is|are) still)\\b(?: \\w+){0,2}? (?:be )?(?:${CHANGE}|changes?|adjustments?|revisions?|changing)\\b`,
+    `\\b(?:may|might|could|can|right to|free to)(?: \\w+)? ${CHANGE}\\b[^.;$]{0,30}\\b${GIVEN}\\b`,
+  ].join("|"),
+  "i",
+);
+/** The same, pointing back from the next sentence: "Its value may change." */
+const IT_MAY_CHANGE = new RegExp(
+  `\\b(?:it|its (?:value|size|worth|amount)|this|that|these|those|they(?= (?:may|might|could|can|are)\\b))\\b[^.;$]{0,30}\\b(?:may|might|could|can|(?:is|are) (?:likely|subject) to)\\b(?: \\w+){0,2}? (?:be )?${CHANGE}\\b`,
+  "i",
+);
+/** Someone has yet to say yes, whatever it's to. */
+const NOT_YET =
+  /\b(?:approv\w*|sign-?off|board|committee|directors)\b[^.;$]{0,80}\b(?:(?:has|have|had) not|hasn't|haven't|not yet|yet to|still|pending|outstanding|will (?:meet|vote|decide|consider|review|discuss)|(?:is|are) expected to|next meets?|meets next)\b|\b(?:not yet|yet to be|still (?:needs?|awaiting|waiting for|pending)|awaiting|awaits|pending)\b[^.;$]{0,40}\b(?:approv\w*|sign-?off|board|committee)\b/i;
+/** The same before the grant, where "subject to approval" is about all that follows. */
+const NEEDS_YES =
+  /\b(?:subject to|contingent (?:up)?on|conditional (?:up)?on|depend\w* on|until|once|if|assuming|needs?|requires?)\b[^.;$]{0,40}\b(?:(?:approv\w*|consent|agree\w*|sign-?off)\b[^.;$]{0,30}\b(?:board|committee|directors|management|leadership|finance|executives?|headquarters|owners?)|(?:board|committee|directors|management|leadership|finance|executives?|headquarters|owners?)(?:'s)?\b[^.;$]{0,30}\b(?:approv\w*|consent|agree\w*|signs?[- ]?off))\b/i;
 /** Whether the grant, or this offer of it, may not hold. Read wherever it's said. */
 const MAY_NOT_HOLD =
   /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|you (?:may|can|could) instead|instead (?:ask|choose|take|opt|pick)|as many options|you (?:pay|buy|purchase)\b[^.;]{0,20}\b(?:it|them|these|those)|out of your (?:wages|pay|salary|paychecks?)|(?:it's|it is|this is) a loan|(?:split|divide|trim|cut|reduce|shrink) (?:it|this|that|them|these)|budget (?:allowing|permitting)|owe back|(?:give|hand|pay|send) back (?:everything|all|any|the (?:shares|stock))|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
@@ -542,6 +564,7 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   /** The same, from a sentence whose every word is known, as in a list of all the pay. It only counts with a schedule. */
   let isListUnclear = false;
   let wasGrant = false;
+  let hasGrant = false;
   for (const s of statements) {
     const isTalk = isSmallTalk(s);
     const plain = s.replace(NOT_STOCK, " ");
@@ -552,7 +575,14 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
       OF_GRANT.test(plain) &&
       !isRetirement &&
       (CLEARLY_STOCK.test(plain) || !OTHER_PAY.test(plain));
-    if (DEAL.test(s) || NOT_SURE.test(s.replace(/’/g, "'"))) {
+    const straight = s.replace(/’/g, "'");
+    const isUndecided =
+      MAY_CHANGE.test(straight) ||
+      (wasGrant && IT_MAY_CHANGE.test(straight)) ||
+      NOT_YET.test(straight) ||
+      (!hasGrant && !isGrant && NEEDS_YES.test(straight));
+    if (isGrant) hasGrant = true;
+    if (isUndecided || DEAL.test(s) || NOT_SURE.test(straight)) {
       isUnclear = true;
       isAmountUnclear = true;
     }

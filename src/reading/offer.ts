@@ -6,7 +6,7 @@ import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "
 import { GIVER, GRANT_REASON, timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
-import { isOnly } from "./only";
+import { isOnly, startOfEnd } from "./only";
 import { CODE, statesIn } from "./places";
 import {
   isAboutSomeoneElse,
@@ -161,9 +161,13 @@ const isRestKnown = (rest: string) =>
  * as in "half of which vests" or "spread evenly over three vesting dates".
  */
 const TO_VESTING =
-  /(?:(?:(?:a|the|all|full|entire|whole|amount|half|one|two|three|four|five|six|quarter|thirds?|fourths?|fifths?|sixths?|tenths?|twelfths?|percent|of|on|it|them|which|and|in|with|will|shall|become|becomes|fully|spread|evenly|equally|over|equal|yearly|annual|quarterly|monthly|installments|\d[\d,]*)\b|[\s,.():%-])+)?\bvest(?:s|ing|ed)?\b.*$/is;
-const restOf = (kind: Kind, rest: string) =>
-  kind === "stock" ? rest.replace(TO_VESTING, "") : rest;
+  /(?:a|the|all|full|entire|whole|amount|half|one|two|three|four|five|six|quarter|thirds?|fourths?|fifths?|sixths?|tenths?|twelfths?|percent|of|on|it|them|which|and|in|with|will|shall|become|becomes|fully|spread|evenly|equally|over|equal|yearly|annual|quarterly|monthly|installments|\d[\d,]*)\b|[\s,.():%-]+/iy;
+function restOf(kind: Kind, rest: string): string {
+  const vests = kind === "stock" ? rest.search(/\bvest(?:s|ing|ed)?\b/i) : -1;
+  if (vests < 0) return rest;
+  const before = rest.slice(0, vests);
+  return before.slice(0, startOfEnd(before, TO_VESTING));
+}
 
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
@@ -198,6 +202,7 @@ const GRANT_WORDS: [RegExp, string][] = [
   [/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/g, ""],
   [/(?<=\$[\d,]{3,12}) total grant value(?=,)/gi, ""],
   [/\bin total(?=[:,.])/gi, ""],
+  [/\bwhen you (?:join|start)(?=[.,]|$)/gi, ""],
   [/\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi, ""],
   [
     /\bwill be (?:granted|awarded|issued) to you(?: (?:shortly after you join|on the \d{1,2}(?:st|nd|rd|th) of the month following your start date))?(?=[.,]|$)/gi,

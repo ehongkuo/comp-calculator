@@ -541,12 +541,13 @@ test('under "Amount" and "YTD Amount", this paycheck is never the year so far', 
 
 test("long runs of digits, spaces, punctuation or known words never take long", () => {
   const pieces =
-    "0 5550142277 $1 1, . , - ( [ / | ' • A Aa a pre-tax new-hire one-time 401(k) 25% [X]";
+    "0 5550142277 $1 1, 1,250 half . , - ( [ / | ' • A Aa a pre-tax new-hire one-time 401(k) 25% [X]";
   for (const piece of [...pieces.split(" "), " ", "\t", "\u2028"])
     for (const between of ["", " ", ", ", "-"]) {
       const run = (piece + between).repeat(400 / (piece.length + between.length));
       for (const text of [
         `Offer ${run}, regarding the base salary of $120,000 ${run}!`,
+        `You will be granted RSUs worth $90,000 over ${run}!`,
         `Work location: ${run}! You will work in ${run}!`,
         `Pay period YTD\n${run}!\nEarnings ${run}! Current YTD\nRegular ${run}! 5.00 10.00\nAnnual salary ${run} 5.00`,
       ]) {
