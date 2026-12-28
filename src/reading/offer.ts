@@ -1,6 +1,7 @@
 import { dollars } from "../flow/words";
 import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
+import { extrasIn } from "./extras";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
@@ -198,7 +199,7 @@ function amountsIn(all: string): Amount[] {
         .replace(REASON, blank)
         .replace(GRANT_REASON, blank)
         .replace(GIVER, blank)
-        .replace(/\bwill (?=(?:grant|award|issue|give|make) you\b)/i, "We'd ".slice(0, 5))
+        .replace(/\bwill (?=(?:grant|award|issue|give|make) you\b)/i, "We'd ")
         .replace(/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/gi, blank)
         .replace(
           /\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi,
@@ -622,6 +623,7 @@ export function readOffer(lines: Line[]): Reading {
         doubt(id, "The job may be outside the US.");
   if (isStockYearly(statements) && findings.some((f) => f.id === "stock"))
     doubt("stock", "It may be for one year, and we need the total.");
+  findings.push(...extrasIn(statements));
   if (hasOtherMoney(whole))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);

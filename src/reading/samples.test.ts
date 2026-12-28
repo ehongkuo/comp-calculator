@@ -620,7 +620,7 @@ const SAMPLES: [string, Truth][] = [
   ],
   [
     "Your salary: $6,500 per month. Start date: July 10, 2028. Location: Providence, RI",
-    { salary: "$78,000", state: "Rhode Island" },
+    { salary: "$78,000", state: "Rhode Island", start: "July 10, 2028" },
   ],
   [
     "We are pleased to offer you a base salary of $134,000 per year, a one-time signing bonus of $11,000, and 2,400 restricted stock units.",
@@ -722,11 +722,22 @@ const SAMPLES: [string, Truth][] = [
   ],
   [
     "Dear Linnet,\n\nWelcome to Copper Finch Books! This letter sets out the terms of your employment.\n\nPosition: Senior Editor\nStart date: August 14, 2028\n\nYour gross annual salary will be $103,000, payable in 24 equal installments. You are also eligible for an annual bonus targeted at 9% of your salary.\n\nWe will pay you a sign-on bonus of $7,500 with your first paycheck.\n\nYour work location will be Madison, Wisconsin.",
-    { salary: "$103,000", bonus: "9% of salary", signOn: "$7,500", state: "Wisconsin" },
+    {
+      salary: "$103,000",
+      bonus: "9% of salary",
+      signOn: "$7,500",
+      state: "Wisconsin",
+      start: "August 14, 2028",
+    },
   ],
   [
     "Role: Staff Accountant\nLocation: Hartford, CT\nSalary: $81,000/yr\nBonus: 5% target\nStart: 9/5/2028",
-    { salary: "$81,000", bonus: "5% of salary", state: "Connecticut" },
+    {
+      salary: "$81,000",
+      bonus: "5% of salary",
+      state: "Connecticut",
+      start: "September 5, 2028",
+    },
   ],
   [
     "Base: $192,000. Bonus: 20%. RSUs: $260,000 over 4 years. Sign-on: $35,000.",

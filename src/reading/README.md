@@ -13,6 +13,7 @@ are saved, marked as from a `document`.
 | `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`       |
 | `offer.ts`    | What an offer letter says                                                              |
 | `grant.ts`    | Whether a grant is plainly four years, needs its years asked, or has a doubtful amount |
+| `extras.ts`   | A letter's start date, 401(k) match and stock purchase plan discount                   |
 | `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person     |
 | `places.ts`   | Which states some words name                                                           |
 | `money.ts`    | Signs of money that isn't US dollars                                                   |
@@ -41,6 +42,9 @@ are saved, marked as from a `document`.
   `(a|b)*$` in a pattern when two pieces could match the same text: use `isOnly`.
 - **A document is only ever text.** It's never run, followed or shown as HTML. Size, pages, text and time are capped.
 - **Scans and photos aren't read.** We say so, and offer pasting or typing.
+
+- **What a letter can't know is asked.** Shares need a price, and a stock purchase plan needs what the person puts in.
+  Both are saved as typed.
 
 ## Adding a layout
 
