@@ -2,11 +2,13 @@ import type { Job, Person } from "../model/pay";
 import {
   type Amounts,
   type Flow,
+  INS,
   income,
   isShown,
   type Next,
   type NoStateTax,
   type Period,
+  shown,
   takeHome,
   type Year,
 } from "./flow";
@@ -51,6 +53,8 @@ const WITHOUT: Record<Added, string> = {
   hsa: "without an HSA",
   state: "before state tax",
 };
+/** So many kinds of pay come in that the picture needs the room. */
+const isFull = (flow: Flow) => shown(flow, INS).length > 4;
 const keptOf = (flow: Flow) => income(flow) - flow.parts.taxes;
 
 export function tell(told: Told): Story {
@@ -61,21 +65,28 @@ export function tell(told: Told): Story {
   const isApart = last?.added === "match" && !price && !isShown(told.year.cutByMatch);
   const cash = was && !isApart ? takeHome(now) - takeHome(was) : 0;
   const than = last && WITHOUT[last.added];
-  // One comparison at a time: a moved price has its own in the title.
-  const note =
-    cash && than && !price && !typedSaid ? `${less(cash)} ${per(period)} than ${than}` : null;
   const story =
     (price && tellPrice(now, price, period)) ??
     typedSaid ??
     (last && tellAdded(told, last, cash)) ??
     null;
   const { title, text } = story ?? tellPay(told);
+  // One comparison at a time: a moved price has its own in the title. Nor is the same amount said twice.
+  const isSaid =
+    story?.saysCash && `${title} ${text}`.match(/\$[\d,]*\d/g)?.includes(dollars(Math.abs(cash)));
+  const note =
+    cash && than && !price && !typedSaid && !isSaid
+      ? `${less(cash)} ${per(period)} than ${than}`
+      : null;
   if (!missing) return { title, text, note };
   return { title: `Before state tax, ${title[0]?.toLowerCase()}${title.slice(1)}`, text, note };
 }
 
 const less = (by: number) => `${dollars(Math.abs(by))} ${by < 0 ? "less" : "more"}`;
-type Said = Pick<Story, "title" | "text">;
+type Said = Pick<Story, "title" | "text"> & {
+  /** What they added did this to take-home cash, and saying it again beside that amount isn't worth the room. */
+  saysCash?: boolean;
+};
 
 function tellPay({ job, year, next, missing }: Told): Said {
   const overall = `You keep ${Math.round((keptOf(year.flow) / Math.max(1, income(year.flow))) * 100)}% of your ${pool(year.flow)} overall.`;
@@ -86,7 +97,11 @@ function tellPay({ job, year, next, missing }: Told): Said {
   }[missing ?? "none"];
   return next == null
     ? { title: overall.slice(0, -1), text }
-    : { title: `You’d keep ${dollars(next.kept)} of your next $1,000`, text: `${overall} ${text}` };
+    : {
+        title: `You’d keep ${dollars(next.kept)} of your next $1,000`,
+        // The totals below have the percent that goes to tax.
+        text: isFull(year.flow) ? text : `${overall} ${text}`,
+      };
 }
 
 const RAISE = "A raise is taxed on top of what you already make.";
@@ -139,9 +154,14 @@ function keptMore(now: Amounts, was: Amounts) {
 }
 
 /** Null when it isn't in this year, such as sign-on cash in year 2. */
-function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, cash: number) {
+function tellAdded(
+  told: Told,
+  { added, was }: { added: Added; was: Amounts },
+  cash: number,
+): Said | null {
   const { person, job, year, now, period } = told;
   const taxes = now.taxes - was.taxes;
+  const full = isFull(year.flow);
   const often = per(period);
   const keep = (value: number, name: string) =>
     `You keep ${dollars(value - taxes)} of ${dollars(value)} ${often} in ${name}`;
@@ -156,6 +176,7 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
         return {
           title: `You keep ${dollars(now.vesting - taxes)} of ${pay}`,
           text: "It’s sold as it arrives, so what you keep is cash.",
+          saysCash: full,
         };
       if (sale === "keepAll")
         return {
@@ -168,8 +189,10 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
           cash === 0
             ? "The rest is sold for tax."
             : cash < 0
-              ? "Selling shares doesn’t cover the tax."
+              ? // How much lower take-home is, not a bill: the year can still end in a refund.
+                `Some shares are sold for tax. Cash pays the other ${dollars(-cash)} ${often}.`
               : "The rest is sold for tax, and some comes back as cash.",
+        saysCash: cash < 0,
       };
     }
     case "bonus":
@@ -177,12 +200,14 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
       return {
         title: keep(now.bonus, "bonus"),
         text: `The other ${share(now.bonus)} goes to tax.`,
+        saysCash: full,
       };
     case "signOn":
       if (!now.oneTimeCash) return null;
       return {
         title: keep(now.oneTimeCash, "sign-on cash"),
         text: `${share(now.oneTimeCash)} goes to tax. ${whenPaid(job)}`,
+        saysCash: full,
       };
     case "k401":
     case "hsa": {
@@ -197,6 +222,7 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
           taxes < 0
             ? `The other ${dollars(-taxes)} would have gone to tax.`
             : "This money is taxed before it’s saved, so all of it comes out of take-home.",
+        saysCash: full,
       };
     }
     case "match":
@@ -213,11 +239,13 @@ function tellAdded(told: Told, { added, was }: { added: Added; was: Amounts }, c
         return {
           title: `Buying ${dollars(now.planShares)} ${often} of stock lowers take-home by ${dollars(-cash)}`,
           text: "The discount covers the rest. Tax waits until you sell.",
+          saysCash: full,
         };
       if (now.planShares || !now.purchasePlan) return null;
       return {
         title: keep(now.purchasePlan, "stock discount"),
-        text: "The shares are sold right away, so it’s cash.",
+        text: "Sold right away, so it’s cash.",
+        saysCash: full,
       };
     case "state": {
       if (told.missing) return null;

@@ -90,6 +90,8 @@ export type Year = {
   payrollStates: string[];
   /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
   datesMatter: boolean;
+  /** The day this year's bonus counts as paid, once there's a start date to work it out from. */
+  bonusPaid: IsoDate | null;
   /**
    * Our guess at when this year's stock arrives. A date is the first of it, in a year before any arrives. Null for no
    * stock, or once they've said.
@@ -152,6 +154,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       places: translated.places,
       earnedBefore: translated.earnedBefore,
       datesMatter: datesMatter(translated.input),
+      bonusPaid: bonusPaid(job, isCalendar ? `${calendar}-01-01` : null, year),
       stockArrives: isStockGuessed(job, year < 2)
         ? stockArrives(job, translated.input, isCalendar)
         : null,
@@ -259,6 +262,16 @@ function datesMatter(input: PayInput): boolean {
         from.newYorkCity !== to.newYorkCity)
     );
   });
+}
+
+/** The first of the bonus's month, the first time it comes in the year. `from` is null for a year of the job. */
+function bonusPaid({ start, pay }: Job, from: IsoDate | null, jobYear: number): IsoDate | null {
+  const bonus = pay.find((p) => p.kind === "bonus");
+  if (!start || !bonus) return null;
+  const first = from ?? addMonths(start.value, 12 * (jobYear - 1));
+  const month = String(bonus.paidInMonth?.value ?? 3).padStart(2, "0");
+  const date = `${first.slice(0, 4)}-${month}-01`;
+  return date < first ? addMonths(date, 12) : date;
 }
 
 /**

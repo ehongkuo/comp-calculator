@@ -36,9 +36,12 @@ function Rows({ rows, onOpen, back }: { rows: Row[]; onOpen: Props["onOpen"]; ba
 }
 
 /** What they've said, as rows for the list of answers. */
-export function DatesRows({ record, onOpen }: Props) {
+export const DatesRows = ({ record, onOpen }: Props) => (
+  <Rows rows={datesRows(record)} onOpen={onOpen} />
+);
+export function datesRows(record: PayRecord): Row[] {
   const { start, earlier } = readDates(record);
-  const rows: Row[] = [
+  return [
     ...(start
       ? [
           {
@@ -61,7 +64,6 @@ export function DatesRows({ record, onOpen }: Props) {
         ]
       : []),
   ];
-  return <Rows rows={rows} onOpen={onOpen} />;
 }
 
 /** What they haven't said, for the list behind "Add something else". Most people don't need any of it. */
