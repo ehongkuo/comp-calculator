@@ -1,7 +1,7 @@
 import { equityYear, paydays, type YearOptions } from "./equity";
 import { sellLot } from "./espp";
 import { catchUp, matchOn, mostHsa, planRoom as roomInPlan } from "./mostSaved";
-import { applyWithholding, buildCalendar, sum as centSum } from "./payrollCalendar";
+import { applyWithholding, buildCalendar, sum as centSum, type Paycheck } from "./payrollCalendar";
 import {
   ALL_YEAR,
   addShares,
@@ -296,7 +296,7 @@ export function calculatePay(
   if ((b.fsa > 0 || paidFor("fsa") > 0) && hsa > 0)
     warnings.push("HSA eligibility requires a compatible limited-purpose FSA; confirm your plan.");
 
-  const other = Number(options.otherIncome ?? c.tax.otherIncome) || 0;
+  const otherIncome = Number(options.otherIncome ?? c.tax.otherIncome) || 0;
   const spouse = positive(options.spouseIncome ?? c.tax.spouseIncome);
   const earnedElsewhere = first ? positive(c.earnedElsewhere) : 0;
   /** Months into the year when the job starts. */
@@ -314,7 +314,7 @@ export function calculatePay(
       earnedElsewhere +
       positive(options.extraWages),
     spouse,
-    ordinary: other + sum(eq.months, "ordinary") + conversionEarnings,
+    ordinary: otherIncome + sum(eq.months, "ordinary") + conversionEarnings,
     federalOnly: 0,
     shortGain:
       sum(eq.months, "shortGain") -
@@ -591,6 +591,18 @@ export function calculatePay(
   // Pay from another job came before this one started.
   const monthsElsewhere =
     c.startDate && yearOf(c.startDate) === year ? monthOf(c.startDate) - 1 || 1 : 12;
+  const elsewhere: Paycheck[] = earnedElsewhere > 0 ? checksElsewhere() : [];
+  /** One check a month from the other job. That employer withheld as if the pay lasted all year. */
+  function checksElsewhere(): Paycheck[] {
+    const places = placesIn(c, year);
+    const { from: _, ...home } = places?.[placeAt(places, 0)] ?? { from: 0 };
+    return calculatePay({
+      taxYear: year,
+      salary: (earnedElsewhere * 12) / monthsElsewhere,
+      frequency: "monthly",
+      tax: { ...c.tax, ...home },
+    }).paychecks.slice(0, monthsElsewhere);
+  }
   const inCalifornia = split
     ? split.shares.reduce(
         (n, s, i) => n + (split.states[i]?.state === "CA" ? (s.spouse ?? 0) : 0),
@@ -603,7 +615,11 @@ export function calculatePay(
     const checks = calendar.rows.filter((x) => monthOf(x.date) === m + 1);
     const vestTaxes = calendar.equityTaxes.filter((x) => monthOf(x.date) === m + 1);
     const paid = (key: Field | "netPay") => centSum(checks, key);
-    const vest = (key: "federal" | "state" | "ss" | "medicare" | "sdi") => sum(vestTaxes, key);
+    const vest = (key: "federal" | "state" | "city" | "ss" | "medicare" | "sdi") =>
+      sum(vestTaxes, key);
+    const other = elsewhere.slice(m, m + 1);
+    const withheld = (key: "federal" | "state" | "local" | "ss" | "medicare" | "sdi") =>
+      paid(key) + centSum(other, key);
     const spouseBefore = spouseMonth * m;
     const spouseAfter = spouseBefore + spouseMonth;
     const spouseFica =
@@ -615,17 +631,18 @@ export function calculatePay(
     const allowance = paid("allowance") + paid("taxableAllowance");
     const benefitCost = paid("health") + paid("post");
     const contributions = retirement + paid("hsa") + ira / 12;
-    const federal = paid("federal") + vest("federal") + spouseFederal;
-    const state = paid("state") + paid("local") + vest("state");
-    const fica = paid("ss") + paid("medicare") + vest("ss") + vest("medicare") + spouseFica;
+    const federal = withheld("federal") + vest("federal") + spouseFederal;
+    const city = withheld("local") + vest("city");
+    const state = withheld("state") + city + vest("state");
+    const fica = withheld("ss") + withheld("medicare") + vest("ss") + vest("medicare") + spouseFica;
     const sdi =
-      paid("sdi") +
+      withheld("sdi") +
       vest("sdi") +
       spouseMonth * inCalifornia * caSdiRate(c.tax, year) +
       taxes.audit.spouseContributions / 12;
     const withholding = federal + state + fica + sdi;
     const rsuPayrollTax = vest("ss") + vest("medicare") + vest("sdi");
-    const rsuWithholding = vest("federal") + vest("state") + rsuPayrollTax;
+    const rsuWithholding = vest("federal") + vest("state") + vest("city") + rsuPayrollTax;
     const coverNeeded =
       c.tax.rsuCoverRate == null
         ? (rsuWithholding * q.rsuCoverEligible) / Math.max(1e-20, q.rsu + q.esppSpread)
@@ -640,7 +657,7 @@ export function calculatePay(
       q.esppRefund +
       spouseMonth +
       (m < monthsElsewhere ? earnedElsewhere / monthsElsewhere : 0) +
-      other / 12;
+      otherIncome / 12;
     return {
       month: m + 1,
       checks: checks.length,
@@ -649,7 +666,8 @@ export function calculatePay(
       allowance,
       imputed: paid("imputed"),
       spouseIncome: spouseMonth,
-      otherIncome: other / 12,
+      otherIncome: otherIncome / 12,
+      earnedElsewhere: m < monthsElsewhere ? earnedElsewhere / monthsElsewhere : 0,
       rsu: q.rsu,
       rsuCash: q.rsuCash,
       rsuWithholding,
@@ -660,11 +678,16 @@ export function calculatePay(
       esppSaleProceeds: q.esppProceeds,
       esppRefund: q.esppRefund,
       contributions,
+      k401: paid("traditional") + paid("roth"),
+      afterTax401k: paid("mega"),
+      hsa: paid("hsa"),
       employer: paid("employer"),
       hsaEmployer: paid("hsaEmployer"),
       benefits: benefitCost,
       federal,
       state,
+      /** The part of `state` that's New York City's. */
+      city,
       fica,
       sdi,
       withholding,
@@ -760,7 +783,7 @@ export function calculatePay(
     rsuVests: eq.rsuVests,
     esppSpread,
     gross: salary + bonus + rsuGross + esppSpread,
-    otherIncome: other,
+    otherIncome,
     earnedElsewhere,
     /** The part of each kind of pay that each state taxes, in a year with more than one. */
     stateShares: split?.shares ?? null,

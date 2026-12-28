@@ -37,9 +37,18 @@ test("enter pay, read both notes and find the feedback link", async ({
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toEqual(["loaded"]);
-  // The questions come once the page is idle, before anything is entered.
+  // The questions and the month view come once the page is idle, before anything is entered. Each file comes once.
   await page.waitForLoadState("networkidle");
-  await expect.poll(() => requests.filter((r) => /editors-|explain-/.test(r)).length).toBe(2);
+  await expect
+    .poll(() =>
+      requests
+        .flatMap((r) => {
+          const [, name, type] = /\/(editors|explain|monthView)-[^/]*\.(\w+)$/.exec(r) ?? [];
+          return name ? [`${name}.${type}`] : [];
+        })
+        .sort(),
+    )
+    .toEqual(["editors.js", "explain.js", "monthView.css", "monthView.js"]);
   const loaded = requests.length;
 
   await page.getByLabel("Yearly salary").fill("150000");

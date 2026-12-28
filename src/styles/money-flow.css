@@ -122,6 +122,10 @@
 }
 
 /* Years, monthly or yearly, and the share price */
+.flow-period {
+  flex-wrap: wrap;
+}
+
 .money-flow-controls {
   display: flex;
   flex-wrap: wrap;
@@ -199,6 +203,10 @@
 
   .money-flow-controls:has(.flow-years button + span) .flow-chart {
     padding-inline: 0;
+  }
+
+  .flow-switch:has(button:nth-child(3)) button {
+    padding-inline: var(--space-8);
   }
 }
 
@@ -720,6 +728,11 @@
 
   .flow-period button {
     padding: 0 var(--space-8);
+  }
+
+  /* Three choices take a row of their own. */
+  .money-flow .flow-period:has(button:nth-child(3)) {
+    margin-left: 0;
   }
 
   .money-flow-detail {

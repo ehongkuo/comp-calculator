@@ -482,10 +482,39 @@ test("the dates we assume for a bonus and stock show beside the result only afte
   for (const name of said) await expect(assumed.getByRole("button", { name })).toBeVisible();
   await expectSound(page);
   await picture(page, "assumed-dates", true);
+  // Each opens its question, and leaves the list once it's answered.
   await assumed.getByRole("button", { name: said[0] ?? "" }).click();
-  await expect(page.getByText(/^We count the bonus as paid at the start of March\./)).toBeVisible();
-  await expect(page.getByText(/^We assume all of this year’s stock arrives/)).toBeVisible();
+  await page.getByRole("radio", { name: "Sep" }).check();
+  await button(page, "Done").click();
+  await assumed.getByRole("button", { name: said[1] ?? "" }).click();
+  await page.getByRole("radio", { name: "Every 3 months" }).check();
+  await page.getByRole("radio", { name: "No, it arrives along the way" }).check();
+  await button(page, "Done").click();
+  for (const name of said) await expect(assumed.getByRole("button", { name })).toHaveCount(0);
+  // Beside the flow, this many answers wait behind a button.
+  if (!isPhone(page)) await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
+  await expect(page.locator(".answers")).toContainText("10% in September");
+  await expect(page.locator(".answers")).toContainText("Every 3 months, from the start");
+  // The headline is about the stock they just changed, until they come back.
+  await page.reload();
   await expectYearsMatch(page, 4);
+});
+
+test("questions about dates that can't load say so, and trying again opens them", async ({
+  page,
+}) => {
+  // They load once the page is idle, so they have to fail from the start.
+  const QUESTIONS = /\/editors-[^/]*\.js$/;
+  await page.route(QUESTIONS, (route) => route.abort());
+  await page.goto("/");
+  await field(page, "Yearly salary").fill("180000");
+  await field(page, "State you work in").selectOption("CA");
+  await offer(page, "Start date");
+  await expect(page.getByRole("heading", { name: "That didn’t load" })).toBeInViewport();
+  await expect(field(page, "Date this job starts")).toHaveCount(0);
+  await page.unroute(QUESTIONS);
+  await button(page, "Try again").click();
+  await expect(field(page, "Date this job starts")).toBeVisible();
 });
 
 test.describe("on desktop, with a move, a start partway through a year and an earlier job", () => {
@@ -580,6 +609,10 @@ test.describe("on desktop, with a move, a start partway through a year and an ea
     for (const width of [1040, 1100, 1280, 1512]) {
       // Short enough that both charts scroll well past the row.
       await page.setViewportSize({ width, height: 600 });
+      // The page measures its new width, then draws the row for it.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
       for (const isScrolled of [false, true]) {
         for (const chart of ["Show bars", "Show flow"]) {
           await page.evaluate((all) => scrollTo(0, all ? 600 : 0), isScrolled);

@@ -64,6 +64,8 @@ export type EquityTax = {
   value: number;
   federal: number;
   state: number;
+  /** New York City's. Not in `state`. */
+  city: number;
   ss: number;
   medicare: number;
   sdi: number;
@@ -551,11 +553,15 @@ export function applyWithholding(
     ...place,
     newYorkCity: !!place.newYorkCity,
   });
-  /** The settings of the state they work in on a date. */
-  const settingsOn = (date: string): TaxSettings => {
-    const place = places?.[placeAt(places, monthsInto(date, year))];
+  const settingsAt = (month: number): TaxSettings => {
+    const place = places?.[placeAt(places, month)];
     return place ? settingsIn(place) : t;
   };
+  /** The settings of the state they work in on a date. */
+  const settingsOn = (date: string) => settingsAt(monthsInto(date, year));
+  /** The same when a bonus is paid. In a year of the job, its date is only the month, and `paidAt` is the day. */
+  const settingsFor = (p: CashPayment) =>
+    p.paidAt == null ? settingsOn(p.date) : settingsAt(p.paidAt);
   const filing = t.filing === "married" ? "married" : "single";
   /** Massachusetts withholds more once the year's pay passes its surtax threshold. */
   const massachusetts = { regular: 0, bonuses: 0 };
@@ -568,7 +574,7 @@ export function applyWithholding(
   /** Withheld from a bonus or stock, by every state that taxes some of it and by New York City. */
   const onBonusOrStock = (
     value: number,
-    date: string,
+    at: TaxSettings,
     shares: number[] | null,
     chosen: number | null,
   ) => ({
@@ -579,12 +585,11 @@ export function applyWithholding(
             return part ? n + stateBonusTax(value * part, settingsIn(p), chosen) : n;
           }, 0)
         : stateBonusTax(value, t, chosen),
-    city: chosen == null && livesInCity(settingsOn(date)) ? value * NEW_YORK_CITY_BONUS_RATE : 0,
+    city: chosen == null && livesInCity(at) ? value * NEW_YORK_CITY_BONUS_RATE : 0,
   });
   /** What New York and Massachusetts take for family leave and disability insurance, up to their yearly limits. */
   const taken = { newYorkLeave: 0, massachusettsPay: 0 };
-  const contributions = (pay: number, date: string, isPaycheck: boolean) => {
-    const { state } = settingsOn(date);
+  const contributions = (pay: number, { state }: TaxSettings, isPaycheck: boolean) => {
     if (state === "NY") {
       const { rate, most } = paidFamilyLeave(year);
       const leave = Math.min(pay * rate, most - taken.newYorkLeave);
@@ -643,7 +648,7 @@ export function applyWithholding(
       const { value } = vest;
       const onVest = onBonusOrStock(
         value,
-        date,
+        settingsOn(date),
         places && vestShares(places, vest, year),
         t.rsuStateRate,
       );
@@ -651,10 +656,14 @@ export function applyWithholding(
         date,
         value,
         federal: supplementalTax(value, t.rsuFederalRate),
-        state: onVest.state + onVest.city + value * localRate,
+        state: onVest.state + value * localRate,
+        city: onVest.city,
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi: settingsOn(date).state === "CA" ? value * sdiRate : contributions(value, date, false),
+        sdi:
+          settingsOn(date).state === "CA"
+            ? value * sdiRate
+            : contributions(value, settingsOn(date), false),
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
@@ -669,10 +678,24 @@ export function applyWithholding(
       row.taxableFederal = federalBase;
       row.ss = toCents(ssOn(payrollBase));
       row.medicare = toCents(medicareOn(payrollBase));
-      row.sdi =
-        settingsOn(date).state === "CA"
-          ? toCents(Math.max(0, beforeBenefits - row.health + row.hsaEmployer) * sdiRate)
-          : toCents(contributions(beforeBenefits, date, row.kind === "regular"));
+      // A bonus on this check can be paid on the other side of a move, which decides whose payroll tax it has.
+      const paid = places ? schedule.cash.filter((x) => x.row === row).map((x) => x.payment) : [];
+      const rest = beforeBenefits - paid.reduce((n, p) => n + p.amount, 0);
+      const at = settingsOn(date);
+      row.sdi = toCents(
+        paid.reduce(
+          (n, p) => {
+            const there = settingsFor(p);
+            return (
+              n +
+              (there.state === "CA" ? p.amount * sdiRate : contributions(p.amount, there, false))
+            );
+          },
+          at.state === "CA"
+            ? Math.max(0, rest - row.health + row.hsaEmployer) * sdiRate
+            : contributions(rest, at, row.kind === "regular"),
+        ),
+      );
       row.local = 0;
       withholdIncomeTax(row, federalBase, payrollHsa);
     } else supplemental += row.bonus;
@@ -715,8 +738,8 @@ export function applyWithholding(
     row.federal = toCents(onRegular + onBonus + t.federalExtra);
 
     const onBonusState = { state: 0, city: 0 };
-    const addBonus = (value: number, date: string, shares: number[] | null) => {
-      const tax = onBonusOrStock(value, date, shares, t.bonusStateRate);
+    const addBonus = (value: number, home: TaxSettings, shares: number[] | null) => {
+      const tax = onBonusOrStock(value, home, shares, t.bonusStateRate);
       onBonusState.state += tax.state;
       onBonusState.city += tax.city;
     };
@@ -732,8 +755,12 @@ export function applyWithholding(
     if (places)
       for (const x of schedule.cash)
         if (x.row === row)
-          addBonus(x.payment.amount, x.payment.date, paymentShares(places, x.payment, year));
-    if (!places) addBonus(row.bonus, row.date, null);
+          addBonus(
+            x.payment.amount,
+            settingsFor(x.payment),
+            paymentShares(places, x.payment, year),
+          );
+    if (!places) addBonus(row.bonus, at, null);
     if (!places && t.state === "none" && !t.localRate) row.state = 0;
     else {
       const stateBase = Math.max(

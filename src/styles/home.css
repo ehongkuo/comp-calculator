@@ -163,6 +163,10 @@
   text-align: right;
 }
 
+.answers :where([data-all-answers]) b {
+  color: var(--color-control);
+}
+
 /* Below the answers, closer to them than to what comes next */
 .start-over {
   display: flex;
@@ -248,7 +252,7 @@
 }
 
 .field-choice > div:where([data-row]) {
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--least, 44px), 1fr));
 }
 
 .field-choice > div:where([data-row]) label > span {
@@ -307,6 +311,15 @@
 .field-choice label {
   display: grid;
   position: relative;
+}
+
+/* Months need more room than years. */
+.field-choice > :where(:has(label:nth-child(8))) {
+  --least: 3.25rem;
+}
+
+.field-choice :where([data-row]) label:nth-child(n + 8):last-child {
+  grid-column: 1 / -1;
 }
 
 .field-units b {

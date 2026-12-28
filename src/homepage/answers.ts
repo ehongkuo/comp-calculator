@@ -9,6 +9,7 @@ import type {
   Person,
   Piece,
   Step,
+  StockGrant,
   Value,
 } from "../model/pay";
 import {
@@ -16,6 +17,7 @@ import {
   isWhole,
   MOST_YEARS,
   stepsFor,
+  type Timing,
   type Yearly,
   yearlyIn,
   yearsIn,
@@ -39,6 +41,8 @@ import { answer, assumed, given, typed } from "./value";
 /** "own" is a split they gave themselves. */
 export type Vesting = "even" | "later" | "front" | "own";
 export type GrantYears = "1" | "2" | "3" | "4" | "5" | "6";
+/** Months between one arrival and the next. */
+export type StockEvery = "1" | "3" | "6" | "12";
 export type Paid = "first" | "split";
 
 export type Answers = MatchAndPlanAnswers & {
@@ -49,6 +53,8 @@ export type Answers = MatchAndPlanAnswers & {
   city: "yes" | "no" | null;
   bonus: number | null;
   bonusUnit: PercentOrDollars["unit"];
+  /** The month it's paid, "1" to "12". */
+  bonusMonth: string | null;
   stock: number | null;
   stockUnit: DollarsOrShares["unit"];
   /** How many years the grant covers. Null for a saved schedule longer than we ask about. */
@@ -56,6 +62,10 @@ export type Answers = MatchAndPlanAnswers & {
   vesting: Vesting | null;
   /** The percent that arrives in each year, for a split of their own. */
   yearly: Yearly | null;
+  /** How many months apart stock arrives. */
+  stockEvery: StockEvery | null;
+  /** Whether the first year's stock all waits until that year ends. */
+  stockWaits: "yes" | "no" | null;
   price: number | null;
   grantPrice: number | null;
   sales: Choices["whenSharesVest"]["value"] | null;
@@ -78,6 +88,7 @@ export type Form =
   | "state"
   | "bonus"
   | "stock"
+  | "stockDates"
   | "signOn"
   | "k401"
   | "match"
@@ -107,10 +118,12 @@ export const offered = (a: Answers) =>
 
 /** Whether two answers say the same thing. */
 export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const numberIn = (chosen: string | null) => (chosen == null ? null : Number(chosen));
 const answerOrNull = <T>(given: T | null, old: Value<T> | null | undefined) =>
   given == null ? null : answer(given, old, typed(given));
 
 export const USUAL_YEARS = "4" satisfies GrantYears;
+export const STOCK_EVERY = ["1", "3", "6", "12"] as const satisfies StockEvery[];
 export const GRANT_YEARS = ["1", "2", "3", "4", "5", "6"] as const satisfies GrantYears[];
 /** Splits with a name. They're only for grants of the usual length. */
 export const NAMED = {
@@ -132,7 +145,8 @@ export function yearlyFor({ grantYears, vesting, yearly }: Arrives): Yearly | nu
   return null;
 }
 /** The answers a schedule gives. A guess still holds how many years it's for. */
-function readSchedule(schedule: Value<Step[]> | undefined): Arrives {
+function readSchedule(grant: StockGrant | undefined): Arrives {
+  const schedule = grant?.vesting;
   if (!schedule) return { grantYears: USUAL_YEARS, vesting: null, yearly: null };
   const steps = schedule.value;
   const years = yearsIn(steps);
@@ -141,21 +155,34 @@ function readSchedule(schedule: Value<Step[]> | undefined): Arrives {
   if (schedule.source === "assumed") return { grantYears, vesting: null, yearly: null };
   const vesting = (["even", "later", "front"] as const).find((name) => {
     const yearly = yearlyFor({ grantYears, vesting: name, yearly: null });
-    return yearly && isSame(stepsFor(yearly), steps);
+    return yearly && isSame(stepsFor(yearly, timingOf(grant)), steps);
   });
   if (vesting) return { grantYears, vesting, yearly: null };
   return { grantYears, vesting: "own", yearly: yearlyIn(steps) };
 }
+const timingOf = (grant: StockGrant | undefined): Timing => ({
+  every: grant?.everyMonths?.value ?? null,
+  waits: grant?.firstYearWaits?.value ?? null,
+});
 /** Leaves a schedule alone unless its answers changed, so dates of their own aren't lost. */
-function writeSchedule(old: Value<Step[]> | undefined, a: Arrives): Value<Step[]> {
+function writeSchedule(grant: StockGrant | undefined, a: Answers): Value<Step[]> {
   const { grantYears, vesting, yearly } = a;
-  const before = readSchedule(old);
-  if (old && isSame(before, { grantYears, vesting, yearly })) return old;
+  const timing: Timing = {
+    every: numberIn(a.stockEvery),
+    waits: a.stockWaits && a.stockWaits === "yes",
+  };
+  const old = grant?.vesting;
+  const before = readSchedule(grant);
+  const isSameTiming = isSame(timing, timingOf(grant));
+  if (old && isSameTiming && isSame(before, { grantYears, vesting, yearly })) return old;
+  // Longer than we ask about, so only its dates change.
+  if (old && !grantYears)
+    return isSameTiming ? old : { ...old, value: stepsFor(yearlyIn(old.value), timing) };
   const split = yearlyFor(a);
-  if (split) return typed(stepsFor(split));
+  if (split) return typed(stepsFor(split, timing));
   // Half a split isn't an answer yet, so the last whole one for as many years stays.
   if (old && vesting === "own" && before.grantYears === grantYears) return old;
-  return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS))));
+  return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS)), timing));
 }
 /** Notes how the grant arrives over this many years, along with the last split of their own. */
 function noteYears(a: Answers, before: StateAnswers): StateAnswers {
@@ -233,10 +260,12 @@ const find = <K extends Piece["kind"]>(job: Job | undefined, kind: K) =>
 
 export function read({ person, jobs: [job] }: PayRecord): Answers {
   const { choices } = person;
-  const bonus = find(job, "bonus")?.amount.value;
+  const bonusPiece = find(job, "bonus");
+  const bonus = bonusPiece?.amount.value;
   const grant = find(job, "stockGrant");
   const signOn = find(job, "oneTimeCash");
   const lives = given(job?.places[0]?.livesInNewYorkCity);
+  const waits = given(grant?.firstYearWaits);
   return {
     salary: find(job, "salary")?.yearly.value ?? null,
     state: job?.places[0]?.state.value ?? null,
@@ -244,9 +273,12 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
     city: lives == null ? null : lives ? "yes" : "no",
     bonus: bonus?.amount ?? null,
     bonusUnit: bonus?.unit ?? "percent",
+    bonusMonth: given(bonusPiece?.paidInMonth)?.toString() ?? null,
     stock: grant?.total.value.amount ?? null,
     stockUnit: grant?.total.value.unit ?? "dollars",
-    ...readSchedule(grant?.vesting),
+    ...readSchedule(grant),
+    stockEvery: STOCK_EVERY.find((n) => n === given(grant?.everyMonths)?.toString()) ?? null,
+    stockWaits: waits == null ? null : waits ? "yes" : "no",
     price: job?.sharePrice?.value ?? null,
     grantPrice: grant?.grantPrice?.value ?? null,
     sales: given(choices.whenSharesVest),
@@ -264,7 +296,7 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
   };
 }
 
-type Owner = Exclude<Form, "prices" | "shortfall">;
+type Owner = Exclude<Form, "prices" | "stockDates" | "shortfall">;
 /** The group that saves each answer. */
 export const OWNER: Record<keyof Answers, Owner> = {
   salary: "salary",
@@ -273,11 +305,14 @@ export const OWNER: Record<keyof Answers, Owner> = {
   city: "state",
   bonus: "bonus",
   bonusUnit: "bonus",
+  bonusMonth: "bonus",
   stock: "stock",
   stockUnit: "stock",
   grantYears: "stock",
   vesting: "stock",
   yearly: "stock",
+  stockEvery: "stock",
+  stockWaits: "stock",
   price: "stock",
   grantPrice: "stock",
   sales: "sales",
@@ -360,6 +395,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
       return withPiece("bonus", {
         ...(old ?? { kind: "bonus", id: "bonus", paidInMonth: null }),
         amount: answer(amount, old?.amount, typed(amount)),
+        paidInMonth: answerOrNull(numberIn(a.bonusMonth), old?.paidInMonth),
       });
     }
     case "stock": {
@@ -373,7 +409,9 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           ...(old ?? { kind: "stockGrant", id: "stock", start: null }),
           total: answer(total, old?.total, typed(total)),
           grantPrice: answerOrNull(a.grantPrice, old?.grantPrice),
-          vesting: writeSchedule(old?.vesting, a),
+          vesting: writeSchedule(old, a),
+          everyMonths: answerOrNull(numberIn(a.stockEvery), old?.everyMonths),
+          firstYearWaits: answerOrNull(a.stockWaits && a.stockWaits === "yes", old?.firstYearWaits),
         },
         { sharePrice: answerOrNull(a.price, job.sharePrice) },
       );
@@ -503,6 +541,7 @@ export function has(form: Form, a: Answers): boolean {
   if (form === "stockPlan") return !!a.plan;
   if (form === "stock") return !!a.stock;
   if (form === "prices") return !!a.stock && a.stockUnit === "dollars" && a.price != null;
+  if (form === "stockDates") return !!a.stock && (a.stockEvery != null || a.stockWaits != null);
   if (form === "shortfall") return false;
   if (form === "sales") return !!a.stock && a.sales != null;
   return !!a[form];

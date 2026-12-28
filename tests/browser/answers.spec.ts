@@ -638,7 +638,7 @@ test("the three totals follow the year, the time period and the share price", as
   expect(month[0]).toBe(18670);
   await button(page, "Yearly").click();
   await expect(total(page, "Total pay")).toContainText("$224,000 a year");
-  await button(page, "Monthly").click();
+  await button(page, "Average month").click();
   await page.getByRole("button", { name: isPhone(page) ? "Next year" : "Year 2" }).click();
   await expect(total(page, "Total pay")).toContainText("$16,670");
   await page.getByRole("button", { name: isPhone(page) ? "Previous year" : "Year 1" }).click();
@@ -725,6 +725,8 @@ test("every group of questions keeps Done on screen beside the flow", async ({ p
   await field(page, "Up to how much of your salary").fill("6");
   await button(page, "Done").click();
   await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  // Only the salary and state are listed until then.
+  await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
   const done = button(page, "Done");
   const ways = await page
     .locator(".answers [data-edit], [data-part], [data-topic], [data-type-price]")
@@ -763,6 +765,51 @@ test("every group of questions keeps Done on screen beside the flow", async ({ p
     }
   }
   expect(opened.size).toBeGreaterThan(8);
+});
+
+test("a very full result lists only the salary and state, with the rest one tap away", async ({
+  page,
+}) => {
+  const rows = page.locator(".answers li");
+  const all = button(page, "Show 5 more");
+  await start(page);
+  await add(page, "Bonus", BONUS, "10");
+  await add(page, "Stock", STOCK, "200000");
+  await add(page, "401(k)", "Share of salary you put in", "8");
+  await open(page, "401(k) match");
+  await field(page, "How much your employer adds").fill("50");
+  await field(page, "Up to how much of your salary").fill("6");
+  await button(page, "Done").click();
+  await expect(rows).toHaveCount(6);
+  await add(page, "Stock purchase plan", "Share of salary you put in", "10");
+  if (isPhone(page)) {
+    // They're at the end of the page, where there's room.
+    await expect(rows).toHaveCount(7);
+    await expect(all).toHaveCount(0);
+    return;
+  }
+  await expect(rows).toHaveText([/^Salary/, /^State/, "Show 5 more"]);
+  // The row for what they added is behind it, so that's where the focus goes.
+  await expect(all).toBeFocused();
+  // Everything it leaves out opens from the flow too.
+  for (const [id, label, amount] of [
+    ["bonus", BONUS, "10"],
+    ["vesting", STOCK, "200,000"],
+    ["k401", "Share of salary you put in", "8"],
+    ["match", "How much your employer adds", "50"],
+    ["purchasePlan", "Share of salary you put in", "10"],
+  ] as const) {
+    await part(page, id).click();
+    await expect(editor(page).getByLabel(label, { exact: true })).toHaveValue(amount);
+    await button(page, "Done").click();
+  }
+  await all.click();
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(2).getByRole("button")).toBeFocused();
+  await expect(rows.last()).toContainText("Stock purchase plan");
+  await button(page, "Start over").click();
+  await button(page, "Undo").click();
+  await expect(rows).toHaveCount(7);
 });
 
 test("two share prices say what the drop cost after tax, then offer the way back", async ({
@@ -1022,7 +1069,7 @@ test("the title and time period stay on screen, and never cover what Tab reaches
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    for (const pinned of [page.getByRole("heading", { level: 1 }), button(page, "Monthly")])
+    for (const pinned of [page.getByRole("heading", { level: 1 }), button(page, "Average month")])
       if (stays) await expect(pinned).toBeInViewport({ ratio: 1 });
       else await expect(pinned).not.toBeInViewport();
     if (!stays && width < 1040) continue;

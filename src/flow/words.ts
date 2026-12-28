@@ -12,6 +12,7 @@ import {
   PARTS,
   type PartId,
   type Period,
+  ROUNDING,
   TAXES,
   type Year,
 } from "./flow";
@@ -36,10 +37,25 @@ export const priceRange = (prices: number[], change = 0) => {
   );
   return low === high ? low : `${low} to ${high}`;
 };
-export const per = (period: Period) => (period === "month" ? "a month" : "a year");
+export const per = (period: Period) =>
+  ({ month: "a month", year: "a year", oneMonth: "that month" })[period];
+export const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 /** A rounded amount. One too small to round up to anything still says it's there. */
 export const amount = (value: number, period: Period) =>
-  value === 0 ? `Under ${period === "month" ? "$10" : "$100"}` : dollars(value);
+  value === 0 ? `Under $${ROUNDING[period].unit}` : dollars(value);
 /** With spending entered, what's left is no longer all of the take-home cash. */
 export function label(id: PartId, flow: Flow) {
   if (id === "cash" && isShown(flow.parts.spending)) return "Cash left over";
@@ -117,10 +133,13 @@ const isUnsure = (value: Value<unknown> | null) => !value || value.source === "a
 /** What someone can change when they tap a guess. */
 export type Topic =
   | "state"
+  | "start"
   | "move"
   | "earlier"
   | "filing"
+  | "bonus"
   | "stock"
+  | "stockDates"
   | "prices"
   | "sales"
   | "signOn"
@@ -145,7 +164,8 @@ function topicOf(job: Job, place: Place | undefined): Topic {
   return isEarlier(job, place) ? "earlier" : "move";
 }
 
-export function guesses(person: Person, job: Job, year: Year): Guess[] {
+/** With `period`, also the guesses that only change what a single month brings. */
+export function guesses(person: Person, job: Job, year: Year, period: Period = "year"): Guess[] {
   const { choices } = person;
   const { parts } = year.flow;
   const has = (id: PartId) => isShown(parts[id]);
@@ -327,7 +347,7 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     californiaWithholdingRateEstimated: () =>
       has("vesting") &&
       choices.whenSharesVest.value === "sellForTax" &&
-      guess(`California withholds tax from stock at its ${TAX_YEAR - 1} rate`, "stock"),
+      guess(`California withholds tax from stock at its ${TAX_YEAR} rate`, "stock"),
     // The same. The tax due follows 2026's own brackets.
     newYorkWithholdingFrom2027: () =>
       guess(
@@ -347,20 +367,43 @@ export function guesses(person: Person, job: Job, year: Year): Guess[] {
     federalTaxEstimated: () => guess("federal tax brackets rise with inflation", "federal"),
   };
   for (const a of year.assumptions) fromMath[a]();
-  // The day it's paid decides who taxes it. We don't ask for it, so there's nothing to open but the explanation.
-  if (year.datesMatter && has("bonus")) {
+  const isOneMonth = period === "oneMonth";
+  // The day it's paid decides which month it's in, and after a move, who taxes it.
+  const isLeftOut = isBonusLeftOut(job, year);
+  if (((year.datesMatter || isOneMonth) && has("bonus") && !saidBonusMonth(job)) || isLeftOut) {
     const when = `start of ${bonusMonth(job)}`;
-    ask(null, "Bonus paid", `S${when.slice(1)}`, `your bonus is paid at the ${when}`, ...TAXES);
+    const marks: PartId[] = isOneMonth ? ["bonus", "cash"] : isLeftOut ? ["cash"] : [];
+    ask(
+      "bonus",
+      "Bonus paid",
+      `S${when.slice(1)}`,
+      `your bonus is paid at the ${when}${isLeftOut ? `, so none is in ${year.taxYear}` : ""}`,
+      ...marks,
+      ...TAXES,
+    );
   }
   if (year.datesMatter && year.stockArrives) {
     const [name, value, text] = stockTiming(year.stockArrives);
-    ask(null, name, value, text, "vesting", "stock", ...TAXES);
+    ask("stockDates", name, value, text, "vesting", "stock", ...TAXES);
+  } else if (isOneMonth && year.stockArrives && has("vesting")) {
+    const [name, value, text] = stockTiming(year.stockArrives);
+    ask("stockDates", name, value, text, "vesting", "stock", "cash", ...TAXES);
+  }
+  if (isOneMonth) {
+    if (!job.start) ask("start", "Job starts", "January", "the job starts in January");
+    guess("your employer withholds tax as if this is your only income", "cash", ...TAXES);
   }
   guess(rulesText(year));
   // Living in the city is a whole tax of its own, so it's never behind "Show more".
   // Dates that a move makes matter can be worth thousands, so they come next.
   const rank = ({ asks }: Guess) =>
-    !asks ? 2 : !asks.topic ? 1 : ["state", "move", "earlier"].includes(asks.topic) ? 0 : 2;
+    !asks?.topic
+      ? 2
+      : ["state", "move", "earlier"].includes(asks.topic)
+        ? 0
+        : ["bonus", "stockDates", "start"].includes(asks.topic)
+          ? 1
+          : 2;
   list.sort((a, b) => rank(a) - rank(b));
   // The total is as much of a guess as the taxes in it.
   for (const g of list) if (g.marks.some((id) => TAXES.includes(id))) g.marks.push("taxes");
@@ -415,8 +458,27 @@ export function limitText(year: Year): string | null {
 /** When the math counts the bonus. March, until they can say. */
 function bonusMonth(job: Job): string {
   const month = job.pay.flatMap((p) => (p.kind === "bonus" && p.paidInMonth) || [])[0]?.value ?? 3;
-  return new Date(2027, month - 1, 1).toLocaleString("en-US", { month: "long" });
+  return MONTHS[month - 1] ?? "";
 }
+const saidBonusMonth = (job: Job) =>
+  job.pay.some((p) => p.kind === "bonus" && !isUnsure(p.paidInMonth));
+
+/** The day a bonus counts as paid, and whether they move later that same month. */
+function paidOn(date: IsoDate, job: Job): string {
+  const isBeforeMove = job.places.some(
+    ({ start }) => start && start.value > date && start.value.slice(0, 7) === date.slice(0, 7),
+  );
+  return `We count your bonus as paid on ${dateText(date)}${isBeforeMove ? ", before you move later that month" : ""}.`;
+}
+
+/** Our guess at its month comes before the job starts, so none is counted, but the real month could be after. */
+const isBonusLeftOut = (job: Job, { isCalendar, taxYear, flow }: Year) =>
+  isCalendar &&
+  !isShown(flow.parts.bonus) &&
+  job.pay.some((p) => p.kind === "bonus" && p.amount.value.amount > 0) &&
+  !saidBonusMonth(job) &&
+  // The last month it can be paid is December, on the 1st.
+  (job.start?.value ?? "") < `${taxYear}-12-01`;
 
 /** When this year's stock is counted: its name and value as a row, and how to say it after "We assumed". */
 function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, string] {
@@ -425,6 +487,12 @@ function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, 
       "This year’s stock",
       "All at year’s end",
       "all of this year’s stock arrives at the end of the year",
+    ];
+  if (when === "along")
+    return [
+      "First year’s stock",
+      "Arrives along the way",
+      "the first year’s stock doesn’t wait until the year ends",
     ];
   if (when === "every3Months")
     return ["This year’s stock", "Every 3 months", "this year’s stock arrives every 3 months"];
@@ -457,7 +525,7 @@ export function notes(job: Job, year: Year): string[] {
     year.isCalendar
       ? `This is January to December ${year.taxYear}: your earlier job’s pay, then this job from its start date.`
       : "Each year is a year on the job, taxed like a full calendar year. A real first year usually covers part of one.",
-    "Monthly amounts are the year divided by 12. Real paychecks vary, and stock and bonuses arrive on set dates.",
+    "An average month is the year divided by 12. Real months differ, since stock and bonuses arrive on set dates.",
   ];
   if (year.assumptions.includes("californiaTaxEstimated"))
     list.push(
@@ -495,7 +563,13 @@ export function notes(job: Job, year: Year): string[] {
   const OTHER_SIDE = "on the other side of a move, its state and city tax changes";
   if (year.datesMatter && has("bonus"))
     list.push(
-      `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
+      saidBonusMonth(job) && year.bonusPaid
+        ? paidOn(year.bonusPaid, job)
+        : `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
+    );
+  if (isBonusLeftOut(job, year))
+    list.push(
+      `We assume your bonus is paid at the start of ${bonusMonth(job)}, so none is counted in ${year.taxYear}.`,
     );
   if (year.datesMatter && year.stockArrives) {
     const [, , text] = stockTiming(year.stockArrives);

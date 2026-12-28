@@ -27,7 +27,7 @@ import {
   type StateAnswers,
 } from "./answers";
 import { basicsIn } from "./basics";
-import { DatesRows, MovesAfter, offers } from "./DatesAndMoves";
+import { DatesRows, datesRows, MovesAfter, offers } from "./DatesAndMoves";
 import type { About } from "./Editor";
 import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
@@ -37,6 +37,7 @@ import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
 import { useAnswers } from "./useAnswers";
 import { useEditors } from "./useEditors";
+import { typeInto, useTypedEarly } from "./useTypedEarly";
 import { Waiting } from "./Waiting";
 import { answerText, BEHIND, NAMES, PART_OF } from "./words";
 
@@ -64,6 +65,7 @@ type Open = {
 const LISTED: Form[] = [
   "bonus",
   "stock",
+  "stockDates",
   "prices",
   "sales",
   "signOn",
@@ -75,6 +77,9 @@ const LISTED: Form[] = [
   "filing",
   "age",
 ];
+
+/** With more answers than this, only the salary and state are listed. The rest are parts of the flow, or one tap away. */
+const MOST_LISTED = 6;
 
 /** How far "Try 30% lower" moves the share price. */
 const DROP = -30;
@@ -146,6 +151,7 @@ export function Home() {
   /** How they were looking at the flow, kept only so undo can bring it back. */
   const view = useRef<View | null>(null);
   const [startView, setStartView] = useState<View | null>(null);
+  const [showsAll, setShowsAll] = useState(false);
   if (hadJob !== (job != null)) {
     setHadJob(job != null);
     if (!job) {
@@ -156,6 +162,7 @@ export function Home() {
       setTried(new Set());
       setBeganEmpty(true);
       setStartView(null);
+      setShowsAll(false);
       setVisit(visit + 1);
     }
   }
@@ -173,12 +180,16 @@ export function Home() {
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
   const lastEditors = useRef(editors);
+  const takeTyped = useTypedEarly(open, open != null && !editors && !hasFailed, heading);
   useLayoutEffect(() => {
     const before = lastOpen.current;
     const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
     lastEditors.current = editors;
-    if (open && (open !== before || isNewlyLoaded)) {
+    const early = takeTyped();
+    // Focus on what stood in for the questions went with it. Anywhere else, they've moved on, so it stays there.
+    const hasMovedOn = open === before && document.activeElement !== document.body;
+    if (open && (open !== before || (isNewlyLoaded && !hasMovedOn))) {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
@@ -186,14 +197,26 @@ export function Home() {
       );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
-      (first ?? heading.current)?.focus({ preventScroll: true });
-      first?.select?.();
+      const text = open === before ? early : "";
+      // Part of a date is no use, so if they've begun one they start it again. If what they typed was dropped, they may
+      // still be typing, and the rest mustn't land in the field either.
+      const canType = text === "" || (text != null && first?.type === "text");
+      ((canType && first) || heading.current)?.focus({ preventScroll: true });
+      if (canType) first?.select?.();
+      if (first && canType && text) typeInto(first, text);
     } else if (!open && before) {
       const row = before.dates
         ? `[data-dates^="${before.dates.kind}"]`
         : `[data-edit="${before.form}"]`;
       const more = before.dates ? ["[data-more]"] : [];
-      const places = [before.from, row, ...more, "[data-edit]", ".basics input"];
+      const places = [
+        before.from,
+        row,
+        "[data-all-answers]",
+        ...more,
+        "[data-edit]",
+        ".basics input",
+      ];
       for (const place of places) {
         const element = document.querySelector<HTMLElement>(place);
         if (!element) continue;
@@ -203,7 +226,7 @@ export function Home() {
         break;
       }
     }
-  }, [open, editors]);
+  }, [open, editors, takeTyped]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
@@ -292,6 +315,7 @@ export function Home() {
       setMovedOn(movedOn);
       setBeganEmpty(beganEmpty);
       setStartView(seen);
+      setShowsAll(showsAll);
       setOpen(open);
       // Anything half typed since then goes.
       setVisit((visit) => visit + 1);
@@ -314,6 +338,12 @@ export function Home() {
     if (!document.querySelector(".editor")) focusOn(".start-over button");
   };
 
+  const showAll = () => {
+    flushSync(() => setShowsAll(true));
+    // The button they pressed is gone, so focus moves to the first answer it showed.
+    focusOn(".answers li:nth-child(3) button");
+  };
+
   const asksBasics = !movedOn || !hasState;
   const basics = asksBasics && !open && (
     <form
@@ -325,11 +355,16 @@ export function Home() {
       <Questions form="basics" ask={basicsIn} asking={asking} />
     </form>
   );
+  const given = LISTED.filter((form) => has(form, answers));
+  const count = 2 + given.length + datesRows(record).length;
+  // On phones they're at the end of the page, where there's room.
+  const isFull = isWide && count > MOST_LISTED;
+  const isShort = isFull && !showsAll;
   const listed = !asksBasics && (
     <section key="answers" className="answers">
       <h2 className="visually-hidden">Your pay</h2>
       <ul>
-        {(["salary", "state", ...LISTED.filter((f) => has(f, answers))] as Form[]).map((form) => (
+        {(["salary", "state", ...(isShort ? [] : given)] as Form[]).map((form) => (
           <li key={form}>
             <button
               type="button"
@@ -340,7 +375,15 @@ export function Home() {
             </button>
           </li>
         ))}
-        <DatesRows record={record} onOpen={openDates} />
+        {isShort ? (
+          <li>
+            <button type="button" data-all-answers aria-expanded={false} onClick={showAll}>
+              <b>Show {count - 2} more</b>
+            </button>
+          </li>
+        ) : (
+          <DatesRows record={record} onOpen={openDates} />
+        )}
       </ul>
     </section>
   );
@@ -357,6 +400,7 @@ export function Home() {
       tried={tried}
       // With the slider elsewhere, going back could be a rise or a fall.
       canGoBack={hasPriceGap && !price}
+      isBrief={isFull}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}
@@ -446,7 +490,7 @@ export function Home() {
                       : setOpen(null),
                 onTopic: (topic) => {
                   const from = `[data-topic="${topic}"]`;
-                  if (topic === "move" || topic === "earlier")
+                  if (topic === "start" || topic === "move" || topic === "earlier")
                     openDates(formFor(topic, record), from);
                   else edit(topic, from);
                 },

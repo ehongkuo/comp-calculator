@@ -3,7 +3,7 @@ import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { calculatePay } from "./compensation";
 import { paydays } from "./equity";
-import { fromPay, TAX_YEAR } from "./fromPay";
+import { fromPay, fromPayTaxYear, TAX_YEAR } from "./fromPay";
 
 // The made-up packages from docs/data-model.md, plus the choices a person can make.
 // Taxes here are for 2027. The ones worked out by hand are in "2027 taxes, by hand".
@@ -23,6 +23,8 @@ const salary = (yearly: number, start: string | null = null): Piece => ({
 });
 const grant = (amount: number, vesting: Step[], start: string | null = null): Piece => ({
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id: "grant",
   total: typed({ unit: "dollars", amount }),
   grantPrice: typed(50),
@@ -96,7 +98,6 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
 test("says which California figures are estimates", () => {
   const estimates = (what: Job, year = 1) =>
     translate(person(), what, year).assumptions.filter((a) => a.startsWith("california"));
-  const both = ["californiaTaxEstimated", "californiaWithholdingRateEstimated"];
   const stock = grant(50000, evenly(12, 12, 12));
   const bonus: Piece = {
     kind: "bonus",
@@ -104,24 +105,21 @@ test("says which California figures are estimates", () => {
     amount: typed({ unit: "percent", amount: 10 }),
     paidInMonth: null,
   };
-  expect(estimates(job("CA", [salary(180000)]))).toEqual(["californiaTaxEstimated"]);
-  expect(estimates(job("CA", [salary(180000), bonus]))).toEqual(both);
-  expect(estimates(job("CA", [salary(180000), stock]))).toEqual(both);
-  // The stock has all arrived by year 2.
-  expect(estimates(job("CA", [salary(180000), stock]), 2)).toEqual(["californiaTaxEstimated"]);
+  // What's withheld from bonuses and stock in 2027 is published. Only the yearly tax isn't.
+  for (const more of [[], [bonus], [stock]])
+    expect(estimates(job("CA", [salary(180000), ...more]))).toEqual(["californiaTaxEstimated"]);
   expect(estimates(job("TX", [salary(180000), bonus, stock]))).toEqual([]);
+  // A later calendar year keeps 2027's rate, and says so when something is withheld at it.
+  const in2028 = (...more: Piece[]) => {
+    const what = { ...job("CA", [salary(180000), ...more]), start: typed("2027-01-01") };
+    const later = fromPayTaxYear(person(), what, 2028);
+    return later.ok && later.assumptions.includes("californiaWithholdingRateEstimated");
+  };
+  expect(in2028()).toBe(false);
+  expect(in2028(bonus)).toBe(true);
   // Nothing is withheld from stock worth $0, or from a step where 0% vests.
-  expect(estimates(job("CA", [salary(180000), grant(0, evenly(12, 12, 12))]))).toEqual([
-    "californiaTaxEstimated",
-  ]);
-  const later = [
-    { monthsAfterStart: 12, percent: 0 },
-    { monthsAfterStart: 24, percent: 100 },
-  ];
-  expect(estimates(job("CA", [salary(180000), grant(50000, later)]))).toEqual([
-    "californiaTaxEstimated",
-  ]);
-  expect(estimates(job("CA", [salary(180000), grant(50000, later)]), 2)).toEqual(both);
+  expect(in2028(grant(0, evenly(24, 24, 24)))).toBe(false);
+  expect(in2028(grant(50000, evenly(12, 12, 12)))).toBe(true);
 });
 
 test("a year has 26 paychecks", () => {
@@ -211,6 +209,8 @@ describe("packages from the data model", () => {
   test("shares with no dollar amount", () => {
     const shares: Piece = {
       kind: "stockGrant",
+      everyMonths: null,
+      firstYearWaits: null,
       id: "shares",
       total: typed({ unit: "shares", amount: 1800 }),
       grantPrice: null,
