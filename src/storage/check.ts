@@ -74,6 +74,8 @@ const pieces: { [K in Piece["kind"]]: Check<Extract<Piece, { kind: K }>> } = {
     grantPrice: maybe(amount),
     start: date,
     vesting: steps,
+    everyMonths: maybe(value((x): x is number => [1, 3, 6, 12].includes(x as number))),
+    firstYearWaits: maybe(value(flag)),
   }),
   employerSavings: shape({
     kind: oneOf("employerSavings"),

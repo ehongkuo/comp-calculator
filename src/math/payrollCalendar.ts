@@ -64,6 +64,8 @@ export type EquityTax = {
   value: number;
   federal: number;
   state: number;
+  /** New York City's. Not in `state`. */
+  city: number;
   ss: number;
   medicare: number;
   sdi: number;
@@ -651,7 +653,8 @@ export function applyWithholding(
         date,
         value,
         federal: supplementalTax(value, t.rsuFederalRate),
-        state: onVest.state + onVest.city + value * localRate,
+        state: onVest.state + value * localRate,
+        city: onVest.city,
         ss: ssOn(value),
         medicare: medicareOn(value),
         sdi: settingsOn(date).state === "CA" ? value * sdiRate : contributions(value, date, false),

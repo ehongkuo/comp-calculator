@@ -6,7 +6,7 @@ import { expect, type Page, test } from "@playwright/test";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
 const failed = (page: Page) => page.getByRole("heading", { name: "That didn’t load" });
-const LATER = /\/(editors|explain)-[^/]*\.js$/;
+const LATER = /\/(editors|explain|monthView)-[^/]*\.js$/;
 
 const answer = async (page: Page) => {
   await page.getByLabel("Yearly salary").fill("150000");
@@ -25,7 +25,7 @@ test("the questions load before anyone presses one, and then work offline", asyn
   const loaded: string[] = [];
   page.on("requestfinished", (r) => LATER.test(r.url()) && loaded.push(r.url()));
   await page.goto("/");
-  await expect.poll(() => loaded.length).toBe(2);
+  await expect.poll(() => loaded.length).toBe(3);
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   await answer(page);

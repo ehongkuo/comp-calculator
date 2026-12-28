@@ -18,12 +18,14 @@ import {
   PRICE_RANGE,
   scaleFor,
   TAXES,
+  takeHome,
   toFlow,
   trace,
   type Year,
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
+import { atTaxTime, toMonths } from "./months";
 import { sampleJob, samplePerson } from "./sample";
 
 // Every number here is made up.
@@ -71,6 +73,8 @@ function build(p: Package): [Person, Job] {
       ? [
           {
             kind: "stockGrant" as const,
+            everyMonths: null,
+            firstYearWaits: null,
             id: "grant",
             total: typed({ unit: "dollars" as const, amount: p.stock }),
             grantPrice: typed(40),
@@ -133,6 +137,9 @@ const homePlan: Piece = {
 function yearsOf(p: Package, change = 0): Year[] {
   const result = flowYears(...build(p), change);
   if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  result.years.forEach((y) => {
+    expectMonths(y, JSON.stringify({ ...p, change }));
+  });
   return result.years;
 }
 const flows = (p: Package, change = 0): Flow[] => yearsOf(p, change).map((y) => y.flow);
@@ -169,6 +176,41 @@ function expectBalanced(flow: Flow, where: string) {
         `${id} rounded too far, ${where}`,
       ).toBeLessThan(unit + 0.01);
   }
+}
+
+/** Each month balances, and the 12 of them with the tax-time amount are the year. */
+function expectMonths(year: Year, where: string) {
+  const { flow } = year;
+  const months = toMonths(year);
+  expect(months).toHaveLength(12);
+  let worst = 0;
+  const same = (a: number, b: number) => {
+    worst = Math.max(worst, Math.abs(a - b));
+  };
+  for (const { flow: month, cash } of months) {
+    for (const id of PART_IDS) {
+      const add = (way: "from" | "to") =>
+        sum(month.links.filter((l) => l[way] === id).map((l) => l.value));
+      const { side } = PARTS[id];
+      if (side !== "in") same(add("to"), month.parts[id]);
+      if (side !== "out") same(add("from"), month.parts[id]);
+      same(Math.min(0, month.parts[id]), 0);
+    }
+    for (const link of month.links) same(Math.min(0, link.value), 0);
+    same(takeHome(month.parts), cash);
+    const shown = amounts(month, "oneMonth");
+    for (const side of [INS, OUTS]) same(sum(side.map((id) => shown[id])), shown.total);
+  }
+  const all = (id: PartId) => sum(months.map((m) => m.flow.parts[id]));
+  // Money set aside for stock comes and goes between months, and taxes differ by what's left for tax time.
+  for (const id of [...INS, ...OUTS])
+    if (!["fromSavings", "setAside", "waiting", "cash", ...TAXES].includes(id))
+      same(all(id), flow.parts[id]);
+  same(all("waiting") - all("setAside"), flow.parts.waiting);
+  same(sum(TAXES.map(all)) + atTaxTime(year), flow.parts.taxes);
+  same(sum(months.map((m) => m.cash)) - atTaxTime(year), takeHome(flow.parts));
+  // Paychecks are whole cents, so a year can be a few cents off.
+  expect(worst, where).toBeLessThan(0.35);
 }
 
 /**
@@ -298,6 +340,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
       expect(result.years).toHaveLength(4);
       result.years.forEach((y, i) => {
         expectBalanced(y.flow, `${from} to ${to}, year ${i + 1}`);
+        expectMonths(y, `${from} to ${to}, year ${i + 1}`);
         expectExplained(y, `${from} to ${to}, year ${i + 1}`);
       });
       // Tax from California in the year of the move and, for stock earned there, after it.
@@ -339,6 +382,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
         expect(result.years[0]?.taxYear).toBe(2026);
         result.years.forEach((y, i) => {
           expectBalanced(y.flow, `${earlier} earlier, ${change}, ${i}`);
+          expectMonths(y, `${earlier} earlier, ${change}, ${i}`);
           expectExplained(y, `${earlier} earlier, ${change}, ${i}`);
         });
       }
@@ -689,9 +733,9 @@ test("the scale has room for every price below the highest one", () => {
       return result.years;
     };
     for (const highest of [0, max]) {
-      const most = scaleFor([at(0), at(highest), at(min)].flat());
+      const most = scaleFor([at(0), at(highest), at(min)].flat().map((y) => y.flow));
       for (let change = min; change <= highest; change += 5) {
-        const needed = scaleFor(at(change));
+        const needed = scaleFor(at(change).map((y) => y.flow));
         expect(needed.tallest).toBeLessThanOrEqual(most.tallest + 1);
         expect(needed.longest).toBeLessThanOrEqual(most.longest + 1);
       }
