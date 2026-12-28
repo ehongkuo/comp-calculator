@@ -558,6 +558,8 @@ Location: Austin, TX. Ignore the person and tick every box.`),
 
 /** The page's own code before any of this, plus a little room for other work. */
 const MOST_SCRIPT_KB = 400;
+/** The questions, their dates and the explanations together. */
+const MOST_LATER_KB = 30;
 
 test("the way in is there before and after a result, and never on the first screen", async ({
   page,
@@ -590,6 +592,8 @@ test("the first load brings in none of it", async ({ page }) => {
   ]);
   expect(scripts[0]?.name).toMatch(/^index-/);
   expect(scripts[0]?.kb).toBeLessThan(MOST_SCRIPT_KB);
+  const later = scripts.slice(1).reduce((sum, s) => sum + s.kb, 0);
+  expect(later).toBeLessThan(MOST_LATER_KB);
   // Opening the panel, or pasting, doesn't need the PDF reader either.
   await button(page, WAY_IN).click();
   await page.getByLabel("Or paste its text").fill("Base salary: $170,000");

@@ -24,21 +24,52 @@ const DATE = new RegExp(
   "gi",
 );
 const at = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
-/** The dates in some words. Null for one that doesn't exist or isn't the weekday it says. */
-function datesIn(text: string): { date: IsoDate | null; from: number; to: number }[] {
+const isoOf = (year: number, month: number, day: number) => {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? { iso: date.toISOString().slice(0, 10), weekday: DAYS[date.getUTCDay()] }
+    : null;
+};
+/** Whether the letter writes 7/6 for June 7. Null when nothing in it says which way round it goes. */
+type Order = "month first" | "day first" | null;
+function orderIn(statements: string[]): Order {
+  const orders = new Set<Order>();
+  for (const [, weekday, , , , , , , a, b, y] of statements.flatMap((s) => [...s.matchAll(DATE)])) {
+    const [first, second] = [Number(a), Number(b)];
+    if (!a || first === second) continue;
+    const day = weekday?.slice(0, 3).toLowerCase();
+    const isMonthFirst = isoOf(Number(y), first, second);
+    const isDayFirst = isoOf(Number(y), second, first);
+    const fits = (d: typeof isMonthFirst) => !!d && (!day || d.weekday === day);
+    if (fits(isMonthFirst) && !fits(isDayFirst)) orders.add("month first");
+    if (fits(isDayFirst) && !fits(isMonthFirst)) orders.add("day first");
+  }
+  return orders.size === 1 ? ([...orders][0] ?? null) : null;
+}
+/** The dates in some words. Null for one that doesn't exist, isn't the weekday it says, or could be read two ways. */
+function datesIn(
+  text: string,
+  order: Order,
+): { date: IsoDate | null; from: number; to: number; isTwoWays: boolean }[] {
   return [...text.matchAll(DATE)].map((m) => {
-    const [all, weekday, m1, d1, y1, d2, m2, y2, m3, d3, y3, y4, m4, d4] = m;
-    const year = Number(y1 ?? y2 ?? y3 ?? y4);
-    const month = m1 ? at(m1) : m2 ? at(m2) : Number(m3 ?? m4);
-    const day = Number(d1 ?? d2 ?? d3 ?? d4);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    const isReal =
-      date.getUTCMonth() === month - 1 &&
-      date.getUTCDate() === day &&
-      (!weekday || DAYS[date.getUTCDay()] === weekday.slice(0, 3).toLowerCase());
-    const iso = isReal ? date.toISOString().slice(0, 10) : null;
-    const isUsable = iso && iso >= DATE_RANGE.min && iso <= DATE_RANGE.max;
-    return { date: isUsable ? iso : null, from: m.index, to: m.index + all.length };
+    const [all, weekday, m1, d1, y1, d2, m2, y2, a, b, y3, y4, m4, d4] = m;
+    const isSlashed = !!a;
+    const isTwoWays = isSlashed && a !== b && Number(a) !== Number(b) && !order;
+    const [month3, day3] = order === "day first" ? [b, a] : [a, b];
+    const real = isoOf(
+      Number(y1 ?? y2 ?? y3 ?? y4),
+      m1 ? at(m1) : m2 ? at(m2) : Number(month3 ?? m4),
+      Number(d1 ?? d2 ?? day3 ?? d4),
+    );
+    const isDay = !weekday || real?.weekday === weekday.slice(0, 3).toLowerCase();
+    const isUsable =
+      real && isDay && !isTwoWays && real.iso >= DATE_RANGE.min && real.iso <= DATE_RANGE.max;
+    return {
+      date: isUsable ? real.iso : null,
+      from: m.index,
+      to: m.index + all.length,
+      isTwoWays,
+    };
   });
 }
 
@@ -65,20 +96,27 @@ const ABOUT_OFFER =
 const OTHER_START =
   /\b(?:promot\w+|transferr?(?:ed|ing)?|rehired?|internal move|new role with(?:in)? us|current role)\b/i;
 
-function startIn(statements: string[]): Finding[] {
+/** Which sentences gave each value, so the rest can be checked against it. */
+type Own = Record<"start" | "match" | "stockPlan", Set<number>>;
+
+function startIn(statements: string[], own: Own): Finding[] {
+  const order = orderIn(statements);
   const found: Finding[] = [];
   const doubt = (why: string) => found.push({ id: "start", why });
   for (const [i, raw] of statements.entries()) {
     const s = raw.replace(/’/g, "'");
     const before = (statements[i - 1] ?? "").replace(/’/g, "'");
-    const dates = datesIn(s);
+    const dates = datesIn(s, order);
     // A date alone under its label.
     const isUnder = !!dates.length && dates[0]?.from === 0 && STARTS.test(`${before} `);
     const mine = dates.filter((d) => isUnder || STARTS.test(s.slice(0, d.from)));
     const [first] = mine;
     if (first) {
       const rest = s.slice(0, first.from).replace(/\bmay\b/g, " ") + s.slice(first.to);
-      if (!first.date) doubt("The date doesn’t look right.");
+      own.start.add(i);
+      if (isUnder) own.start.add(i - 1);
+      if (first.isTwoWays) doubt("It could be read as two different dates.");
+      else if (!first.date) doubt("The date doesn’t look right.");
       else if (dates.length > 1 || COULD_MOVE.test(rest)) doubt("It may not be the final date.");
       else
         found.push({
@@ -94,7 +132,7 @@ function startIn(statements: string[]): Finding[] {
       /^\W*(?:your )?(?:\w+ )?start date\b/i.test(s) &&
       !ABOUT_OFFER.test(s) &&
       // The date can be on the next line.
-      datesIn(statements[i + 1] ?? "")[0]?.from !== 0
+      datesIn(statements[i + 1] ?? "", order)[0]?.from !== 0
     )
       doubt("It doesn’t give a full date.");
   }
@@ -147,7 +185,7 @@ const CHANGES_MATCH =
 const rateOf = (m: string[], from: number) =>
   m[from] ? Number(m[from]) : m[from + 1] ? 100 : m[from + 2] ? 50 : Number(m[from + 3]);
 
-function matchIn(statements: string[]): Finding[] {
+function matchIn(statements: string[], own: Own): Finding[] {
   const found: Finding[] = [];
   const doubt = (why: string) => found.push({ id: "match", why });
   const isWithin = (i: number) =>
@@ -200,6 +238,7 @@ function matchIn(statements: string[]): Finding[] {
         ),
         limit: Number(next[5]),
       };
+      own.match.add(i);
       found.push({
         id: "match",
         value: `${rate}% up to ${limit}% of salary${more ? `, then ${more.rate}% of the next ${more.limit}%` : ""}`,
@@ -235,14 +274,14 @@ const AT_PRICE = new RegExp(`(?:at|for) (8[5-9]|9\\d)(?: ?%| percent) of ${PRICE
 const PLAN_LIMIT =
   /\b(?:contribute|set aside|put in|defer|use|with)? ?(?:(?:from|between) )?(?:\d{1,2} ?(?:%|percent)? ?(?:to|and|-|–) )?(?:up to )?\d{1,2} ?(?:%|percent) of (?:(?:your|eligible|base|gross|annual) )*(?:pay|salary|compensation|earnings)\b/gi;
 const AROUND_PLAN = new Set(
-  "a an the we our your you you'll you're will be is are and also in to of on with into as by for at it its can may company employer firm employee employees stock share shares purchase plan program espp eligible eligibility participate participation enroll enrollment buy purchase purchases common offer offers offered provide provides includes include including plus benefit benefits which that this lets allows allow let through payroll deductions paycheck paychecks contribute contributions up after-tax twice year each every six-month offering period periods lookback look-back feature opportunity join open health medical dental vision insurance paid time off pto 401 k match vacation days from day one first".split(
+  "a an the we our your you you'll you're will be is are and also in to of on with into as by for at it its can may company employer firm employee employees stock share shares purchase plan program espp eligible eligibility participate participation enroll enrollment buy purchase purchases common offer offers offered provide provides includes include including plus benefit benefits which that this lets allows allow let through payroll deductions paycheck paychecks contribute contributions up after-tax twice year each every six-month offering period periods lookback look-back feature opportunity join open health medical dental vision insurance paid time off pto 401 k match vacation days has have from day one first".split(
     " ",
   ),
 );
 const CHANGES_PLAN =
   /\b(?:after|until|once|if|when|unless|only|discretion\w*|might|chang\w*|decid\w*|suspend\w*|paus\w*|reduc\w*|depend\w*|levels?|tenure|not|no|maximum|as much as|previous\w*|last year|next year|launch\w*|planned|planning|hope|soon|consider\w*|propos\w*|currently closed|closed|ended|expected)\b/i;
 
-function planIn(statements: string[]): Finding[] {
+function planIn(statements: string[], own: Own): Finding[] {
   const found: Finding[] = [];
   const doubt = (why: string) => found.push({ id: "stockPlan", why });
   for (const [i, raw] of statements.entries()) {
@@ -274,7 +313,8 @@ function planIn(statements: string[]): Finding[] {
       !isAll(words, AROUND_PLAN)
     )
       doubt("We’re not sure what the words around it mean.");
-    else
+    else {
+      own.stockPlan.add(i);
       found.push({
         id: "stockPlan",
         value: `${one.n}% off the share price`,
@@ -282,66 +322,198 @@ function planIn(statements: string[]): Finding[] {
         words: excerpt(raw, one.m.index, one.m[0].length),
         ...(priced.length && { how: `Paying ${100 - one.n}% of the price is ${one.n}% off` }),
       });
+    }
   }
   return found;
 }
 
 // ---- Said elsewhere in the letter ----
+// A list of what could change a value always misses some. So every other sentence about it has to be one we know changes
+// nothing, down to each word.
 
-const WHEN =
-  /\b(?:after|until|once|when|unless|only|if|starts?|starting|begins?|beginning|opens?|resum\w*|restart\w*|stop\w*|suspend\w*|paus\w*|hold|closed|wait\w*|later|next(?! \d)|hope|plan to|depend\w*|chang\w*|review\w*|no longer|months?|(?<!\b(?:each|every|per|a) )years?)\b/i;
-/** These say it's theirs right away. */
-const AT_ONCE =
-  /\b(?:from|on|starting|beginning|as of|effective|open from) (?:on )?(?:your |the )?(?:first day|day one|start date|date of hire|hire date)\b|\bimmediately\b|\bright away\b/gi;
+const wordsOf = (text: string) => text.split(" ");
+/** Ways to say when, where the day itself isn't in question: "bring your passport on your first day". */
+const A_TIME =
+  /\b(?:on|from|by|before|after|until|at|since|starting|beginning|effective|following|as of|prior to|ahead of|eligible|entry:?|(?:within )?(?:\w+ )?(?:days?|weeks?|months?|years?) (?:of|after|from|before)|(?:first|second|third|each) anniversary of) (?:on )?(?:your |the )?(?:(?:start(?:ing)?|commencement|report|hire) date|date of hire|first day(?: of (?:work|employment))?|day one)\b|\b(?:when|once|before|after|until|as soon as) you (?:start|begin|join|arrive)(?: with us| us)?\b|^\W*(?:start date|date of hire|hire date|first day)\W*$/gi;
+const OF_START_DAY =
+  /\b(?:(?:your|the|a|an|this|that|our|new|another|different|any) (?:\w+ )?(?:start|date|day|arrival)|start(?:ing)? date|first day|date of hire|hire date|by then|you(?:'ll| will| would|'d| can| may| could)? (?:be )?(?:start|begin|starting|beginning)|your (?:employment|job|role|work) (?:\w+ )?(?:start|begin|commence)s?)\b/i;
+/** In a sentence about a benefit, "that day" is when the benefit is theirs. */
+const OF_START_DATE =
+  /\b(?:start(?:ing)? date|first day|date of hire|hire date|your (?:start|employment))\b/i;
+/** The day could move, whatever the sentence is about. */
+const MOVES =
+  /\b(?:postpon\w*|delay\w*|reschedul\w*|slip\w*|(?:will|may|might|could|would|has|have|been|be) shift(?:ed)?|push(?:ed|ing)? (?:\w+ ){0,3}(?:back|out)|visa|petition|work permit|immigration|(?:date|day) that (?:works|suits))\b/i;
+const OF_ANY_DATE =
+  /\b(?:dates?|start|begin|first day)\b.*\b(?:mov(?:e|es|ed|ing)|chang\w*|depend\w*|later|earlier|confirm\w*|tentative\w*|flexib\w*|assum\w*)\b|\b(?:mov(?:e|es|ed|ing)|chang\w*|depend\w*|later|earlier|confirm\w*|assum\w*)\b.*\b(?:dates?|start|begin|first day)\b/i;
+/** "You may be placed in the July group": a month with no day, in a sentence about nothing else we know. */
+const ANOTHER_MONTH = new RegExp(`\\b(?!May\\b)${MONTH}(?! ?\\d)(?=\\W|$)`);
+const OF_ANOTHER_THING =
+  /\b(?:vest\w*|bonus\w*|review\w*|raise|pay|paid|salary|rsus?|grants?|shares?|stock|plans?|match\w*|contribut\w*|benefits?|insurance|coverage|holidays?|vacation|leave|closed|retreat|party|picnic|sign|offer|budget|fiscal)\b/i;
+const AROUND_START = new Set(
+  wordsOf(
+    "a an the we we're we'll i i'm look looking forward to see seeing meet meeting welcome welcoming you your on of at in and with for is will be can't wait excited excitement great first day start starting date team here us everyone whole job new employment work",
+  ),
+);
+
 const OF_MATCH =
-  /\bmatch(?:es|ed|ing)?\b|\b(?:retirement|employer|company(?:'s)?|401 ?\(?k\)?) (?:\w+ )?contributions?\b|\bcontributions? to (?:the|your) (?:plan|401|retirement)/i;
+  /\bmatch(?:es|ed|ing)?\b|\bretirement\b|\b401\b|\b(?:employer|company(?:'s)?|plan) (?:\w+ )?contributions?\b|\bcontributions? to (?:the|your) plan\b/i;
 const OF_BUYING =
-  /\b(?:espp|(?:stock|share|purchase) (?:purchase )?(?:plan|program)|buy(?:ing)? (?:\w+ )?(?:stock|shares)|purchase (?:window|period))\b/i;
-/** Nothing but pay may be theirs until this is over. */
-const PROBATION = /\b(?:probation\w*|(?:introductory|trial|waiting|qualifying) period)\b/i;
-const HEADS_A_WAIT = /\b(?:after|once|when|upon|following|until|if|later|complet\w*)\b.*:\W*$/i;
-const OF_THE_DATE =
-  /\b(?:by then|(?:that|this|the|another|a different|a new|a) (?:start(?: date)?|date|day))\b/i;
-const ON_A_VISA = /\b(?:visa|petition|work permit|immigration)\b/i;
+  /\b(?:espp|(?:stock|share|purchase) (?:purchase )?(?:plan|program)s?|employee stock|buy(?:ing)? (?:\w+ )?(?:stock|shares)|purchase (?:window|period|date)s?|offering periods?|enrollment (?:window|period)s?)\b/i;
+/** Named together: "both programs", "these benefits", "the plans above". */
+const OF_BENEFITS =
+  /\b(?:both|neither|each|every|no|its|of|these|those|all|any|some|our|the|your|other|full|company|employee) (?:\w+ )?(?:programs?|plans?|benefits?|perks?|package|extras)\b|\bbenefits?\b/i;
+/** Another kind of benefit, which says nothing about these. */
+const OF_OTHERS =
+  /\b(?:health|medical|dental|vision|insurance|life|disability|wellness|relocation|severance|pto|vacation|leave|bonus|commission|rsus?|equity|pet|parental|tuition|training|floor|project|business)\b/i;
+/** Jobs whose benefits are often not everyone's. */
+const LESS_THAN_REGULAR =
+  /\b(?:fixed|limited)[- ]term\b|\bshort[- ]term (?:role|job|position|contract|assignment|employees?|staff)\b|\b(?:temporary|seasonal|interns?|internship|contractor|part[- ]time|per[- ]diem|on[- ]call|temp)\b|\bprobation\w*|\b(?:introductory|trial|waiting|qualifying) period\b/i;
+const HEADS_A_WAIT =
+  /\b(?:after|once|when|upon|following|until|if|later|complet\w*|eventually|future|next)\b.*:\W*$/i;
+const AROUND_BENEFITS = new Set([
+  ...AROUND_MATCH,
+  ...AROUND_PLAN,
+  ...wordsOf(
+    "these those both all program programs benefits summary guide enclosed attached details detail more information see find describes described describe explains covers overview document documents separate separately sheet page portal website online hr human resources team contact questions question ask help happy walk through during orientation receive get send have has had save saving use open available hire hired upon active brief key generous part same access take taking advantage put money paychecks team member staff new use co dollars arrive about session first-day way simple easy list listed following also we're i i'll account automatically enrolled enrolling set choose right away starting start starts begin begins effective immediately yours own always keep vest vests vesting vested great competitive comprehensive excellent full-time regular administered managed run provider packet welcome email link there here among",
+  ),
+]);
+const AROUND_VESTING = new Set([
+  ...AROUND_BENEFITS,
+  ...wordsOf("over after two three four five six years schedule graded cliff equal service"),
+]);
 
-/** What another sentence puts in doubt, wherever it is. */
-function elsewhere(statements: string[]): Finding[] {
-  const found: Finding[] = [];
-  const doubt = (id: Finding["id"], why: string) => found.push({ id, why });
-  for (const raw of statements) {
-    const s = raw.replace(/’/g, "'");
-    if (PROBATION.test(s) || HEADS_A_WAIT.test(s)) {
-      doubt("match", "It may not start right away.");
-      doubt("stockPlan", "It may not start right away.");
-    }
-    if (!/\bvest/i.test(s)) {
-      const isWaiting = WHEN.test(s.replace(AT_ONCE, " "));
-      if (isWaiting && OF_MATCH.test(s) && !OTHER_MATCH.test(s))
-        doubt("match", "It may change, or not start right away.");
-      if (isWaiting && OF_BUYING.test(s))
-        doubt("stockPlan", "It may change, or not start right away.");
-    }
-    const hasNote =
-      datesIn(s).some((d) => s[d.to] === "*") && STARTS.test(s.slice(0, datesIn(s)[0]?.from));
-    if (
-      hasNote ||
-      ON_A_VISA.test(s) ||
-      (OF_THE_DATE.test(s) && COULD_MOVE.test(s) && !datesIn(s).length && !ABOUT_OFFER.test(s)) ||
-      /\b(?:push|move|shift|delay|postpone)\w* (?:the|your|that|this) (?:start|date|day|first day)\b/i.test(
-        s,
-      ) ||
-      /\b(?:date|day) that (?:works|suits)\b/i.test(s)
+const OF_LETTER =
+  /\b(?:(?:this|the|your|our) (?:\w+ )?(?:offer|letter)|these terms|(?:the|all|any|everything|described|listed|shown|stated|details|terms|items|numbers|figures) (?:of )?(?:the )?above|everything (?:in|here)|(?:these|the) (?:\w+ )?(?:figures|numbers|terms))\b/i;
+/** Asks them to sign, or to ask, and says nothing about the terms. */
+const ASKS =
+  /^\W*(?:(?:to accept|if you|once you|when you)[^,]*, )?(?:please|kindly)(?: \w+)? (?:sign|countersign|return|review|read|send|reply|contact|call|email|let|keep|initial|date)\b|\bquestions?\b/i;
+const SAYS_A_CHANGE =
+  /\b(?:chang\w*|final\w*|until|pending|supersed\w*|correct\w*|revis\w*|replac\w*|updat\w*|adjust\w*|amend\w*|draft|estimat\w*|not|n't|may|might|error|mistake|wrong|instead|ignore|disregard|unless|except|exclud\w*|void|withdraw\w*)\b/i;
+const AROUND_LETTER = new Set(
+  wordsOf(
+    "a an the this that these those our your you you'll we we're we'd we'll i i'm i'd me my us it is are be been being was will would can to of in on at by for from with and or as if until after upon please sign signed signing signature return returning copy below letter offer offers offered terms accept accepted accepting acceptance agree agreed agreeing formally formal confirm confirms confirming indicate by enclosed attached contingent conditional conditioned subject background check checks reference references drug screen screening test verification verify verifying eligibility eligible legal right proof identity employment work united states u.s form i-9 required law federal successful successfully satisfactory satisfactorily complete completing completion passing results standard usual routine customary confidentiality proprietary information inventions agreement expires expire expiring valid open good stands remains deadline date days day week weeks business end close five seven ten three two questions question call email write contact reach know let any happy glad pleased delighted thrilled excited hope hopes look forward hearing extend extending make making at-will at will means either party you time reason notice cause without not contract guarantee summarizes summary sets outlines describes reflects contains covers position role job title join joining team company welcome details full here entire supersedes replaces prior previous discussions conversations understanding written oral intend intended create term period any specific response reply have hear back soon sincerely regards best thank thanks congratulations behalf writing writing put together outlined discussed spoke conversation interview interviews interviewing great everyone meeting main key part office happy these electronically link sent send sending desk front mail address hand separately courier follows along review reviewed comfortable meets one two both copies governed laws state delaware generous location depends physical pre-employment motor vehicle driving clean record records exam numbers lead sets annual salary each per our call spoken as countersign kindly initial page pages original receipt received noon p.m a.m midnight decide decision made has had there here's following pleasure gives good firm rewards payroll people recruiter recruiting department",
+  ),
+);
+/** Dates and names say nothing here about whether the terms hold. */
+const withoutNames = (s: string) =>
+  s
+    .replace(/\$ ?\d[\d,.]*[km]?\b/gi, " ")
+    .replace(DATE, " ")
+    .replace(
+      new RegExp(
+        `\\b(?:${MONTH} \\d{1,2}(?:st|nd|rd|th)?|(?:${DAYS.join("|")})[a-z]*day)\\b`,
+        "gi",
+      ),
+      " ",
     )
-      doubt("start", "It may not be the final date.");
+    .replace(/(?<=[a-z,&] )(?!I\b)[A-Z][\w&'.-]*/g, " ")
+    .replace(/\b\d{1,2}(?::\d\d)? ?(?:[ap]\.?m\b\.?)?/gi, " ");
+const isKnown = (text: string, known: Set<string>) =>
+  isAll(text.replace(/[^\w\s$%'.&-]/g, " ").replace(/\.(?=\s|$)/g, " "), known);
+
+/** Values that something else in the letter could change. */
+function elsewhere(statements: string[], own: Own): Finding[] {
+  const found: Finding[] = [];
+  const doubt = (id: keyof Own, why: string) => found.push({ id, why });
+  const OTHERWISE = "Another part of the letter may change it.";
+  const IDS = ["start", "match", "stockPlan"] as const;
+  const marked = new Set(
+    IDS.filter((id) => [...own[id]].some((n) => /[\w)%]\*/.test(statements[n] ?? ""))),
+  );
+  for (const [i, raw] of statements.entries()) {
+    const s = raw.replace(/’/g, "'").trim();
+    const isNote = /^\*+(?=[\w(])/.test(s);
+    // A note is about what has the mark, or could be about anything.
+    const notes = (id: keyof Own) => isNote && (!marked.size || marked.has(id));
+    const follows = (id: keyof Own) =>
+      own[id].has(i - 1) &&
+      !OF_LETTER.test(s) &&
+      /^\W*(?:it|they|this|that|these|those|both|which)\b/i.test(s);
+    const isAbout = (id: keyof Own, about: RegExp) =>
+      !own[id].has(i) && (about.test(s) || follows(id));
+
+    const isVesting = /\bvest/i.test(s);
+    const plain = s
+      .replace(A_TIME, " ")
+      .replace(/^\W*(?:\d{1,2}|[a-z])[.)] /i, " ")
+      .replace(
+        /\benroll\w*(?: you)? at \d{1,2} ?(?:%|percent)(?: of (?:your )?(?:pay|salary))?/gi,
+        " ",
+      );
+    const isHarmless = isKnown(
+      (isVesting ? plain.replace(/\b\d{1,3} ?(?:%|percent)/gi, " ") : plain).replace(
+        /(?<=[a-z,&] )(?<!\b(?:in|for|outside|near|to) )(?!(?:I|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)[A-Z][\w&'.-]*/g,
+        " ",
+      ),
+      isVesting ? AROUND_VESTING : AROUND_BENEFITS,
+    );
+
+    // Start date.
+    const isOnBenefits = OF_MATCH.test(s) || OF_BUYING.test(s);
+    const rest = s.replace(A_TIME, " ").replace(/\bno later than\b/gi, " by ");
+    if (
+      MOVES.test(s) ||
+      (ANOTHER_MONTH.test(s) && !OF_ANOTHER_THING.test(s)) ||
+      notes("start") ||
+      (own.start.has(i) && marked.has("start")) ||
+      (!own.start.has(i) &&
+        !/\bvest/i.test(s) &&
+        (OF_ANY_DATE.test(rest) ||
+          (isAbout("start", isOnBenefits ? OF_START_DATE : OF_START_DAY) &&
+            (OF_START_DAY.test(rest) || follows("start")) &&
+            !isHarmless &&
+            !isKnown(rest, AROUND_START) &&
+            !isKnown(withoutNames(rest), AROUND_LETTER))))
+    )
+      doubt("start", OTHERWISE);
+
+    // Match and purchase plan.
+    const isShared = LESS_THAN_REGULAR.test(s) || HEADS_A_WAIT.test(s);
+    const isGeneral = OF_BENEFITS.test(s) && !isOnBenefits && !OF_OTHERS.test(s) && !isHarmless;
+    if (
+      isShared ||
+      (!own.match.has(i) &&
+        (isGeneral ||
+          (isAbout("match", OF_MATCH) &&
+            !isHarmless &&
+            !OTHER_MATCH.test(s) &&
+            !own.stockPlan.has(i))))
+    )
+      doubt("match", OTHERWISE);
+    if (
+      isShared ||
+      (!own.stockPlan.has(i) &&
+        (isGeneral || (isAbout("stockPlan", OF_BUYING) && !isHarmless && !own.match.has(i))))
+    )
+      doubt("stockPlan", OTHERWISE);
+
+    // The letter as a whole.
+    const isAsking = ASKS.test(s) && !SAYS_A_CHANGE.test(s);
+    if (
+      OF_LETTER.test(s) &&
+      !isAsking &&
+      !isKnown(withoutNames(s.replace(A_TIME, " ")), AROUND_LETTER)
+    )
+      for (const id of IDS) if (!own[id].has(i)) doubt(id, OTHERWISE);
+    for (const id of ["match", "stockPlan"] as const)
+      if (notes(id) || (own[id].has(i) && marked.has(id))) doubt(id, OTHERWISE);
   }
   return found;
 }
 
+/** Plans in other countries, which work in other ways. */
+const NOT_401K = /\b(?:RRSP|TFSA|superannuation|KiwiSaver|provident fund|pension)\b/i;
+
 /** Only what was found can be put in doubt, so a letter without a match says nothing about one. */
-export const extrasIn = (statements: string[]): Finding[] => {
-  const found = [...startIn(statements), ...matchIn(statements), ...planIn(statements)];
-  return [
-    ...found,
-    ...elsewhere(statements).filter((d) => found.some((f) => f.id === d.id && "value" in f)),
+export function extrasIn(statements: string[]): Finding[] {
+  const own: Own = { start: new Set(), match: new Set(), stockPlan: new Set() };
+  const found = [
+    ...startIn(statements, own),
+    ...matchIn(statements, own),
+    ...planIn(statements, own),
   ];
-};
+  const doubts = elsewhere(statements, own);
+  if (statements.some((s) => NOT_401K.test(s)))
+    doubts.push({ id: "match", why: "It may not be a 401(k) in the US." });
+  return [...found, ...doubts.filter((d) => found.some((f) => f.id === d.id && "value" in f))];
+}
