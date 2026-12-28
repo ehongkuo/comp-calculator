@@ -177,16 +177,50 @@ test("half a date typed early isn't put in the field", async ({ page }) => {
   await expect(field).toBeFocused();
 });
 
-test("typing early for a bonus, a start date or when stock arrives does no harm", async ({
-  page,
-}) => {
+// Anything but plain typing might mean another field. Then nothing goes in, rather than part of it or two answers in one.
+for (const [name, press] of [
+  ["Tab", (page: Page) => page.keyboard.press("Tab")],
+  ["a click on the page", (page: Page) => page.locator("h1").click()],
+  ["selecting it all", (page: Page) => page.keyboard.press("ControlOrMeta+a")],
+  ["an arrow", (page: Page) => page.keyboard.press("ArrowLeft")],
+  ["Delete", (page: Page) => page.keyboard.press("Delete")],
+  ["Enter", (page: Page) => page.keyboard.press("Enter")],
+  ["a space", (page: Page) => page.keyboard.press("Space")],
+] as const)
+  test(`after ${name}, nothing typed early is used, before or after it loads`, async ({ page }) => {
+    const release = await openLate(page, () => button(page, "Add stock").press("Enter"));
+    await page.keyboard.type("40");
+    await press(page);
+    await page.keyboard.type("5");
+    release();
+    const field = page.getByLabel(STOCK, { exact: true });
+    await expect(field).toBeVisible();
+    await expect(page.locator("#editor-title")).toBeFocused();
+    await page.keyboard.type("5");
+    await expect(field).toHaveValue("");
+    // The heading comes just before the field, so it's one Tab away.
+    await page.keyboard.press("Tab");
+    await expect(field).toBeFocused();
+    await page.keyboard.type("55k");
+    await expect(field).toHaveValue("55k");
+  });
+
+test("Shift is part of plain typing", async ({ page }) => {
+  const release = await openLate(page, () => button(page, "Add stock").press("Enter"));
+  await page.keyboard.press("Shift+$");
+  await page.keyboard.type("90");
+  release();
+  await expect(page.getByLabel(STOCK, { exact: true })).toHaveValue("$90");
+});
+
+/** With stock saved, starts over with only the questions held back. The guesses about dates are listed by month. */
+const withStock = async (page: Page) => {
   await enter(page);
   await button(page, "Add stock").click();
   await page.getByLabel(STOCK, { exact: true }).fill("200000");
   await button(page, "Done").click();
   await expect(page.locator(".editor")).toHaveCount(0);
-  /** Starts over with only the questions held back, since the guesses about dates are only listed by month. */
-  const early = async (open: () => Promise<void>, typing: string) => {
+  return async (open: () => Promise<void>, ...typing: string[]) => {
     let release = () => {};
     const held = new Promise<void>((go) => {
       release = go;
@@ -199,10 +233,37 @@ test("typing early for a bonus, a start date or when stock arrives does no harm"
     await page.reload();
     await open();
     await expect(page.getByRole("heading", { name: "One moment…" })).toBeFocused();
-    await page.keyboard.type(typing);
+    const [first = "", ...rest] = typing;
+    await page.keyboard.type(first);
+    if (rest.length) await page.keyboard.press("Tab");
     release();
     await expect(page.getByRole("heading", { name: "One moment…" })).toHaveCount(0);
+    for (const next of rest) await page.keyboard.type(next);
   };
+};
+
+test("two share prices typed early never join into one", async ({ page }) => {
+  const early = await withStock(page);
+  const saved = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  const before = await saved();
+  await early(() => page.locator("[data-type-price]").press("Enter"), "180", "120");
+  const today = page.getByLabel("Share price today", { exact: true });
+  const granted = page.getByLabel("Share price when it was granted", { exact: true });
+  await expect(today).toHaveValue("");
+  await expect(granted).toHaveValue("");
+  expect(await saved()).toBe(before);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("180");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("120");
+  await expect(today).toHaveValue("180");
+  await expect(granted).toHaveValue("120");
+});
+
+test("typing early for a bonus, a start date or when stock arrives does no harm", async ({
+  page,
+}) => {
+  const early = await withStock(page);
   const guess = (topic: string) => async () => {
     await button(page, "Each month").click();
     const asked = page.locator(`[data-topic="${topic}"]`);
@@ -219,17 +280,25 @@ test("typing early for a bonus, a start date or when stock arrives does no harm"
   await expect(title).toHaveText("When stock arrives");
   await expect(title).toBeFocused();
   await expect(unsure).toHaveCount(2);
+  await early(guess("stockDates"), "3", "6");
+  await expect(title).toBeFocused();
+  await expect(unsure).toHaveCount(2);
 
   await early(guess("start"), "06");
   await expect(title).toBeFocused();
   await expect(page.getByLabel("Date this job starts")).toHaveValue("");
 
   // The amount goes in the amount, not in the month below it.
-  await early(async () => {
+  const bonus = page.getByLabel("Yearly bonus", { exact: true });
+  const addBonus = async () => {
     await button(page, "Add something else").click();
     await button(page, "Bonus").press("Enter");
-  }, "12");
-  await expect(page.getByLabel("Yearly bonus", { exact: true })).toHaveValue("12");
+  };
+  await early(addBonus, "1", "2");
+  await expect(bonus).toHaveValue("");
+  await expect(unsure).toHaveCount(1);
+  await early(addBonus, "12");
+  await expect(bonus).toHaveValue("12");
   await expect(unsure).toHaveCount(1);
 });
 

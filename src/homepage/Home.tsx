@@ -175,12 +175,13 @@ export function Home() {
   const heading = useRef<HTMLHeadingElement>(null);
   const lastOpen = useRef<Open | null>(null);
   const lastEditors = useRef(editors);
-  const typedEarly = useTypedEarly(open, open != null && !editors && !hasFailed, heading);
+  const takeTyped = useTypedEarly(open, open != null && !editors && !hasFailed, heading);
   useLayoutEffect(() => {
     const before = lastOpen.current;
     const isNewlyLoaded = editors !== lastEditors.current;
     lastOpen.current = open;
     lastEditors.current = editors;
+    const early = takeTyped();
     // Focus on what stood in for the questions went with it. Anywhere else, they've moved on, so it stays there.
     const hasMovedOn = open === before && document.activeElement !== document.body;
     if (open && (open !== before || (isNewlyLoaded && !hasMovedOn))) {
@@ -191,9 +192,10 @@ export function Home() {
       );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
-      const text = isNewlyLoaded ? typedEarly.current : "";
-      // Part of a date is no use, so if they've begun one they start it again.
-      const canType = !text || first?.type === "text";
+      const text = open === before ? early : "";
+      // Part of a date is no use, so if they've begun one they start it again. If what they typed was dropped, they may
+      // still be typing, and the rest mustn't land in the field either.
+      const canType = text === "" || (text != null && first?.type === "text");
       ((canType && first) || heading.current)?.focus({ preventScroll: true });
       if (canType) first?.select?.();
       if (first && canType && text) typeInto(first, text);
@@ -212,7 +214,7 @@ export function Home() {
         break;
       }
     }
-  }, [open, editors, typedEarly]);
+  }, [open, editors, takeTyped]);
 
   // On phones the questions cover the bottom of the screen. Keep what they change above them, and scroll anything
   // Tab reaches out from behind them. The panel grows when its explanation, a hint or an error appears.
