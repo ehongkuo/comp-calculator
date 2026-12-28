@@ -586,6 +586,7 @@ test("the first load brings in none of it", async ({ page }) => {
     "editors",
     "explain",
     "index",
+    "monthView",
   ]);
   expect(scripts[0]?.name).toMatch(/^index-/);
   expect(scripts[0]?.kb).toBeLessThan(MOST_SCRIPT_KB);

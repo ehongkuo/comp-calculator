@@ -20,6 +20,8 @@ const place = (state: string, rate: number | null, start: string | null): Place 
 const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), start: null };
 const grant = (id: string, price: number | null, year = 1): Piece => ({
   kind: "stockGrant",
+  everyMonths: null,
+  firstYearWaits: null,
   id,
   total: typed({ unit: "dollars", amount: 60000 }),
   grantPrice: price == null ? null : typed(price),
@@ -186,13 +188,14 @@ describe("a move's other guesses are on screen", () => {
 });
 
 describe("California's estimated tax is labeled", () => {
-  const who = (sale: "sellForTax" | "sellAll" | "keepAll") =>
-    choosing({ whenSharesVest: typed(sale) }, { filing: typed("single"), age: typed(30) });
+  const who = choosing(
+    { whenSharesVest: typed("sellForTax") },
+    { filing: typed("single"), age: typed(30) },
+  );
   const brackets = `California’s ${TAX_YEAR} tax brackets rise with inflation`;
-  const withheld = `California withholds tax from stock at its ${TAX_YEAR - 1} rate`;
-  const see = (what: Job, sale: "sellForTax" | "sellAll" | "keepAll" = "sellForTax") => {
-    const year = yearsOf(who(sale), what)[0] as Year;
-    return { text: assumedIn(year, what, who(sale)), marks: marked(year, what, who(sale)), year };
+  const see = (what: Job) => {
+    const year = yearsOf(who, what)[0] as Year;
+    return { text: assumedIn(year, what, who), marks: marked(year, what, who), year };
   };
   test("beside the state tax and the total, but not the federal tax", () => {
     const { text, marks, year } = see(job());
@@ -200,20 +203,10 @@ describe("California's estimated tax is labeled", () => {
     expect([...marks].sort()).toEqual(["state", "taxes"]);
     expect(notes(job(), year).join()).toContain("We raised its latest ones for inflation.");
   });
-  test("and beside the stock kept, only when shares are sold for tax", () => {
-    const stock = job({ pay: [salary, grant("a", 40)] });
-    expect(see(stock).text).toContain(withheld);
-    expect(see(stock).marks).toContain("stock");
-    for (const sale of ["sellAll", "keepAll"] as const)
-      expect(see(stock, sale).text).not.toContain(withheld);
-    // A bonus is withheld from too, but nothing shown here depends on it.
-    const bonus: Piece = {
-      kind: "bonus",
-      id: "bonus",
-      amount: typed({ unit: "percent", amount: 10 }),
-      paidInMonth: null,
-    };
-    expect(see(job({ pay: [salary, bonus] })).text).not.toContain(withheld);
+  test("and not beside stock, since the rate withheld from it is published", () => {
+    const { text, marks } = see(job({ pay: [salary, grant("a", 40)] }));
+    expect(text).not.toContain("withholds tax from stock");
+    expect(marks).not.toContain("stock");
   });
   test("and nowhere else", () => {
     const texas = job({ places: [place("TX", null, null)], pay: [salary, grant("a", 40)] });
@@ -598,6 +591,8 @@ describe("when a move makes the day something is paid matter", () => {
   };
   const stock = (months: number[], amount = 250000): Piece => ({
     kind: "stockGrant",
+    everyMonths: null,
+    firstYearWaits: null,
     id: "stock",
     total: typed({ unit: "dollars", amount }),
     grantPrice: null,
@@ -611,7 +606,9 @@ describe("when a move makes the day something is paid matter", () => {
   const moving = (pay: Piece[], places: Place[], start = "2026-09-01") =>
     job({ start: typed(start), places, pay: [salary, ...pay] });
   const timed = (what: Job, year: Year | undefined, who = person) =>
-    guesses(who, what, year as Year).flatMap((g) => (g.asks && !g.asks.topic ? [g.text] : []));
+    guesses(who, what, year as Year).flatMap((g) =>
+      g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.text] : [],
+    );
   const BONUS = "your bonus is paid at the start of March";
   const AT_END = "all of this year’s stock arrives at the end of the year";
 
@@ -645,6 +642,43 @@ describe("when a move makes the day something is paid matter", () => {
     };
     expect(tax([12])).toEqual([27290, AT_END]);
     expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
+  });
+  test("once they say the first year's stock all waits, how often it arrives isn't a guess that year", () => {
+    const grant = { ...stock([12, 15, 18, 21, 24]), firstYearWaits: typed(true) } as Piece;
+    const what = moving(
+      [grant],
+      [place("TX", null, null), city("2026-12-02"), place("TX", null, "2027-06-10")],
+      "2026-01-01",
+    );
+    const [first, second] = yearsOf(person, what);
+    expect(timed(what, first)).toEqual([]);
+    expect(notes(what, first as Year).join()).not.toContain("We assume all of this year");
+    // The next year it is.
+    expect(second?.stockArrives).toBe("every3Months");
+  });
+  test("a bonus left out of the year they start is said, and asked about", () => {
+    const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });
+    const moves = [place("CA", null, null), city("2026-11-10")];
+    const LEFT_OUT = "your bonus is paid at the start of March, so none is in 2026";
+    for (const places of [moves, moves.slice(0, 1)]) {
+      const what = moving([bonus], places, "2026-06-01");
+      const [calendar, one] = yearsOf(who, what) as [Year, Year];
+      expect(calendar.isCalendar).toBe(true);
+      expect(calendar.flow.parts.bonus).toBe(0);
+      expect(timed(what, calendar, who)).toEqual([LEFT_OUT]);
+      expect(notes(what, calendar)).toContain(
+        "We assume your bonus is paid at the start of March, so none is counted in 2026.",
+      );
+      expect(notes(what, one).join()).not.toContain("so none is counted");
+    }
+    const has = (pay: Piece[], start: string) => {
+      const what = moving(pay, moves.slice(0, 1), start);
+      return timed(what, yearsOf(who, what)[0], who);
+    };
+    // They've said, there's no bonus, or no month could bring one that year.
+    expect(has([{ ...bonus, paidInMonth: typed(3) } as Piece], "2026-06-01")).toEqual([]);
+    expect(has([], "2026-06-01")).toEqual([]);
+    expect(has([bonus], "2026-12-01")).toEqual([]);
   });
   test("nothing is added without a move that changes the tax", () => {
     const pay = [bonus, stock([12])];
