@@ -1,4 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { flowYears } from "../flow/flow";
+import { toMonths } from "../flow/months";
+import { guesses, notes } from "../flow/words";
 import { calculatePay } from "../math/compensation";
 import { fromPay, fromPayTaxYear } from "../math/fromPay";
 import type { PayRecord } from "../model/pay";
@@ -223,5 +226,124 @@ describe("a move to where they already are, once the first state changes", () =>
     const record = save(moved(), NEW_MOVE, { state: "TX", date: "2027-06-15" });
     const back = save(record, NEW_MOVE, { state: "WA", date: "2027-08-15" });
     expect(readDates(back).moves.map((p) => p.state.value)).toEqual(["WA", "TX", "WA"]);
+  });
+});
+
+describe("the dates of a bonus and stock decide which state taxes them", () => {
+  type Said = Partial<ReturnType<typeof read>>;
+  const say = (record: PayRecord, form: "bonus" | "stock", changes: Said) =>
+    write(record, form, { ...read(record), ...changes });
+  /** A move from Texas to New York City. */
+  const toCity = (record: PayRecord, start: string, date: string) =>
+    save(record, NEW_MOVE, { start, state: "NY", city: "yes", date });
+  const yearsIn = (record: PayRecord) => {
+    const [job] = record.jobs;
+    if (!job) throw new Error("There's a job");
+    const result = flowYears(record.person, job);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    return result.years.map((year) => ({
+      name: year.isCalendar ? year.taxYear : "job year",
+      tax: Math.round(year.flow.parts.state + year.flow.parts.city),
+      asks: guesses(record.person, job, year).flatMap((g) =>
+        g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.asks.topic] : [],
+      ),
+      notes: notes(job, year).join(" "),
+      moves: year.datesMatter,
+    }));
+  };
+
+  test("first-year stock before a move isn't taxed after it", () => {
+    // $250,000 a year. At the year's end, all of it arrives in New York City. Every 3 months, only the last quarter does.
+    const stock = say(base("TX"), "stock", { stock: 1000000 });
+    const record = toCity(stock, "2026-01-01", "2026-12-02");
+    expect(yearsIn(record)[0]).toMatchObject({ tax: 27290, asks: ["stockDates"] });
+    const answered = say(record, "stock", { stockEvery: "3", stockWaits: "no" });
+    expect(yearsIn(answered)[0]).toMatchObject({ tax: 7845, asks: [] });
+    expect(yearsIn(answered)[0]?.notes).not.toContain("stock arrives");
+    // Saying the guess was right changes no tax, and there's nothing left to ask.
+    const agreed = say(record, "stock", { stockEvery: "3", stockWaits: "yes" });
+    expect(yearsIn(agreed)[0]).toMatchObject({ tax: 27290, asks: [] });
+  });
+
+  test("a bonus on the other side of a move is worth about $1,700", () => {
+    const bonus = say(base("TX"), "bonus", { bonus: 10 });
+    const record = toCity(bonus, "2026-01-01", "2026-03-15");
+    const tax = (bonusMonth: Said["bonusMonth"]) =>
+      yearsIn(say(record, "bonus", { bonusMonth: bonusMonth ?? null }))[0];
+    expect(tax(null)?.asks).toEqual(["bonus"]);
+    // March 1 comes before a move on March 15, which is what we'd assumed.
+    expect(tax("3")).toMatchObject({ tax: tax(null)?.tax, asks: [] });
+    expect(tax("3")?.notes).toContain("paid on Mar 1, 2026, before you move later that month.");
+    expect(tax("4")?.notes).toContain("paid on Apr 1, 2026.");
+    // $18,000 more is taxed in New York, at a little over 9% for the state and city together.
+    expect(tax("3")?.tax).toBe(12796);
+    expect(tax("4")?.tax).toBe(14454);
+  });
+
+  test("a first bonus the year after a move says so, and is taxed there", () => {
+    // They start on March 10 and move on March 20, so the first March 1 is in 2027.
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const [first, second] = yearsIn(toCity(bonus, "2026-03-10", "2026-03-20"));
+    expect(first?.notes).toContain("We count your bonus as paid on Mar 1, 2027.");
+    expect(first?.notes).not.toContain("later that month");
+    // $18,000 at a little over 9% for the state and city together, whether it's paid in March or April.
+    const april = say(toCity(bonus, "2026-03-10", "2026-03-20"), "bonus", { bonusMonth: "4" });
+    expect(first?.tax).toBe(yearsIn(april)[0]?.tax);
+    const none = say(base("TX"), "bonus", { bonus: 0.001, bonusMonth: "3" });
+    const without = yearsIn(toCity(none, "2026-03-10", "2026-03-20"))[0]?.tax ?? 0;
+    expect((first?.tax ?? 0) - without).toBeGreaterThan(1500);
+    expect(second?.notes).not.toContain("We count your bonus");
+  });
+
+  test("a move on the day a bonus is paid comes first, in leap years too", () => {
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const tax = (date: string) => yearsIn(toCity(bonus, "2026-12-20", date))[1]?.tax ?? 0;
+    // 2028 is a leap year. The $18,000 is paid in New York City if they move by March 1, and in Texas after that. It's
+    // taxed at a little over 9% there, and each day of salary there adds a little too.
+    expect(tax("2028-02-29") - tax("2028-03-01")).toBeLessThan(100);
+    expect(tax("2028-03-01") - tax("2028-03-02")).toBeGreaterThan(1600);
+    // The same around every first of the month, whatever day they start.
+    for (const start of ["2026-01-31", "2026-08-30", "2026-12-20", "2027-02-28"])
+      for (const month of [1, 3, 7, 12]) {
+        const paid = say(bonus, "bonus", { bonusMonth: `${month}` });
+        for (const year of [2028, 2029]) {
+          const first = `${year}-${String(month).padStart(2, "0")}-01`;
+          const at = (date: string) =>
+            Math.max(...yearsIn(toCity(paid, start, date)).map((y) => (y.moves ? y.tax : 0)));
+          const next = first.replace(/01$/, "02");
+          expect(at(first) - at(next), `${start}, ${first}`).toBeGreaterThan(1200);
+        }
+      }
+  });
+
+  test("a month's withholding goes by which side of the move the bonus is on", () => {
+    // Year 2 starts December 20, 2027, so its third month has both the move and the bonus, on March 1 and in that order.
+    const bonus = say(base("TX"), "bonus", { bonus: 10, bonusMonth: "3" });
+    const march = (date: string) => {
+      const record = toCity(bonus, "2026-12-20", date);
+      const [job] = record.jobs;
+      const years = job && flowYears(record.person, job);
+      if (!years?.ok || !years.years[1]) throw new Error("There's a second year");
+      const month = toMonths(years.years[1])[2];
+      return { city: month?.flow.parts.city ?? 0, cash: month?.cash ?? 0 };
+    };
+    // New York City withholds 4.25% of the $18,000, which is $765, only from a bonus paid there.
+    expect(march("2028-03-01").city).toBeCloseTo(1359, 0);
+    expect(march("2028-03-01").cash).toBeCloseTo(19396, 0);
+    expect(march("2028-03-01").city - march("2028-03-02").city).toBeCloseTo(765, 0);
+  });
+
+  test("the answers count in a real calendar year too", () => {
+    // $90,000 earlier in 2026, then this job from February, and a move on November 10.
+    const pay = say(say(base("TX"), "bonus", { bonus: 10 }), "stock", { stock: 1000000 });
+    const record = save(toCity(pay, "2026-02-01", "2026-11-10"), EARLIER, { amount: "90000" });
+    const [before] = yearsIn(record);
+    expect(before).toMatchObject({ name: 2026, asks: ["bonus", "stockDates"] });
+    const dated = say(record, "bonus", { bonusMonth: "12" });
+    const answered = say(dated, "stock", { stockEvery: "3", stockWaits: "no" });
+    const [after] = yearsIn(answered);
+    expect(after).toMatchObject({ name: 2026, asks: [] });
+    // The bonus now comes after the move. The three parts of stock still come before it.
+    expect([before?.tax, after?.tax]).toEqual([2442, 4050]);
   });
 });

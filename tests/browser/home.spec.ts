@@ -338,9 +338,9 @@ test("the whole path works by keyboard", async ({ page }) => {
   await expect(title(page)).toBeVisible();
   await tabTo("Add stock");
   await page.keyboard.press("Enter");
-  await page.keyboard.type("200k");
-  // Tab goes on from the field, which can still be loading.
+  // The questions load once the page is idle, which can come after this on a slow computer.
   await expect(page.getByLabel(STOCK, { exact: true })).toBeFocused();
+  await page.keyboard.type("200k");
   await tabTo("Dollars");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: "4", exact: true })).toBeFocused();
