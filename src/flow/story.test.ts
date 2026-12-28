@@ -223,7 +223,7 @@ describe("what the last answer did", () => {
     expect(change).toBeLessThan(0);
     // What it does to take-home is said once, with how much and why.
     expect(story.text).toBe(
-      `The sale covers a set tax rate. Your cash covers ${money(change)} a month.`,
+      `Some shares are sold for tax. Cash pays the other ${money(change)} a month.`,
     );
     expect(story.note).toBeNull();
   });
@@ -242,9 +242,16 @@ describe("what the last answer did", () => {
             if (!before) throw new Error("nothing to compare");
             expect(story.text).not.toMatch(/\b(due|owed?)\b/);
             const lower = takeHome(before) - takeHome(now);
-            const covers = `Your cash covers ${money(lower)} a ${period}.`;
+            const covers = `Cash pays the other ${money(lower)} a ${period}.`;
             expect(story.text.endsWith(covers), `${state} ${yearly} ${amount}`).toBe(lower > 0);
-            if (lower > 0) count++;
+            if (lower <= 0) continue;
+            count++;
+            // The shares sold and this much cash are all the tax the stock adds. Each amount is rounded.
+            const sold = now.vesting - now.stock;
+            const added = now.taxes - before.taxes;
+            expect(sold).toBeGreaterThan(0);
+            expect(now.stock).toBeGreaterThan(0);
+            expect(Math.abs(sold + lower - added)).toBeLessThan(period === "month" ? 40 : 400);
           }
         }
     expect(count).toBeGreaterThan(5);

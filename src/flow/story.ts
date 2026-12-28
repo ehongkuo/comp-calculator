@@ -190,7 +190,7 @@ function tellAdded(
             ? "The rest is sold for tax."
             : cash < 0
               ? // How much lower take-home is, not a bill: the year can still end in a refund.
-                `The sale covers a set tax rate. Your cash covers ${dollars(-cash)} ${often}.`
+                `Some shares are sold for tax. Cash pays the other ${dollars(-cash)} ${often}.`
               : "The rest is sold for tax, and some comes back as cash.",
         saysCash: cash < 0,
       };
