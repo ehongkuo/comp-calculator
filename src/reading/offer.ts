@@ -3,7 +3,7 @@ import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
 import { extrasIn } from "./extras";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
-import { timingOf } from "./grant";
+import { GIVER, GRANT_REASON, timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
@@ -156,9 +156,14 @@ const isRestKnown = (rest: string) =>
     return REST.has(word) || word.split("-").every((part) => REST.has(part));
   });
 
-/** How a grant vests is read word by word in `grant.ts`, for every sentence about it. */
+/**
+ * How a grant vests is read word by word in `grant.ts`, for every sentence about it. That includes what leads up to it,
+ * as in "half of which vests" or "spread evenly over three vesting dates".
+ */
+const TO_VESTING =
+  /(?:(?:(?:a|the|all|full|entire|whole|amount|half|one|two|three|four|five|six|quarter|thirds?|fourths?|fifths?|sixths?|tenths?|twelfths?|percent|of|on|it|them|which|and|in|with|will|shall|become|becomes|fully|spread|evenly|equally|over|equal|yearly|annual|quarterly|monthly|installments|\d[\d,]*)\b|[\s,.():%-])+)?\bvest(?:s|ing|ed)?\b.*$/is;
 const restOf = (kind: Kind, rest: string) =>
-  kind === "stock" ? rest.replace(/\bvest(?:s|ing)?\b.*$/is, "") : rest;
+  kind === "stock" ? rest.replace(TO_VESTING, "") : rest;
 
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
@@ -182,12 +187,23 @@ const hasLead = (text: string) =>
 const REASON =
   /^(?:because|as a member|to help|in recognition|in addition to)\b[^,$\d]{0,120}, (?=(?:you|we)\b)/i;
 
-/** The same before a grant, where the company can be named: "In connection with your hire, Alder Foods will grant you". */
-const GRANT_REASON =
-  /^(?:as (?:part of your (?:package|offer)|an inducement)|in connection with your (?:hire|employment)|to recogni[sz]e|upon joining|we want|on the first)\b[^,$\d]{0,90},? (?=(?:so )?(?:you|you'll|we|(?:the company|[A-Z][\w&'.-]*(?: [A-Z&][\w&'.-]*){0,4}) will)\b)/i;
-/** Who gives it, which every letter says. */
-const GIVER =
-  /^\s*(?:the company|[A-Z][\w&'.-]*(?:,? [A-Z&][\w&'.-]*){0,4}),? (?=(?:will|is) (?:grant|award|issu|giv|mak)\w* you\b)/;
+/** Other ways to say what a plain grant says, each no shorter than the words it becomes. */
+const GRANT_WORDS: [RegExp, string][] = [
+  [/\bwill (?=(?:grant|award|issue|give|make) you\b)/gi, "We'd"],
+  [/\b(?:issued?|given|granting|grants(?= you\b))\b/gi, "grant"],
+  [/\b(?:give|make)(?= you\b)/gi, "get"],
+  [/\bhaving\b/gi, "with"],
+  [/\b(?:grant date (?:fair )?value|fair value on the grant date|fair value)\b/gi, "value"],
+  [/\bwelcome (?=(?:grant|award)\b)/gi, ""],
+  [/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/g, ""],
+  [/(?<=\$[\d,]{3,12}) total grant value(?=,)/gi, ""],
+  [/\bin total(?=[:,.])/gi, ""],
+  [/\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi, ""],
+  [
+    /\bwill be (?:granted|awarded|issued) to you(?: (?:shortly after you join|on the \d{1,2}(?:st|nd|rd|th) of the month following your start date))?(?=[.,]|$)/gi,
+    "",
+  ],
+];
 
 function amountsIn(all: string): Amount[] {
   // Blanked out, so places in the sentence stay the same.
@@ -195,16 +211,11 @@ function amountsIn(all: string): Amount[] {
   const isGrant =
     /\b(?:rsus?|restricted stock)\b/i.test(all) && !/\b(?:salary|bonus|cash)\b/i.test(all);
   const text = isGrant
-    ? all
-        .replace(REASON, blank)
-        .replace(GRANT_REASON, blank)
-        .replace(GIVER, blank)
-        .replace(/\bwill (?=(?:grant|award|issue|give|make) you\b)/i, "We'd ")
-        .replace(/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/gi, blank)
-        .replace(
-          /\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi,
-          blank,
-        )
+    ? GRANT_WORDS.reduce(
+        (said, [pattern, plain]) =>
+          said.replace(pattern, (words) => plain.padEnd(words.length).slice(0, words.length)),
+        all.replace(REASON, blank).replace(GRANT_REASON, blank).replace(GIVER, blank),
+      )
     : all.replace(REASON, blank);
   const mentions = mentionsIn(text);
   const found: Amount[] = [];

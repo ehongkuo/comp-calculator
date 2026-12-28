@@ -369,14 +369,15 @@ const ANY_TIME: RegExp[] = [
   /\b\d{1,3}(?:\.\d+)? ?(?:%|percent\b)/gi,
   /\b\d{1,2}\/\d{1,3}(?:ths?|rds?)?\b/gi,
   LENGTH,
-  /\b(?:(?:one|two|three|four|a|1|2|3|4)[- ])?(?:half|halves|thirds?|fourths?|fifths?|sixths?|eighths?|twelfths?|sixteenths?)\b/gi,
+  /\b(?:(?:one|two|three|four|a|1|2|3|4)[- ])?(?:half|halves|thirds?|fourths?|fifths?|sixths?|eighths?|tenths?|twelfths?|sixteenths?)\b/gi,
   new RegExp(`\\b(?:${ORDINAL}|final|last)\\b`, "gi"),
   /\b(?:semi-?annual(?:ly)?|twice a year|half-yearly|bi-?annually)\b/gi,
   new RegExp(`\\b(?:years? |months? )?${COUNT}\\b`, "gi"),
   /\b(?:forty|fifty|seventy|eighty|ninety)\b/gi,
   /\b(?:further|another|other|additional)(?=\s+(?:$|half\b|percent\b|(?:of|on|vests?|vesting)\b))/gi,
   /\b(?:with )?no cliff\b|\b(?:no|nothing|no units) vests?(?:ing)?\b(?: (?:in between|before then|in the first year))?/gi,
-  /\b(?:as follows|successive|consecutive|in between|spread|pieces?|become|becomes|entire|completes?|you are|period of|back-weighted|continuous|such that|so that|dates?)\b/gi,
+  /\b(?:as follows|successive|consecutive|in between|spread|pieces?|become|becomes|entire|completes?|you are|period of|back-weighted|continuous|such that|so that|dates?|during|ending|takes place|shortly|one-time|mentioned above|(?:given|issued?|make)(?= (?:to )?(?:you|a)\b)|new employee|which means you'll own all of it)\b/gi,
+  /\b(?:hundred|thousand)\b(?=[^$]{0,60}\(\$)/gi,
   /\b(?:after|upon|following|on|until|through|then|once|when(?= (?:you|they|it) (?:vest|reach)))\b/gi,
   /\b(?:fully|full|gradually|slowly|sooner|later|earlier|early|late|front-loaded|back-loaded|staggered|completed?|completing|completion|end|ends|mark)\b/gi,
 ];
@@ -406,12 +407,21 @@ const KEEPS: RegExp[] = [
   /^you will (?:also )?participate in our equity program\W*$/i,
   /^each unit is the right to receive one share of common stock\W*$/i,
   /^you will need to open a brokerage account\b[^$%\d]{0,60}$/i,
+  /^you keep what has vested and lose the rest\W*$/i,
+  /^we will hold back enough (?:shares|units) to cover the required (?:withholding|taxes)\W*$/i,
   /^you will owe (?:income )?tax\w* when (?:the )?(?:units|shares|rsus) vest\W*$/i,
   /^the terms of the (?:[A-Z\d][\w&'-]* ){1,8}(?:and the related agreement )?apply\W*$/i,
 ];
 /** Whether the grant, or this offer of it, may not hold. Read wherever it's said. */
 const MAY_NOT_HOLD =
   /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|you (?:may|can|could) instead|instead (?:ask|choose|take|opt|pick)|as many options|owe back|(?:give|hand|pay|send) back (?:everything|all|any|the (?:shares|stock))|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
+/** Why they give a grant, where the company can be named: "In connection with your hire, Alder Foods will grant you". */
+export const GRANT_REASON =
+  /^(?:as (?:part of your (?:package|offer)|an inducement)|in connection with your (?:hire|employment)|to recogni[sz]e|upon joining|we want every new|on the first (?:\w+ )?day of the month after you join)\b[^,$\d]{0,90},? (?=(?:so )?(?:you|you'll|we|(?:the company|[A-Z][\w&'.-]*(?: [A-Z&][\w&'.-]*){0,4}) will)\b)/i;
+/** Who gives it, which every letter says. */
+export const GIVER =
+  /^\s*(?:the company|[A-Z][\w&'.-]*(?:,? [A-Z&][\w&'.-]*){0,4}),? (?=(?:will|is) (?:grant|award|issu|giv|mak)\w* you\b)/;
+
 /** Whether a sentence leaves the grant's amount certain, whatever it says of when it comes. */
 function keepsAmount(said: string): boolean {
   if (KEEPS.some((r) => r.test(said.trim()))) return true;
@@ -426,7 +436,7 @@ function keepsAmount(said: string): boolean {
   // "$60,000 will vest each year for three years" could be the whole or a part.
   if (/\d[^.;%\d]{0,60}\bvest\w* (?:each|every|per)\b/i.test(plain) && !SHARE.test(plain))
     return false;
-  let text = withoutAsides(said)
+  let text = withoutAsides(said.replace(GRANT_REASON, " ").replace(GIVER, " "))
     .replace(YEARLY_PAY, " ")
     // "20% per year" is a share that vests, beside an amount that's already the total.
     .replace(
@@ -479,7 +489,7 @@ const isAside = (s: string) =>
   /^\W*\d{1,2}\W*$|^(?:yours|best|kind|warm|regards|sincerely|thank)\b[a-z ]{0,20}\W*$/i.test(s) ||
   (s.trim().split(/\s+/).length > 3 &&
     !POINTS.test(s) &&
-    !/\d|\b(?:half|one|two|three|double|twice|only|not|no|never|unless|except|instead|rest|each|every|same|again|cash|if|once|until|less|more|or)\b/i.test(
+    !/\d|\b(?:still|decid\w*|pending|draft|errors?|mistakes?|sorry|typo|wrong|ignore|disregard|correct\w*|chang\w*|final\w*|confirm\w*|half|one|two|three|double|twice|only|not|no|never|unless|except|instead|rest|each|every|same|again|cash|if|once|until|less|more|or)\b/i.test(
       s,
     ));
 /** A short heading or label, such as "Benefits" or a name under the letter. */

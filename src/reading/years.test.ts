@@ -63,6 +63,9 @@ test.each([
     "The RSUs vest over three years. You may instead ask for three times as many options.",
     "The RSUs vest over three years. Should you resign before then, you will owe back everything you received.",
     "The RSUs vest over three years. Or half that.",
+    "The RSUs vest over three years. Our lawyers are still deciding.",
+    "The RSUs vest over three years. Sorry, typo there!",
+    "The RSUs vest over three years. Take off a third for contractors.",
     "The RSUs vest 60% in year one and 60% in year two.",
     "You will also be granted RSUs worth $30,000, vesting over two years.",
   ].map((vesting) => `${GRANT} ${vesting}`),
@@ -73,6 +76,9 @@ test.each([
 test.each([
   "RSUs: 6,000 shares, vesting annually over five years",
   "Subject to Board approval, you will be granted 6,000 RSUs, vesting over three years.",
+  "Equity: 6,000 restricted stock units, half vesting six months after your start date and half vesting twelve months after your start date.",
+  "You will be granted 6,000 RSUs, and the full amount vests three years after you start.",
+  "Alder Vane Foods will award you 6,000 restricted stock units, vesting over three years.",
   "In connection with your hire, Alder Vane Foods will grant you 6,000 restricted stock units, vesting in 20 equal quarterly installments over five (5) years.",
   "You will be granted 6,000 RSUs, which vest monthly over six years.",
   "You will be granted 6,000 restricted stock units (RSUs) that vest over a two-year period.",
@@ -116,4 +122,18 @@ test("the years they typed are saved as theirs, starting even", () => {
     yearly: [70, 30],
   });
   expect(read(save("5", own))).toMatchObject({ grantYears: "5", vesting: null, yearly: null });
+});
+
+test.each([
+  "Your new hire grant for Priya is $70,000 in RSUs, vesting over three years.",
+  "Your new hire will receive $70,000 in RSUs, vesting over three years.",
+  "In connection with your hire, Alder Foods will grant your manager RSUs with a value of $70,000, vesting over three years.",
+  "In connection with your hire, Alder Foods will grant you RSUs with a value of $70,000 each year for three years.",
+  "On the first anniversary of your hire, we will grant you RSUs worth $70,000, vesting over three years.",
+  "We want approval first, so you will be granted RSUs worth $70,000, vesting over three years.",
+  "You will be granted $70,000 in RSUs, a third of which vests over three years and the rest is forfeited.",
+  "You will be granted $70,000 in RSUs, one-half of which you buy, vesting over three years.",
+])("offers no amount: %s", (said) => {
+  const letter = `Dear Rowan,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\n${said}`;
+  expect(readPay(linesOf(letter)).found.find((f) => f.id === "stock")).toBeUndefined();
 });

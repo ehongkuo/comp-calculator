@@ -166,7 +166,7 @@ export const isWaiting = (statements: string[]) =>
 
 /** Written to someone about another person's pay, such as a manager. */
 const NOT_THEIRS =
-  /\byour (?:team member|direct report|new hire|cost cent(?:er|re))\b|\b(?:hire|starter|joining|member) (?:on|of|for) your team\b|\b(?:she|he)(?:'ll| will) be (?:your|our)(?: \w+)? [A-Z]|\btheir (?:new |starting )?(?:salary|terms)\b|\b(?:his|her) (?:\w+ ){0,2}?(?:salary|pay|offer|bonus|compensation|raise|terms)\b|\b(?:the candidate|he|she) (?:will|would|has|is) (?:\w+ )?(?:receive|get|earn|be paid|accept\w*|sign\w*)\b/i;
+  /\byour (?:team member|direct report|new hire(?! (?:stock |equity |rsu )?(?:grant|award|equity|stock|rsus?|restricted)\b)|cost cent(?:er|re))\b|\b(?:hire|starter|joining|member) (?:on|of|for) your team\b|\b(?:she|he)(?:'ll| will) be (?:your|our)(?: \w+)? [A-Z]|\btheir (?:new |starting )?(?:salary|terms)\b|\b(?:his|her) (?:\w+ ){0,2}?(?:salary|pay|offer|bonus|compensation|raise|terms)\b|\b(?:the candidate|he|she) (?:will|would|has|is) (?:\w+ )?(?:receive|get|earn|be paid|accept\w*|sign\w*)\b/i;
 const HE_OR_SHE = /\b(?:he|she|his|him|her|hers)(?:'ll|'s|'d)?\b/i;
 const THEIR_PAY =
   /\b(?:salar(?:y|ies)|pay|paid|pay ?(?:stub|slip|check)|wages?|rate|package|base|compensation|income|earn(?:s|ed|ings)?|numbers|offer(?!(?:ed|ing)? you))\b/i;
@@ -181,7 +181,7 @@ const ANOTHER_PERSON = new RegExp(
 /** Sent to a manager or anyone else who isn't the one being hired. */
 const TO_ANOTHER = new RegExp(
   [
-    "\\byour (?:candidate|applicant|finalist|(?:new|incoming|future|newest) (?:\\w+ )?(?:report|hire|employee|starter|team member|colleague|associate))\\b",
+    "\\byour (?:candidate|applicant|finalist|(?:new|incoming|future|newest) (?:\\w+ )?(?:report|hire|employee|starter|team member|colleague|associate))\\b(?! (?:stock |equity |rsu )?(?:grant|award|equity|stock|rsus?|restricted)\\b)",
     "\\bfor hiring managers\\b|\\(hiring manager\\)|\\b(?:you are|you're) (?:listed as )?(?:the|a) (?:hiring )?manager (?:for|of|on)\\b",
     "\\bcongratulat(?:e|ing) (?:her|him|them|[A-Z][a-z]+)\\b",
     "\\b(?:once|when|after|if|until) (?:she|he|they|the candidate|the employee) (?:signs?|accepts?|starts?|joins?|returns?|arrives?)\\b",
@@ -195,7 +195,7 @@ const TO_ANOTHER = new RegExp(
 );
 /** "Tobias's letter", "extending to Dmitri". Capitals tell a name from a word. */
 const NAMED_ANOTHER =
-  /\b(?!Company|Employer|Employee|Today|Monday|Tuesday|Wednesday|Thursday|Friday)[A-Z][a-z]+'s (?:letter|paperwork|offer|terms|salary)\b|\b(?:extend(?:ing|ed)|gave|letter|given) (?:it )?to (?:(?:Mr|Ms|Mrs|Dr)\.? )?[A-Z][a-z]+\b(?! (?:Resources|Department))|\b[A-Z][a-z]+; (?:his|her) letter\b|\b[Yy]our new [a-z ]{3,30}, [A-Z][a-z]+ [A-Z][a-z]+\b|\bincoming employee [A-Z]/;
+  /\b(?!Company|Employer|Employee|Today|Monday|Tuesday|Wednesday|Thursday|Friday)[A-Z][a-z]+'s (?:letter|paperwork|offer|terms|salary)\b|\b(?:extend(?:ing|ed)|gave|letter|given) (?:it )?to (?:(?:Mr|Ms|Mrs|Dr)\.? )?[A-Z][a-z]+\b(?! (?:Resources|Department))|\b[A-Z][a-z]+; (?:his|her) letter\b|\b[Yy]our new [a-z ]{3,30}, [A-Z][a-z]+ [A-Z][a-z]+\b|\bincoming employee [A-Z]|\bnew hire (?:grant|award|equity) for [A-Z][a-z]+\b/;
 /** Capitals that aren't a person: the reader by their part in the letter, kinds of pay, days and places. */
 const NOT_A_PERSON =
   "(?!(?:You|Your|We|Our|It|This|That|These|Those|The|They|There|If|As|In|On|At|All|Any|Each|Both|New|And|But|For|Employees?|Executives?|Associates?|Hires?|Company|Employer|Corporation|Board|Management|Payroll|Participants?|Members?|Salar(?:y|ies)|Pay|Paychecks?|Payments?|Wages?|Bonus(?:es)?|Commissions?|Compensation|Overtime|Incentives?|Equity|Stock|RSUs?|Shares?|Units?|Grants?|Awards?|Options?|Dividends|Relocation|Expenses?|Reimbursements?|Benefits?|Base|Annual|Target|Sign|Signing|Total|Gross|Net|Full|Part|Regular|Employment|Work|Position|Offer|Base|Vacation|PTO|Holidays?|Sick|Severance|Mon|Tues?|Wednes|Thurs?|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December)(?:day)?\\b)";
