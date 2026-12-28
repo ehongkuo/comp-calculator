@@ -66,6 +66,12 @@ test.each([
     "The RSUs vest over three years. Our lawyers are still deciding.",
     "The RSUs vest over three years. Sorry, typo there!",
     "The RSUs vest over three years. Take off a third for contractors.",
+    "The RSUs vest over three years. Wrong file!",
+    "The RSUs vest over three years. Not really.",
+    "The RSUs vest over three years. We hope this gets approved.",
+    "The RSUs vest over three years. Great news: it was trimmed!",
+    "The RSUs vest over three years. We're excited to split this among the team.",
+    "The RSUs vest over three years. You pay us for it.",
     "The RSUs vest 60% in year one and 60% in year two.",
     "You will also be granted RSUs worth $30,000, vesting over two years.",
   ].map((vesting) => `${GRANT} ${vesting}`),
@@ -87,11 +93,42 @@ test.each([
 });
 
 test("plain four-year letters aren't asked about", () => {
-  for (const vesting of ["The RSUs vest over four years.", ""]) {
-    const stock = stockIn(`${GRANT}\n${vesting}`);
-    expect(stock).toMatchObject({ value: "$90,000", answers: { grantYears: "4" } });
-    expect(stock).not.toHaveProperty("asks");
+  const stock = stockIn(`${GRANT}\nThe RSUs vest over four years.`);
+  expect(stock).toMatchObject({ value: "$90,000", answers: { grantYears: "4" } });
+  expect(stock).not.toHaveProperty("asks");
+});
+
+test("a grant with no length given is asked about, not taken as four years", () => {
+  for (const said of [
+    GRANT,
+    "In addition, the Company will grant you $90,000 in restricted stock units.",
+    "We offer a $140,000 annual salary, a $20,000 sign-on bonus, and $90,000 in RSUs.",
+  ]) {
+    const stock = stockIn(said);
+    expect(stock, said).toMatchObject({ value: "$90,000", asks: "years" });
+    expect(stock?.answers, said).not.toHaveProperty("grantYears");
   }
+});
+
+test.each([
+  "Welcome aboard!",
+  "We can't wait to see what you'll build here.",
+  "Congratulations once again!",
+  "See you soon at Alder Vane Foods!",
+  "This is going to be fun!",
+  "It's an honor to have you with us.",
+  "Our kitchen has the best coffee in Denver.",
+  "Take your time, and talk it over with your family.",
+  "Should anything be unclear, just ask.",
+  "Onward!",
+])("small talk doesn't stop the question: %s", (said) => {
+  const grant = `${GRANT} The RSUs vest over three years.`;
+  for (const letter of [
+    `${said}\n${grant}`,
+    `${grant} ${said}`,
+    `${grant}\n${said}\nBest regards,`,
+  ])
+    expect(stockIn(letter), letter).toMatchObject({ value: "$90,000", asks: "years" });
 });
 
 test("the years they typed are saved as theirs, starting even", () => {

@@ -6,10 +6,10 @@
 // for its sentences, except that their times and shares can be any.
 
 /**
- * "plain" is said to be four years. "silent" says nothing at all of when it arrives. "ask" is some other time, with
+ * "plain" is said to be four years. "ask" is some other time, or nothing said of when it arrives, with
  * nothing that puts the amount in doubt.
  */
-export type Timing = "plain" | "silent" | "ask" | "unclear";
+export type Timing = "plain" | "ask" | "unclear";
 
 const OF_GRANT =
   /\b(?:rsus?|stock|shares?|equity|vest\w*|unvested|cliffs?|tranches?|grants?|granted|grantees?|awards?|awarded|units?)\b/i;
@@ -414,7 +414,7 @@ const KEEPS: RegExp[] = [
 ];
 /** Whether the grant, or this offer of it, may not hold. Read wherever it's said. */
 const MAY_NOT_HOLD =
-  /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|you (?:may|can|could) instead|instead (?:ask|choose|take|opt|pick)|as many options|owe back|(?:give|hand|pay|send) back (?:everything|all|any|the (?:shares|stock))|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
+  /\b(?:conditional (?:up)?on (?!(?:your )?(?:background|continued|employment))|evaporat\w*|negotiat\w*|profit(?:s|able|ability)?\b(?! sharing)|(?:targets?|goals?|milestones?) (?:is|are|was|were|being) (?:met|hit|reached)|(?:meet|hit|reach)(?:ing)? (?:\w+ ){0,3}(?:targets?|goals?|milestones?)|you (?:may|can|could) instead|instead (?:ask|choose|take|opt|pick)|as many options|you (?:pay|buy|purchase)\b[^.;]{0,20}\b(?:it|them|these|those)|out of your (?:wages|pay|salary|paychecks?)|(?:it's|it is|this is) a loan|(?:split|divide|trim|cut|reduce|shrink) (?:it|this|that|them|these)|budget (?:allowing|permitting)|owe back|(?:give|hand|pay|send) back (?:everything|all|any|the (?:shares|stock))|approved only|only (?:approved|the first)|supervisor on|(?:previous|old|former|earlier) (?:program|plan|version|draft)|no longer|retired with|promot(?:ed|ion)|repriced?|(?:cut|reduc\w+|scal\w+|multipl\w+|prorat\w+|pro-rated) (?:by|to|if|your|the|this|that|it)|instead of (?:stock|rsus?|equity|shares)|(?:halv|doubl|tripl)\w+)\b/i;
 /** Why they give a grant, where the company can be named: "In connection with your hire, Alder Foods will grant you". */
 export const GRANT_REASON =
   /^(?:as (?:part of your (?:package|offer)|an inducement)|in connection with your (?:hire|employment)|to recogni[sz]e|upon joining|we want every new|on the first (?:\w+ )?day of the month after you join)\b[^,$\d]{0,90},? (?=(?:so )?(?:you|you'll|we|(?:the company|[A-Z][\w&'.-]*(?: [A-Z&][\w&'.-]*){0,4}) will)\b)/i;
@@ -460,16 +460,12 @@ const SHARE = /\d ?%|\bpercent\b|\b(?:half|thirds?|fourths?|fifths?|sixths?|quar
 /** The same, in a sentence that isn't beside the grant. A lone "it" there is about something nearer. */
 const POINTS_FAR =
   /\b(?:above|below|figures?|numbers?|amounts?|totals?|package|piece|values?|former|latter)\b|\$|\d ?%/i;
-/** Points at something said elsewhere, so it could be the grant. */
-const POINTS =
-  /\b(?:it|its|this|that|these|those|they|them|above|below|figures?|numbers?|amounts?|totals?|package|piece|values?|former|latter|offer)\b|[$%]/i;
-
 /** Any time, share or condition. */
 const TIMED =
   /\b(?:years?|yrs?|months?|quarters?|anniversar\w+|installments?|instalments?|schedule|halfway|half|thirds?|percent|until|unless|once|only|if|when|whenever|before|after|upon|except|however|instead|provided|contingent|depend\w*|conditional|condition|exact timing|delay\w*|defer\w*|accelerat\w*|forfeit\w*|release\w*|deliver\w*|hold|held|lock\w*|earlier|later|sooner|slower|faster)\b|\d ?%/i;
 /** What else a letter talks about. A sentence with a time in it has to be about one of these. */
 const ELSE =
-  /\b(?:salary|base|payouts?|wages?|pay|paid|payroll|paychecks?|bonus\w*|commissions?|sign[- ]?on|signing|relocat\w*|moving|vacation|pto|time off|holidays?|sick|leave|parental|parents?|sabbatical|benefits?|insurance|health|medical|dental|vision|wellness|gym|stipend|allowance|reimburse\w*|expenses?|budget|401|retire\w*|pension|match\w*|start date|start|starts|started|starting|join\w*|first day|begin\w*|orientation|onboarding|training|offer|letter|sign|signed|signature|reply|respond|accept\w*|call|questions?|email|contact|background|references?|drug|screening|verif\w*|eligib\w*|i-9|visa|employment|at[- ]will|terminat\w*|resign\w*|notice|confidential\w*|agreement|policy|policies|handbook|review\w*|probation\w*|office|remote\w*|hybrid|on-?site|home|commut\w*|parking|travel\w*|hours|shift|weekends?|overtime|meet\w*|interview\w*|team|teams|manager|report\w*|laptop|equipment|phone|dress|lunch\w*|snacks?|desk|city|law|laws|arbitrat\w*|mediation|enrol\w*|coverage|premiums?|deductible|hsa|fsa|tuition|degree|license|certif\w*|course\w*|conference\w*|learning|founded|customers?|clients?|launched|hiring|hired|role|position|title|responsib\w*|duties)\b/i;
+  /\b(?:salary|base|payouts?|wages?|pay|paid|payroll|paychecks?|bonus\w*|commissions?|sign[- ]?on|signing|relocat\w*|moving|vacation|pto|time off|holidays?|sick|leave|parental|parents?|sabbatical|benefits?|insurance|health|medical|dental|vision|wellness|gym|stipend|allowance|reimburse\w*|expenses?|budget|401|retire\w*|pension|match\w*|start date|start|starts|started|starting|join\w*|first day|begin\w*|orientation|onboarding|training|offer|letter|sign|signed|signature|reply|respond|accept\w*|call|questions?|email|contact|background|references?|drug|screening|verif\w*|eligib\w*|i-9|visa|employment|at[- ]will|terminat\w*|resign\w*|notice|confidential\w*|agreement|policy|policies|handbook|review\w*|probation\w*|office|location|located|remote\w*|hybrid|on-?site|home|commut\w*|parking|travel\w*|hours|shift|weekends?|overtime|meet\w*|interview\w*|team|teams|manager|report\w*|laptop|equipment|phone|dress|lunch\w*|snacks?|desk|city|law|laws|arbitrat\w*|mediation|enrol\w*|coverage|premiums?|deductible|hsa|fsa|tuition|degree|license|certif\w*|(?<!of )course\w*|conference\w*|learning|founded|customers?|clients?|launched|hiring|hired|role|position|title|responsib\w*|duties)\b/i;
 /** Something that happens to a company, which stock often waits for. */
 const DEAL =
   /\b(?:ipo|go(?:es|ing)? public|public offering|listing|listed|liquidity|(?<!talent )acqui(?:red|res?|sition)|change (?:in|of) control|exit|merger|merges?|(?:company|business|firm|we) (?:is|are|were|gets?|be) (?:sold|bought)|sale of|sells?|lenders?|investors?)\b/i;
@@ -484,14 +480,47 @@ const POINTS_BACK =
 const SAYS_IT = /\b(?:it|it's|they|them|these|those)\b/i;
 const OF_OFFER = /\b(?:offer|letter|accept\w*|sign|questions?|benefits?|policy|policies)\b/i;
 
-/** Full sentences that point at nothing before them, such as "Let me know by Friday!" */
-const isAside = (s: string) =>
-  /^\W*\d{1,2}\W*$|^(?:yours|best|kind|warm|regards|sincerely|thank)\b[a-z ]{0,20}\W*$/i.test(s) ||
-  (s.trim().split(/\s+/).length > 3 &&
-    !POINTS.test(s) &&
-    !/\d|\b(?:still|decid\w*|pending|draft|errors?|mistakes?|sorry|typo|wrong|ignore|disregard|correct\w*|chang\w*|final\w*|confirm\w*|half|one|two|three|double|twice|only|not|no|never|unless|except|instead|rest|each|every|same|again|cash|if|once|until|less|more|or)\b/i.test(
-      s,
-    ));
+/** Set phrases with a "no" or a time in them that say nothing. */
+const SET_PHRASES =
+  /\b(?:(?:can't|cannot|can not|couldn't) (?:wait|be (?:happier|more \w+))|(?:don't|do not) (?:hesitate|be (?:shy|a stranger))|(?:said|say|says) (?:yes|hello|hi)|take your time|(?:talk|think) it over|rest assured|give (?:me|us) a|(?:if|when|whenever) (?:you're (?:in|around|nearby)|you (?:like|want to|need|have any|would like))|should (?:you|anything)[^.;$%\d]{0,40}(?=, (?:please |just )?(?:ask|call|write|email|get in touch|reach out|let (?:me|us) know))|once again|(?:one|first) of (?:us|the team)|more than (?:happy|welcome|glad)|all the best|(?:every|the very|very) (?:best|success)|all of us|(?:day|time) one|if you have any questions|years? to come)\b/gi;
+/** Anything that could be about the grant: stock, amounts, times, conditions, second thoughts or someone else. */
+const MATTERS = new RegExp(
+  [
+    "[\\d$%]",
+    "\\b(?:rsus?|restricted|stock|shares?|sharing|shared|equity|grant\\w*|award\\w*|units?|vest\\w*|unvested|options?|refresh\\w*|package|schedule|piece|deal)\\b",
+    "\\b(?:figures?|numbers?|amounts?|totals?|values?|worth|sums?|hal(?:f|ves?|ved)|thirds?|fourths?|quarters?|tenths?|one|two|three|four|five|six|seven|eight|nine|ten|dozen|hundred|thousand|sixty|percent|doubl\\w*|tripl\\w*|twice|times|less|fewer|more|most|least|rest|remainder|parts?|portions?|slices?|splits?|divid\\w*|minus|plus|extra|cuts?|reduc\\w*|gaps?|middle|first|last|next|second|backwards?|reverse\\w*|max\\w*|min|minimum|ceiling|caps?|capped|limit\\w*|estimat\\w*|ranges?|examples?|samples?|lower\\w*|higher|smaller|larger|bigger|trim\\w*|shr[aiu]nk\\w*|approv\\w*|budget|allowing|loans?|pool|taken)\\b",
+    "\\b(?:years?|months?|annual\\w*|yearly|dates?|once|until|till|when|whenever|while|after|before|later|sooner|soon as|delay\\w*|wait\\w*|hold\\w*|held)\\b",
+    "\\b(?:if|unless|except|provided|only|depend\\w*|subject|condition\\w*|contingent|instead|but|however|although|though|either|or|might|may|could|should|perhaps|maybe|assum\\w*|suppos\\w*|hypothetical\\w*|imagin\\w*|pretend\\w*)\\b",
+    "\\b(?:no|not|none|nothing|never|neither|nor|without|\\w+n't)\\b",
+    "\\b(?:still|decid\\w*|pending|drafts?|errors?|mistakes?|mistaken|sorry|oops|typo|wrong|ignore|disregard|scratch|correct\\w*|chang\\w*|final\\w*|confirm\\w*|cancel\\w*|kidding|jok\\w*|anyway|actually|rather|meant|means?|says?|said|speak|old|former|previous\\w*|earlier|used to|above|below|again|same|guess\\w*|rough\\w*|unpaid|forget|legal|terms?|clauses?)\\b",
+    "\\b(?:he|she|his|hers?|him|they|their|theirs|them|someone|somebody|others?|another|else|give|gives|gave|given|belongs?|goes|replac\\w*|colleagues?|contractors?|part-timers?)\\b",
+  ].join("|"),
+  "i",
+);
+const WARM =
+  "(?:welcom\\w+|pleas(?:ure|ed)|thrill\\w*|excit\\w+|delight\\w*|glad|happy|happiest|hop(?:e|ing)|thanks?|grateful|gratitude|congrat\\w*|proud|enjoy\\w*|love|great|good|best|wonderful|fantastic|amazing|special|official|joy|fun|honou?r|lucky?|sure|confident|believe|think|know)";
+/** "It was a joy" and "you'll love it" point at nothing in the letter. "It was trimmed" does. */
+const WARM_POINTERS = new RegExp(
+  [
+    `\\b(?:it|this|that)(?:'s| is| was| has| been| will| be| going| to| an?| the| such| so| really| truly)* (?=${WARM}\\b)`,
+    "\\b(?:it|this|that) means (?:a lot|so much|the world)\\b",
+    "\\b(?:love|like|enjoy) it(?= here| with us|\\W*$)",
+    `\\b${WARM} that\\b`,
+    "\\bto us that\\b|\\bthat's all(?: from us| for now)?(?=\\W*$)|\\bconsider(?:ing)? this(?=\\W*$)",
+    "\\b(?:this|that|each|every|all|both) (?=(?:letter|role|team|company|place|week|day|person|step|one of you)\\b)",
+  ].join("|"),
+  "gi",
+);
+const POINTS_NEAR = /\b(?:it|its|it's|this|that|that's|these|those|both|each|everything|such)\b/i;
+/** Openings, closings and good wishes. They say nothing that could be about the grant, however they're worded. */
+const isSmallTalk = (said: string) => {
+  if (/^\W*\d{1,2}\W*$/.test(said)) return true;
+  const s = said
+    .replace(/[\u2019]/g, "'")
+    .replace(SET_PHRASES, " ")
+    .replace(WARM_POINTERS, " ");
+  return !MATTERS.test(s) && !POINTS_NEAR.test(s);
+};
 /** A short heading or label, such as "Benefits" or a name under the letter. */
 const NAMES = /^\W*(?:[A-Z][\w'&-]*(?![\w'&-])[\s,:.]*){1,5}$/;
 
@@ -510,9 +539,11 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   let isUnclear = false;
   /** Whether something puts the amount in doubt, not only when it arrives. */
   let isAmountUnclear = false;
-  let isOtherLength = false;
+  /** The same, from a sentence whose every word is known, as in a list of all the pay. It only counts with a schedule. */
+  let isListUnclear = false;
   let wasGrant = false;
   for (const s of statements) {
+    const isTalk = isSmallTalk(s);
     const plain = s.replace(NOT_STOCK, " ");
     const isRetirement =
       RETIREMENT.test(s) &&
@@ -527,21 +558,27 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     }
     if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
-    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isAside(s))
+    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk)
       isAmountUnclear = true;
-    if (isRetirement && /\bvest|\byears?\b|\bschedule\b/i.test(s)) isOtherLength = true;
     if (
       isGrant ||
-      (wasGrant && (POINTS_BACK.test(s) || (SAYS_IT.test(s) && TIMED.test(s) && !OF_OFFER.test(s))))
+      (wasGrant &&
+        !isTalk &&
+        (POINTS_BACK.test(s) || (SAYS_IT.test(s) && TIMED.test(s) && !OF_OFFER.test(s))))
     ) {
       about.push(s);
       if (!isRemark(s)) {
-        if (!understand(s, facts)) isUnclear = true;
-        if (!keepsAmount(s)) isAmountUnclear = true;
+        const isKnown = understand(s, facts);
+        if (!isKnown) isUnclear = true;
+        if (!keepsAmount(s)) {
+          if (isKnown) isListUnclear = true;
+          else isAmountUnclear = true;
+        }
       }
     } else if (
       TIMED.test(s.replace(/\belectronic delivery\b/i, " ")) &&
       !ELSE.test(s) &&
+      !isTalk &&
       // An amount for each year on its own is a salary, unless it follows the grant.
       (wasGrant ||
         !/^[^a-z]*(?:[a-z']+\W+){0,3}\$[\d,.]+k? ?(?:\/|an?|per) ?(?:year|yr|annum)\W*$/i.test(s))
@@ -556,12 +593,13 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     (facts.isFour && (!facts.isAtEnd || facts.hasSteps)) ||
     (facts.isRestOfFour && (facts.hasWait || facts.hasQuarter)) ||
     (facts.hasQuarter && facts.isEveryYear);
-  const saysAny =
-    facts.hasWait || facts.isRestOfFour || facts.hasQuarter || facts.isAtEnd || facts.hasSteps;
-  const other = isAmountUnclear ? "unclear" : "ask";
+  const saysWhen =
+    isUnclear ||
+    Object.values(facts).some(Boolean) ||
+    statements.some((s) => /\bvest|\bcliff\b/i.test(s));
+  const other = isAmountUnclear || (isListUnclear && saysWhen) ? "unclear" : "ask";
   if (isUnclear) return { timing: other, about };
   if (isPlain && (!facts.isRestOfFour || facts.hasWait || facts.hasQuarter))
     return { timing: "plain", about };
-  const mentionsVesting = statements.some((s) => /\bvest|\bcliff\b/i.test(s));
-  return { timing: saysAny || mentionsVesting || isOtherLength ? other : "silent", about };
+  return { timing: other, about };
 }

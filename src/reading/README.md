@@ -30,8 +30,8 @@ are saved, marked as from a `document`.
 - **Nothing is kept but what's ticked.** The file and its text live in the open panel and go when it closes.
 - **Nothing starts ticked,** and each value shows the document's own words and any sum we did.
 - **Blank beats wrong.** Two answers, "up to", an unclear column or an unusual schedule leaves it blank and says why.
-- **A grant that isn't plainly four years is asked about.** When its amount is certain, the person says how many years
-  it covers, and nothing is filled in for them. It starts even, and they can change that in the stock section. When
+- **A grant that isn't plainly four years is asked about.** That includes one with no length given. When its amount is
+  certain, the person says how many years it covers, and nothing is filled in for them. It starts even, and they can change that in the stock section. When
   anything puts the amount in doubt, the grant stays blank.
 - **Only wording we know counts.** An amount in a letter is used when every word around it is on our lists, and a paystub
   line when its label is. A list of wording to refuse always misses some.

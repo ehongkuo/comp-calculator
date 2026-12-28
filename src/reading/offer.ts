@@ -407,7 +407,7 @@ export function readOffer(lines: Line[]): Reading {
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
   const { timing } = timingOf(statements);
-  const isFourYears = timing === "plain" || timing === "silent";
+  const isFourYears = timing === "plain";
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -584,9 +584,6 @@ export function readOffer(lines: Line[]): Reading {
             " … ",
           ),
           ...(timing === "ask" && { asks: "years" as const }),
-          ...(timing === "silent" && {
-            how: "It doesn’t say when it arrives, so we use 4 years",
-          }),
         });
     }
 
@@ -625,7 +622,7 @@ export function readOffer(lines: Line[]): Reading {
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
   if (grant && timing === "unclear")
-    doubt("stock", "It doesn’t clearly arrive over 4 years, or something about it isn’t clear.");
+    doubt("stock", "Something in the letter could change how much it is.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))

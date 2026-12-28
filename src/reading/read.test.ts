@@ -237,7 +237,7 @@ test("what an offer leaves unclear is blank, with the reason", () => {
     ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
-    ["RSUs: $90,000\nHow the RSUs vest is confidential.", "stock", /4 years/],
+    ["RSUs: $90,000\nHow the RSUs vest is confidential.", "stock", /change how much/],
     ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
@@ -560,7 +560,7 @@ test("long runs of digits, spaces, punctuation or known words never take long", 
   expect(get(`${numbers}, regarding the base salary of $120,000`)).not.toHaveProperty("bonus");
 });
 
-test("stock is a four-year total only when the letter says so, or says nothing of when it arrives", () => {
+test("stock is a four-year total only when the letter says so", () => {
   const grant = "You will be granted 4,000 RSUs.";
   for (const vesting of [
     "Vesting: 3 years",
@@ -594,7 +594,7 @@ test("stock is a four-year total only when the letter says so, or says nothing o
   expect(
     read(`${grant}\nThey vest over four years.\nYour 401(k) match vests over three years.`),
   ).toMatchObject({ value: "4,000 shares" });
-  expect(read(grant)?.how).toMatch(/doesn’t say when it arrives/);
+  expect(read(grant)).toMatchObject({ value: "4,000 shares", asks: "years" });
 });
 
 test("a sign of a second grant leaves stock blank", () => {

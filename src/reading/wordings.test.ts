@@ -243,7 +243,9 @@ test.each([
   "Your base salary will be $140,000 per year.\nPriya will call you on Monday.",
   "Offer for Priya Sandoval\nBase salary: $140,000 per year.",
 ])("still read: %s", (text) => {
-  expect(Object.keys(foundIn(text))).toContain(/RSU/.test(text) ? "stock" : "salary");
+  expect(Object.keys(foundIn(text))).toContain(
+    !/RSU/.test(text) ? "salary" : /four years/.test(text) ? "stock" : "stock to ask about",
+  );
 });
 
 test.each<[string, Record<string, string>]>([
