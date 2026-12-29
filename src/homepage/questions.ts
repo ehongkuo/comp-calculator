@@ -1,10 +1,9 @@
 import { MONTHS } from "../flow/words";
-import { evenly } from "../model/schedule";
+import { evenly, MOST_YEARS } from "../model/schedule";
 import {
   type Answers,
   bonusIn,
   type Form,
-  GRANT_YEARS,
   has,
   NAMED,
   stockIn,
@@ -55,7 +54,7 @@ const canMax = (id: CanMax, a: Answers, hint?: string) => {
 };
 
 const QUESTIONS: Record<
-  Exclude<keyof Answers, `${string}Unit` | `is${string}` | "yearly">,
+  Exclude<keyof Answers, `${string}Unit` | `is${string}` | "grantYears" | "yearly">,
   (a: Answers, saved: Answers) => Question
 > = {
   ...BASICS,
@@ -132,7 +131,8 @@ const QUESTIONS: Record<
   stock: (a, saved) => ({
     kind: "number",
     id: "stock",
-    label: `Stock grant, total${overYears(a.grantYears)}`,
+    label: `Stock grant, total${overYears(a.grantYears) || ` over more than ${MOST_YEARS} years`}`,
+    labelToYears: "Stock grant, total over",
     most: 1e8,
     example: a.stockUnit === "dollars" ? "200,000 or 200k" : "2,000",
     ...needs(
@@ -184,13 +184,6 @@ const QUESTIONS: Record<
     example: "50",
     notZero: "Enter a share price above $0, or leave it blank.",
     hint: "Leave this blank if it’s the same as today.",
-  }),
-  grantYears: () => ({
-    kind: "choice",
-    id: "grantYears",
-    label: "Years it covers",
-    isRow: true,
-    options: GRANT_YEARS.map((value) => ({ value, name: value })),
   }),
   vesting: (a) => {
     const years = Number(a.grantYears ?? USUAL_YEARS);
@@ -356,7 +349,6 @@ const ids = (form: Form, a: Answers): (keyof typeof QUESTIONS)[] =>
     stock: [
       "stock" as const,
       ...(a.stockUnit === "shares" ? ["price" as const] : []),
-      "grantYears" as const,
       // All of a one-year grant arrives in that year.
       ...(a.grantYears === "1" ? [] : ["vesting" as const]),
     ],

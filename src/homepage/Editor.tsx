@@ -8,6 +8,7 @@ import { questionsIn } from "./questions";
 import { Split } from "./Split";
 import { useAnswers } from "./useAnswers";
 import { NAMES, removeText } from "./words";
+import { Years } from "./Years";
 
 /** What a part of the flow is called and what it means, kept up to date as answers change. */
 export type About = { title: string; text: string };
@@ -67,6 +68,7 @@ export function Editor(props: {
             form={form}
             ask={(...all) => questionsIn(form, ...all)}
             Split={Split}
+            Years={Years}
             asking={asking}
             attempt={attempt}
           />
