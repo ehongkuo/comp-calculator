@@ -8,19 +8,22 @@ import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "
 import { cellsOf, type Line } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
-import { CODE } from "./places";
+import { CODE, statesIn } from "./places";
+import { isForeignStub } from "./standing";
 import { type Row, rowsOf } from "./table";
 import { hasOddYear } from "./year";
 
 const PAYSTUB = [
-  /pay ?period|period (?:begin|start|end)/i,
-  /\bytd\b|year[- ]to[- ]date/i,
+  /pay(?:roll)? ?period|period (?:begin|start|end)/i,
+  /\by-?t-?d\b|year[- ]to[- ]date/i,
   /\bnet pay\b|\btake[- ]home pay\b/i,
   /\bgross (?:pay|earnings)\b/i,
   /earnings statement|pay ?(?:stub|slip|check)|pay statement|(?:check|pay|advice) date/i,
   /\b(?:fica|medicare|withholding)\b/i,
 ];
 export const isPaystub = (lines: Line[]) =>
+  // A letter can mention a pay period and a pay date too.
+  !(lines.some((l) => /^dear\b/i.test(l.text)) && lines.some((l) => /\boffer\b/i.test(l.text))) &&
   PAYSTUB.filter((p) => lines.some((l) => p.test(l.text))).length >= 2;
 
 const DATE =
@@ -42,7 +45,7 @@ function datesIn(text: string): Date[] {
 
 type Dates = { start?: Date; end?: Date; paid?: Date };
 const DATE_LABEL =
-  /(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay ?period|\bperiod(?=:? \d)/gi;
+  /(?:pay(?:roll)? )?period (?:begin\w*|start\w*|end\w*)|(?:period|pay) (?:begin\w*|start\w*)|period from|(?:period|pay) end\w*|period to|(?:pay|check|payment|advice) ?date|pay(?:roll)? ?period|\bperiod(?=:? \d)/gi;
 /** Labels and dates pair up in order, in one line or with the dates in the line below. */
 function datesOf(lines: Line[]): Dates[] {
   return lines.flatMap(({ text }, i) => {
@@ -80,15 +83,17 @@ function paychecksFrom(start: Date, end: Date): number | null {
 }
 const HOW_OFTEN: [RegExp, number][] = [
   [/\bsemi-?\s?monthly\b|\btwice a month\b/i, 24],
-  [/\bbi-?\s?weekly\b|\bevery (?:two|2|other) weeks?\b/i, 26],
+  [/\bbi-?\s?weekly\b|\bevery\s+(?:two|2|other) weeks?\b/i, 26],
   [/(?<!bi-?\s?)\bweekly\b/i, 52],
-  [/(?<!semi-?\s?)\bmonthly\b/i, 12],
+  [/(?<!semi-?\s?)\bmonthly\b|\bonce a month\b/i, 12],
 ];
 /** Null when it doesn't say, or says two different things. */
 function paychecksAYear(lines: Line[], dates: Dates[]): number | null {
   const said = lines
     .filter((l) =>
-      /frequency|schedule|cycle|pay ?(?:group|period|type|basis)|\bpaid\b/i.test(l.text),
+      /frequency|schedule|cycle|pay ?(?:group|period|type|basis)|\bpaid\b|\b(?:weekly|monthly) payroll\b/i.test(
+        l.text,
+      ),
     )
     .flatMap((l) => HOW_OFTEN.filter(([p]) => p.test(l.text)).map(([, n]) => n));
   const all: Dates = Object.assign({}, ...dates);
@@ -103,7 +108,7 @@ const AFTER_TAX = /after[- ]?tax|\bat\b|mega/i;
 const isPaid = (r: Row) => !r.isSure || !!r.amounts.current;
 /** Every word has to be one we know, so "Base draw" and "Holiday premium" aren't taken for salary. */
 const isRegular = (r: Row) =>
-  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base)\b)(?:\W|\b(?:regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|weekly|bi-?weekly|semi-?monthly|monthly|\d+)\b)+$/i.test(
+  /^(?=.*\b(?:regular|reg|salar(?:y|ied)|base|straight time)\b)(?:\W|\b(?:straight time|time|regular|reg|salar(?:y|ied)|base|pay|earnings|wages|hours|hrs|exempt|full|period|weekly|bi-?weekly|semi-?monthly|monthly|month|\d+)\b)+$/i.test(
     r.label,
   );
 const isLeave = (r: Row) =>
@@ -112,7 +117,7 @@ const isLeave = (r: Row) =>
   );
 /** The same for savings, so a correction, a catch-up or a one-time amount isn't taken for the usual one. */
 const isUsual = (r: Row) =>
-  /^(?:\W|\b(?:401|k|401k|hsa|health|savings|account|roth|traditional|trad|pre|pretax|before|after|aftertax|post|tax|at|mega|employee|ee|er|elective|deferrals?|contributions?|plan|retirement|deduction|your|regular)\b)+$/i.test(
+  /^(?:\W|\b(?:401|k|401k|hsa|health|savings|account|roth|traditional|trad|pre|pretax|before|after|aftertax|post|tax|at|mega|employee|ee|er|elective|deferrals?|contributions?|plan|retirement|deduction|of|pay|your|regular)\b)+$/i.test(
     r.label,
   );
 const cents = (n: number) =>
@@ -149,13 +154,31 @@ const UNUSUAL = "It may not be your usual amount.";
 /** Whether a year so far is several paychecks just like this one. */
 const isRepeating = (times: number) => times > 1.97 && Math.abs(times - Math.round(times)) < 0.03;
 const PRINTED =
-  /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)/i;
+  /(?<!\bmax(?:imum)? )\b(?:annual(?:ized)?|yearly) (?:base )?(?:salary|pay|rate)\b|\bsalary \(annual\)|\bannual base(?=\s*:)/i;
+/** "Base salary: 124,800.00 per year" and "Compensation: $104,000/year". */
+const SAID_YEARLY =
+  /(?:^|\t)(?:(?:base|pay|regular|salary) )?(?:salary|compensation|rate)\s*:?\s*\$? ?(\d{2,3},\d{3}(?:\.\d\d)?) ?(?:per year|a year|\/ ?(?:yr|year)|annual(?:ly)?)(?=\t|$)/i;
 const BEFORE_AMOUNT = /\W+|(?:base|salary|pay|rate|amount|is|of|usd|current|regular)\b/iy;
+/** The paystub's own word that it covers a whole pay period, such as "Salary, full period" or "10 of 10 days". */
+const FULL =
+  /(?:\b(?:salary|pay|covers?|statement)\b[^.\n]{0,40}|, ?)\b(?:full|complete) (?:pay ?)?(?:period|month)\b(?!s)|\b(\d{1,2}) of \1 (?:working |work |scheduled )?days\b/i;
+const NOT_FULL =
+  /\bnot\b|n't|\b(?:less|notice|until|if|after|when|once|than|before|next|first|without)\b/i;
+const saysFull = (lines: Line[]) =>
+  lines.some(({ text }) => FULL.test(text) && !NOT_FULL.test(text));
+/** A sentence or a list of choices about the year, not a deduction. */
+const YEARLY_CHOICE = /\b(?:elections|for the (?:plan )?year|per (?:calendar |plan )?year)\b/i;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
 
 export function readPaystub(lines: Line[]): Reading {
   // One that was cancelled or replaced says nothing about what they're paid.
-  if (lines.some((l) => /\bvoid(?:ed)?\b|\breversal\b|\bcorrected\b/i.test(l.text)))
+  if (
+    lines.some((l) =>
+      /(?<!\b(?:becomes?|is|are) )\bvoid(?:ed)?\b(?! (?:after|if|unless))|\breversal\b|\bcorrected\b/i.test(
+        l.text,
+      ),
+    )
+  )
     return unusable("It looks cancelled or corrected.");
   const rows = rowsOf(lines);
   const dates = datesOf(lines);
@@ -173,6 +196,14 @@ export function readPaystub(lines: Line[]): Reading {
     if (!cell?.amount || !isOnly(rest.slice(0, cell.left), BEFORE_AMOUNT)) return [];
     return [{ yearly: cell.amount, words: excerpt(text.replaceAll("\t", " "), label.index) }];
   });
+  for (const { text } of lines) {
+    const said = text.match(SAID_YEARLY);
+    if (said?.[1] && !printed.length)
+      printed.push({
+        yearly: Number(said[1].replaceAll(",", "")),
+        words: excerpt(text.replaceAll("\t", " "), said.index),
+      });
+  }
   const regular = rows.filter((r) => r.from === "person" && isRegular(r) && isPaid(r));
   const base = [
     ...regular,
@@ -192,11 +223,30 @@ export function readPaystub(lines: Line[]): Reading {
       whole,
     );
   const isWhole =
-    !!paychecks && !isShort && (hours ? isFullPeriod(hours, paychecks, all) : isRepeated);
-  const isPartSchedule = /\bfte\b|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
+    !!paychecks &&
+    !isShort &&
+    (hours ? isFullPeriod(hours, paychecks, all) : isRepeated || saysFull(lines));
+  // Paid by the hour, with nothing to show the hours are always the same.
+  const isHourly =
+    regular.some((r) => r.amounts.rate != null && r.amounts.rate < 500) &&
+    (!isRepeated ||
+      rows.some(
+        (r) => isPaid(r) && /\b(?:overtime|o\/?t|shift|differential|double ?time)\b/i.test(r.label),
+      ));
+  const isPartSchedule =
+    /\bfte\b(?<!\b1\.0+ fte)(?!\W+1\.0+\b)|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
   const isAllKnown =
     hours > 0 ||
+    // Nothing but salary makes up the whole of this paycheck.
+    rows.some(
+      (r) =>
+        /^(?:total )?gross(?: (?:pay|earnings|wages))?\W*$|^total (?:earnings|pay)\W*$/i.test(
+          r.label,
+        ) &&
+        r.isSure &&
+        Math.abs((r.amounts.current ?? 0) - perPaycheck) < 0.01,
+    ) ||
     rows.every(
       (r) =>
         r.table !== regular[0]?.table ||
@@ -235,7 +285,9 @@ export function readPaystub(lines: Line[]): Reading {
     doubt("salary", "It may be for a full-time schedule, not what you’re paid.");
   if (saysTwo) doubt("salary", "The yearly salary and this paycheck don’t agree.");
   else if (!printed.length && base.length) {
-    if (worked)
+    if (worked && isHourly)
+      doubt("salary", "It’s paid by the hour, and we don’t know how many hours.");
+    else if (worked)
       findings.push({
         id: "salary",
         value: dollars(worked),
@@ -256,7 +308,16 @@ export function readPaystub(lines: Line[]): Reading {
     const code = text.match(new RegExp(`\\b(?:work|tax) state\\s*:?\\s*(${CODE})\\b`, "i"))?.[1];
     if (code) taxed.set(code.toUpperCase(), excerpt(text.replaceAll("\t", " ")));
   }
-  if (!taxed.size)
+  const codes = taxed.size;
+  // Where they work, when it says. A tax line that names another state is a reason to ask.
+  for (const { text } of lines) {
+    const place = text.match(
+      /(?:^|\t)\s*(?:(?:work|job|primary) (?:location|site)|location|taxable state|works in)\s*(?::|\t|\.{3,})\s*(.+)/i,
+    )?.[1];
+    for (const state of place ? statesIn(`, ${place}`) : [])
+      if (!taxed.has(state)) taxed.set(state, excerpt(text.replaceAll("\t", " ")));
+  }
+  if (!codes)
     for (const r of rows) {
       const state = r.from === "employer" || !isPaid(r) ? null : stateTaxed(r.label);
       if (state && !taxed.has(state)) taxed.set(state, r.words);
@@ -268,7 +329,14 @@ export function readPaystub(lines: Line[]): Reading {
 
   // Savings, using the app's own paystub math for what the person chose.
   const mine = rows.filter(
-    (r) => r.from !== "employer" && !/loan|total|limit|balance|vested/i.test(r.label),
+    (r) =>
+      r.from !== "employer" &&
+      !YEARLY_CHOICE.test(r.words) &&
+      // A sentence about it, not a deduction.
+      !/\b(?:are|is|will)\b.*\.$/i.test(r.words) &&
+      !/loan|total|limit|balance|vested|\belection\b|\byou (?:chose|elected|will|can|may)\b/i.test(
+        r.label,
+      ),
   );
   const in401k = mine.filter((r) => K401.test(r.label));
   const mega = in401k.filter((r) => AFTER_TAX.test(r.label));
@@ -326,6 +394,10 @@ export function readPaystub(lines: Line[]): Reading {
         }),
       });
   }
+  const saidForHsa = lines
+    .filter(({ text }) => YEARLY_CHOICE.test(text) && /\bhsa\b|health savings/i.test(text))
+    .flatMap(({ text }) => [...text.matchAll(/\$ ?(\d[\d,]*(?:\.\d\d)?)/g)])
+    .map(([, n = ""]) => Number(n.replaceAll(",", "")));
   const yearly = (id: "afterTax" | "hsa", some: Row[], isKnown: boolean) => {
     const now = paid(some);
     if (!now.length) return;
@@ -349,6 +421,11 @@ export function readPaystub(lines: Line[]): Reading {
       doubt(id, "The year so far doesn’t show the same amount each paycheck.");
     else {
       const total = Math.round(amount * paychecks);
+      // What they chose for the year, when it says, has to come to the same.
+      if (id === "hsa" && saidForHsa.some((n) => Math.abs(n - total) > 1)) {
+        doubt(id, "It gives a different amount for the year.");
+        return;
+      }
       findings.push({
         id,
         value: dollars(total),
@@ -390,6 +467,9 @@ export function readPaystub(lines: Line[]): Reading {
   if (hasOtherMoney(whole))
     for (const id of ["salary", "afterTax", "hsa"] as const)
       if (findings.some((f) => f.id === id)) doubt(id, NOT_US);
+  if (isForeignStub(lines.map((l) => l.text)))
+    for (const id of ["salary", "k401", "afterTax", "hsa"] as const)
+      if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);
   return settle(findings, ["salary", "state"]);
 }
 
@@ -419,7 +499,7 @@ const NAMED = Object.entries(STATES).map(([code, name]) => ({
   name: new RegExp(`^${name}\\b`, "i"),
   // Capitals only, since "in", "or" and "me" are words too.
   first: new RegExp(`^${code}\\b`),
-  last: new RegExp(`[-: (]${code}\\)?$`),
+  last: new RegExp(`[-: (]${code}\\)?$|^state (?:income )?tax\\W+${name}$`),
 }));
 /** The state a tax line is for, such as "CA State Income Tax", "Oregon Withholding" or "State Tax - NJ". */
 const stateTaxed = (label: string) =>

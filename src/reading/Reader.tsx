@@ -141,8 +141,11 @@ function Choose(props: {
   };
   const open = async (chosen: File) => {
     clear();
-    if (/^image\//.test(chosen.type)) return setTrouble(TROUBLES.picture);
-    if (chosen.size > MOST_BYTES) return setTrouble(TROUBLES.tooBig);
+    const isPicture = /^image\//.test(chosen.type);
+    if (isPicture || chosen.size > MOST_BYTES) {
+      stop();
+      return setTrouble(isPicture ? TROUBLES.picture : TROUBLES.tooBig);
+    }
     setIsReading(true);
     let found = "";
     let lines: Line[] = [];

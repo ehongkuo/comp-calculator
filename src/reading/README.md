@@ -12,6 +12,7 @@ are saved, marked as from a `document`.
 | `table.ts`    | A paystub's tables, and which column each amount is in                               |
 | `paystub.ts`  | What a paystub says. Savings come from the paystub math in `src/math/paystub.ts`     |
 | `offer.ts`    | What an offer letter says                                                            |
+| `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person   |
 | `places.ts`   | Which states some words name                                                         |
 | `money.ts`    | Signs of money that isn't US dollars                                                 |
 | `only.ts`     | Whether text is made only of known words, in one pass                                |
@@ -39,4 +40,4 @@ are saved, marked as from a `document`.
 
 ## Adding a layout
 
-Add a made-up sample to `samples.test.ts` first, with what it truly says. Never use a real document, even with the names changed.
+Add a made-up sample to `samples.test.ts` first, with what it truly says. One wording goes in `wordings.test.ts`. Never use a real document, even with the names changed.
