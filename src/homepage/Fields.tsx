@@ -15,6 +15,7 @@ import {
   showIn,
 } from "./typed";
 import type { Asking } from "./useAnswers";
+import type { YearsProps } from "./Years";
 
 type Props = {
   form: Form | "basics";
@@ -22,13 +23,15 @@ type Props = {
   ask: (answers: Answers, saved: Answers, opened: Answers) => Question[];
   /** Asks for each year's percent. Only the groups that load later need it. */
   Split?: ComponentType<SplitProps>;
+  /** Asks for a number of years inside a label. Loads later too. */
+  Years?: ComponentType<YearsProps>;
   asking: Asking;
   /** Goes up each time they press Done, which shows what still needs fixing. */
   attempt?: number;
 };
 
 /** A group of questions in one column, each with its label above it. */
-export function Questions({ form, ask, Split, asking, attempt = 0 }: Props) {
+export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
   const [opened] = useState(saved);
   const fields = ask(answers, saved, opened).map((q) => {
@@ -60,7 +63,27 @@ export function Questions({ form, ask, Split, asking, attempt = 0 }: Props) {
     const key = q.id === "rate" ? `rate ${answers.state}` : q.id;
     const answer = answers[q.id];
     const value = answer === "max" ? (q.max?.fills ?? null) : answer;
-    return <NumberField key={key} q={q} value={value} attempt={attempt} asking={asking} />;
+    return (
+      <NumberField
+        key={key}
+        q={q}
+        value={value}
+        attempt={attempt}
+        asking={asking}
+        above={
+          q.labelToYears && Years
+            ? (id) => (
+                <Years
+                  label={<label htmlFor={id}>{q.labelToYears}</label>}
+                  value={answers.grantYears}
+                  attempt={attempt}
+                  onChange={(grantYears) => change({ grantYears })}
+                />
+              )
+            : undefined
+        }
+      />
+    );
   });
   return form === "match" ? (
     <>
@@ -98,6 +121,8 @@ function SecondStep(props: { isOpen: boolean; onChange: Asking["change"] }) {
 export function Field(props: {
   id: string;
   label: string;
+  /** Stands in for the label when there's more to it than words. */
+  above?: ReactNode;
   bad?: boolean;
   isNext?: boolean;
   below?: ReactNode;
@@ -105,7 +130,7 @@ export function Field(props: {
 }) {
   return (
     <div className="field" data-next={props.isNext || undefined}>
-      <label htmlFor={props.id}>{props.label}</label>
+      {props.above ?? <label htmlFor={props.id}>{props.label}</label>}
       <div className="field-box" data-bad={props.bad || undefined}>
         {props.children}
       </div>
@@ -128,6 +153,8 @@ function NumberField(props: {
   value: number | null;
   attempt: number;
   asking: Asking;
+  /** What stands in for the label, given the field's id. */
+  above?: ((id: string) => ReactNode) | undefined;
 }) {
   const { q, value, attempt } = props;
   const { change, start, erase, undo } = props.asking;
@@ -168,6 +195,7 @@ function NumberField(props: {
     <Field
       id={id}
       label={q.label}
+      above={props.above?.(id)}
       bad={!!shownError}
       below={
         <>
@@ -194,6 +222,7 @@ function NumberField(props: {
         inputMode="decimal"
         autoComplete="off"
         value={text}
+        aria-label={props.above && q.label}
         aria-invalid={!!shownError}
         aria-describedby={
           `${shownError ? `${id}-error ` : ""}${q.hint ? `${id}-hint` : ""}` || undefined

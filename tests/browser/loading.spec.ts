@@ -198,7 +198,9 @@ for (const [name, press] of [
     await expect(page.locator("#editor-title")).toBeFocused();
     await page.keyboard.type("5");
     await expect(field).toHaveValue("");
-    // The heading comes just before the field, so it's one Tab away.
+    // The heading comes just before the box for the years in the field's label, and then the field.
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Years the grant covers")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(field).toBeFocused();
     await page.keyboard.type("55k");

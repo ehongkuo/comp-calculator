@@ -17,6 +17,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `AddPay.tsx`               | Other pay to add, inside an open group of questions                                   |
 | `Fields.tsx`               | Draws a question as a number, a choice or a state                                     |
 | `Split.tsx`                | Each year's percent of a stock grant                                                  |
+| `Years.tsx`                | A label that ends in a box for the number of years                                    |
 | `basics.ts`                | The first questions: salary, state, and what a state adds                             |
 | `questions.ts`             | Every other question's words and limits, and which ones each group asks               |
 | `typed.ts`                 | Reads and checks typed numbers                                                        |
@@ -43,7 +44,7 @@ Dates and moves have their own files, since their answers depend on each other:
 
 - **The first load has only what a first result needs.** The groups of questions load once the page is idle.
   Someone quick may have typed their pay by then. That only fetches the page's own code, and never sends what they typed. Nothing the page
-  starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx` or an editor, except as a type.
+  starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx`, `Years.tsx` or an editor, except as a type.
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
@@ -57,6 +58,9 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.
+- **The number of years is typed inside the grant's label.** Each length they can use saves as they type it. One they
+  can't changes nothing. A saved schedule longer than six years leaves the box blank, and stays until they type another
+  and leave the box.
 - **Only "Remove" takes a piece of pay away.** A blank or unusable amount goes back to what it was before typing.
 - **Text that can be read two ways is never guessed at.** "180.000,50" gets an error. A typed $ or % picks the unit.
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.
