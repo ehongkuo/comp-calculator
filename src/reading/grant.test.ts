@@ -6,12 +6,20 @@ import { readPay } from "./read";
 // Made-up letters by someone who hadn't seen the reader. Each has something besides four plain years, and was once read
 // as a four-year grant.
 test.each(Object.entries(GRANTS))("no four-year grant: %s", (_, letter) => {
-  expect(readPay(linesOf(letter)).found.map((f) => f.id)).not.toContain("stock");
+  expect(
+    readPay(linesOf(letter))
+      .found.filter((f) => !f.asks)
+      .map((f) => f.id),
+  ).not.toContain("stock");
 });
 
 const GRANT =
   "Your base salary will be $171,000 per year.\nYou will receive RSUs worth $210,000. They vest ";
-const idsOf = (vests: string) => readPay(linesOf(GRANT + vests)).found.map((f) => f.id);
+/** What it reads without asking how many years a grant covers. */
+const idsOf = (vests: string) =>
+  readPay(linesOf(GRANT + vests))
+    .found.filter((f) => !f.asks)
+    .map((f) => f.id);
 
 test.each([
   "25% in year one, 25% of the remaining units in year two, 25% in year three and 25% in year four.",
@@ -21,6 +29,11 @@ test.each([
   "25% in the first year, 25% on the second, 25% on the third and 25% on the fourth of each month.",
 ])("not a share for each of four years: %s", (vests) => {
   expect(idsOf(vests)).toEqual(["salary"]);
+  // Asked about at most, with nothing filled in about when it comes.
+  const { found } = readPay(linesOf(GRANT + vests));
+  for (const { answers } of found.filter((f) => f.asks))
+    expect(answers).toEqual({ stock: 210_000, stockUnit: "dollars" });
+  expect(found.map((f) => f.id)).not.toContain("vesting");
 });
 
 test.each([

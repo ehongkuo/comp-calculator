@@ -44,11 +44,16 @@ export type Found = {
   words: string;
   /** How we got from those words to the value, when they don't say it outright. */
   how?: string;
+  /** What only the person can say. It can't be used until they do. */
+  asks?: "years";
 };
 /** Something the document mentions but doesn't settle. */
 export type Doubt = { id: Id; why: string };
 export type Reading = { found: Found[]; blank: Doubt[] };
 export type Finding = Found | Doubt;
+
+/** One that asks for the years ends in a box for them. */
+export const labelOf = ({ id, asks }: Found) => (asks ? "Stock grant, total over" : LABELS[id]);
 
 const isDoubt = (f: Finding): f is Doubt => "why" in f;
 const MOST: Partial<Record<keyof Answers, number>> = {

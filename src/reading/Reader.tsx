@@ -11,11 +11,20 @@ import { dateText, dollars } from "../flow/words";
 import { type Answers, type Form, has, read } from "../homepage/answers";
 import { readDates } from "../homepage/readDates";
 import { parseNumber } from "../homepage/typed";
-import { answerText, share401k } from "../homepage/words";
+import { answerText, overYears, share401k } from "../homepage/words";
+import { Years } from "../homepage/Years";
 import type { PayRecord } from "../model/pay";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm, startError } from "./confirm";
-import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
+import {
+  type Doubt,
+  type Found,
+  type Id,
+  isUnsettled,
+  LABELS,
+  labelOf,
+  type Reading,
+} from "./found";
 import type { Line } from "./lines";
 import type { Trouble } from "./pdf";
 import { readAway } from "./readAway";
@@ -268,6 +277,8 @@ const FORMS: Record<Id, Form | null> = {
   hsa: "hsa",
   filing: "filing",
 };
+const isIn = (now: Answers, answers: Partial<Answers>) =>
+  Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
 /** What can only be added with another. */
 const NEEDS: Partial<Record<Id, Id>> = { vesting: "stock", start: "salary" };
 
@@ -277,8 +288,7 @@ function replaces({ id, answers, start }: Found, now: Answers, record: PayRecord
     const old = readDates(record).start;
     return old && (old === start ? "Already in your pay" : `Replaces ${dateText(old)}`);
   }
-  const isSame = Object.entries(answers).every(([key, v]) => now[key as keyof Answers] === v);
-  if (isSame) return "Already in your pay";
+  if (isIn(now, answers)) return "Already in your pay";
   if (id === "vesting") return now.vesting && "Replaces the schedule you have now";
   if (id === "k401") {
     if (now.k401 == null) return null;
@@ -301,14 +311,24 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const now = useMemo(() => read(record), [record]);
   const [ticked, setTicked] = useState<Id[]>([]);
   const [price, setPrice] = useState("");
+  const [years, setYears] = useState<Answers["grantYears"]>(null);
   const [plan, setPlan] = useState("");
   const [isTried, setIsTried] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const yearsField = useRef<HTMLInputElement>(null);
   const priceField = useRef<HTMLInputElement>(null);
   const planField = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const chosen = found.filter((f) => ticked.includes(f.id));
-  const answers: Partial<Answers> = Object.assign({}, ...chosen.map((f) => f.answers));
+  /** With the years they typed. A new grant starts as the same amount each year. The one they have keeps its split. */
+  const answersOf = (f: Found): Partial<Answers> => {
+    if (!f.asks) return f.answers;
+    const mine = { ...f.answers, grantYears: years };
+    return isIn(now, mine) ? mine : { ...mine, vesting: null, yearly: null };
+  };
+  const answers: Partial<Answers> = Object.assign({}, ...chosen.map(answersOf));
+  const isYearsBad = !years && chosen.some((f) => f.asks);
   const needsPrice = answers.stockUnit === "shares" && now.price == null;
   const typedPrice = parseNumber(price.replace("$", ""));
   const isPriceBad = needsPrice && !(typedPrice > 0 && typedPrice <= 1e6);
@@ -319,14 +339,24 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const hasJob = answers.salary != null || record.jobs.length > 0;
   const hasStock = answers.stock != null || now.stock != null;
 
+  /** An error goes once they start to fix it. */
+  const typing = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setIsTried(false);
+  };
   const add = () => {
     setIsTried(true);
+    if (isYearsBad) {
+      setAttempt(attempt + 1);
+      return yearsField.current?.focus();
+    }
     if (isPriceBad) return priceField.current?.focus();
     if (isPlanBad) return planField.current?.focus();
     const rest = {
       ...(needsPrice && { price: typedPrice }),
       ...(needsPlan && { plan: typedPlan }),
       ...(start && { start }),
+      hasYears: chosen.some((f) => f.asks),
     };
     payStore.update((latest) => confirm(latest, answers, rest));
     props.onAdd(chosen.length);
@@ -336,7 +366,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
       <p className="home-quiet">Tick the ones that are right. Only those are added to your pay.</p>
       <ul className="reader-found">
         {found.map((f) => {
-          const note = replaces(f, now, record);
+          const note = replaces({ ...f, answers: answersOf(f) }, now, record);
           const dateError = f.start && startError(record, f.start);
           const waitsFor =
             f.id === "vesting" && !hasStock
@@ -346,31 +376,65 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                 : dateError
                   ? "It doesn’t fit the moves or earlier pay you’ve added."
                   : null;
+          const tick = (
+            <input
+              id={`${id}-${f.id}-tick`}
+              type="checkbox"
+              disabled={!!waitsFor}
+              checked={ticked.includes(f.id) && !waitsFor}
+              aria-label={f.asks && `Stock grant, total${overYears(years)}, ${f.value}`}
+              aria-describedby={`${id}-${f.id}`}
+              onChange={(e) =>
+                setTicked(
+                  e.target.checked
+                    ? [...ticked, f.id]
+                    : // What needs it goes with it.
+                      ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
+                )
+              }
+            />
+          );
           return (
             <li key={f.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!!waitsFor}
-                  checked={ticked.includes(f.id) && !waitsFor}
-                  aria-describedby={`${id}-${f.id}`}
-                  onChange={(e) =>
-                    setTicked(
-                      e.target.checked
-                        ? [...ticked, f.id]
-                        : // What needs it goes with it.
-                          ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
-                    )
-                  }
-                />
-                <span>
-                  <span>{LABELS[f.id]}</span>
+              {f.asks ? (
+                <div className="reader-years">
+                  <Years
+                    label={
+                      <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
+                        {tick}
+                        {labelOf(f)}
+                      </label>
+                    }
+                    value={years}
+                    attempt={attempt}
+                    isNeeded={ticked.includes(f.id)}
+                    field={yearsField}
+                    onChange={(typed) => {
+                      setYears(typed);
+                      // Saying how long it is means they want it.
+                      if (typed && !ticked.includes(f.id)) setTicked([...ticked, f.id]);
+                    }}
+                  />
                   <b>{f.value}</b>
-                </span>
-              </label>
-              <div id={`${id}-${f.id}`}>
+                </div>
+              ) : (
+                <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
+                  {tick}
+                  <span>
+                    <span>{labelOf(f)}</span>
+                    <b>{f.value}</b>
+                  </span>
+                </label>
+              )}
+              <div className="reader-why" id={`${id}-${f.id}`}>
                 <q>{f.words}</q>
                 {f.how && <p>{f.how}</p>}
+                {f.asks && (
+                  <p>
+                    Enter how many years it covers, from 1 to 6. It starts as the same amount each
+                    year.
+                  </p>
+                )}
                 {note && <p>{note}</p>}
                 {f.id === "match" && !now.k401 && <p>Counts once you put money in a 401(k).</p>}
                 {waitsFor && <p>{waitsFor}</p>}
@@ -383,10 +447,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                   error={isTried && isPriceBad ? "Enter a share price, like 50." : ""}
                   field={priceField}
                   text={price}
-                  onChange={(text) => {
-                    setPrice(text);
-                    setIsTried(false);
-                  }}
+                  onChange={typing(setPrice)}
                 />
               )}
               {f.id === "stockPlan" && needsPlan && (
@@ -397,10 +458,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                   error={isTried && isPlanBad ? "Enter a percent, like 10." : ""}
                   field={planField}
                   text={plan}
-                  onChange={(text) => {
-                    setPlan(text);
-                    setIsTried(false);
-                  }}
+                  onChange={typing(setPlan)}
                 />
               )}
             </li>

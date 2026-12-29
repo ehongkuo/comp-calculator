@@ -3,10 +3,10 @@ import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
 import { extrasIn } from "./extras";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
-import { timingOf } from "./grant";
+import { GIVER, GRANT_REASON, timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
-import { isOnly } from "./only";
+import { isOnly, startOfEnd } from "./only";
 import { CODE, statesIn } from "./places";
 import {
   isAboutSomeoneElse,
@@ -156,6 +156,19 @@ const isRestKnown = (rest: string) =>
     return REST.has(word) || word.split("-").every((part) => REST.has(part));
   });
 
+/**
+ * How a grant vests is read word by word in `grant.ts`, for every sentence about it. That includes what leads up to it,
+ * as in "half of which vests" or "spread evenly over three vesting dates".
+ */
+const TO_VESTING =
+  /(?:a|the|all|full|entire|whole|amount|half|one|two|three|four|five|six|quarter|thirds?|fourths?|fifths?|sixths?|tenths?|twelfths?|percent|of|on|it|them|which|and|in|with|will|shall|become|becomes|fully|spread|evenly|equally|over|equal|yearly|annual|quarterly|monthly|installments|\d[\d,]*)\b|[\s,.():%-]+/iy;
+function restOf(kind: Kind, rest: string): string {
+  const vests = kind === "stock" ? rest.search(/\bvest(?:s|ing|ed)?\b/i) : -1;
+  if (vests < 0) return rest;
+  const before = rest.slice(0, vests);
+  return before.slice(0, startOfEnd(before, TO_VESTING));
+}
+
 /** What the shares are, which says nothing about them yet. */
 const COUNTED =
   /^ (?:rsus?|shares?|units?|restricted (?:stock|share) units?)\b(?: of (?:\w+ ){0,2}?stock)?/i;
@@ -178,9 +191,37 @@ const hasLead = (text: string) =>
 const REASON =
   /^(?:because|as a member|to help|in recognition|in addition to)\b[^,$\d]{0,120}, (?=(?:you|we)\b)/i;
 
+/** Other ways to say what a plain grant says, each no shorter than the words it becomes. */
+const GRANT_WORDS: [RegExp, string][] = [
+  [/\bwill (?=(?:grant|award|issue|give|make) you\b)/gi, "We'd"],
+  [/\b(?:issued?|given|granting|grants(?= you\b))\b/gi, "grant"],
+  [/\b(?:give|make)(?= you\b)/gi, "get"],
+  [/\bhaving\b/gi, "with"],
+  [/\b(?:grant date (?:fair )?value|fair value on the grant date|fair value)\b/gi, "value"],
+  [/\bwelcome (?=(?:grant|award)\b)/gi, ""],
+  [/\((?:total|new hire grant|the ["“][A-Z][\w ]{2,30}["”])\)/g, ""],
+  [/(?<=\$[\d,]{3,12}) total grant value(?=,)/gi, ""],
+  [/\bin total(?=[:,.])/gi, ""],
+  [/\bwhen you (?:join|start)(?=[.,]|$)/gi, ""],
+  [/\bto start(?=[.,]|$)|\bas (?:a|your) new (?:employee|hire) (?:award|grant)\b/gi, ""],
+  [
+    /\bwill be (?:granted|awarded|issued) to you(?: (?:shortly after you join|on the \d{1,2}(?:st|nd|rd|th) of the month following your start date))?(?=[.,]|$)/gi,
+    "",
+  ],
+];
+
 function amountsIn(all: string): Amount[] {
   // Blanked out, so places in the sentence stay the same.
-  const text = all.replace(REASON, (reason) => " ".repeat(reason.length));
+  const blank = (words: string) => " ".repeat(words.length);
+  const isGrant =
+    /\b(?:rsus?|restricted stock)\b/i.test(all) && !/\b(?:salary|bonus|cash)\b/i.test(all);
+  const text = isGrant
+    ? GRANT_WORDS.reduce(
+        (said, [pattern, plain]) =>
+          said.replace(pattern, (words) => plain.padEnd(words.length).slice(0, words.length)),
+        all.replace(REASON, blank).replace(GRANT_REASON, blank).replace(GIVER, blank),
+      )
+    : all.replace(REASON, blank);
   const mentions = mentionsIn(text);
   const found: Amount[] = [];
   for (const m of text.matchAll(AMOUNT)) {
@@ -371,7 +412,7 @@ export function readOffer(lines: Line[]): Reading {
   const doubt = (id: Id, why: string) => findings.push({ id, why });
   const vestingWords = vestingOf(statements);
   const { timing } = timingOf(statements);
-  const isFourYears = timing !== "unclear";
+  const isFourYears = timing === "plain";
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
 
@@ -406,7 +447,8 @@ export function readOffer(lines: Line[]): Reading {
       if (mine.some((a) => a.isMost))
         doubt(id, "It gives the most you could get, not what to expect.");
       else if (mine.some((a) => a.isPartial)) doubt(id, NOT_PLAIN);
-      else if (mine.some((a) => !a.isPlain || !isRestKnown(text.slice(a.to)))) doubt(id, NOT_KNOWN);
+      else if (mine.some((a) => !a.isPlain || !isRestKnown(restOf(kind, text.slice(a.to)))))
+        doubt(id, NOT_KNOWN);
       // Two amounts are two payments, even when they're the same. Salary is compared below.
       else if (id !== "salary" && units.some((u) => mine.filter((a) => a.unit === u).length > 1))
         doubt(id, "It shows more than one amount.");
@@ -541,18 +583,17 @@ export function readOffer(lines: Line[]): Reading {
           answers: {
             stock: a.n,
             stockUnit: a.unit === "shares" ? "shares" : "dollars",
-            grantYears: USUAL_YEARS,
+            ...(isFourYears && { grantYears: USUAL_YEARS }),
           },
           words: [quote(a), ...vestingWords.filter((v) => v !== text).map((v) => excerpt(v))].join(
             " … ",
           ),
-          ...(timing === "silent" && {
-            how: "It doesn’t say when it arrives, so we use 4 years",
-          }),
+          ...(timing === "ask" && { asks: "years" as const }),
         });
     }
 
-    if (/\bvest/i.test(text)) {
+    // The person says how many years, and starts from the same amount each year.
+    if (timing !== "ask" && /\bvest/i.test(text)) {
       const vesting = vestingIn(text, isFourYears);
       if (vesting) findings.push(vesting);
     }
@@ -585,8 +626,8 @@ export function readOffer(lines: Line[]): Reading {
   const grant = findings.find((f) => f.id === "stock" && "value" in f);
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
-  if (grant && !isFourYears)
-    doubt("stock", "It doesn’t clearly arrive over 4 years, which is all we read so far.");
+  if (grant && timing === "unclear")
+    doubt("stock", "Something in the letter could change how much it is.");
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))
@@ -614,14 +655,14 @@ function hasAnotherGrant(about: { text: string; amounts: Amount[] }[]): boolean 
   const seen = new Set<string>();
   return about.some(({ text, amounts }) => {
     if (
-      /\b(?:another|second|additional|further|separate|two|both|refresh\w*|extra|more)(?: [\w$,.-]+){0,3} (?:grants?|awards?|rsus?|shares?|equity|stock|units?)\b/i.test(
+      /\b(?:another|second(?! anniversar)|additional|further|separate|two|both|refresh\w*|extra|more)(?: [\w$,.-]+){0,3} (?:grants?|awards?|rsus?|shares?|equity|stock|units?)\b/i.test(
         text,
       )
     )
       return true;
     return [...text.matchAll(/\$?\d[\d,]*(?:\.\d+)?(?! ?\(?k\b)/gi)].some((m) => {
       const n = Number(m[0].replace(/[$,]/g, ""));
-      const isYear = /^(?:19|20)\d\d$/.test(m[0]);
+      const isYear = /^(?:19|20)\d\d,?$/.test(m[0]);
       const isOther = amounts.some(
         (a) =>
           m.index >= a.from &&

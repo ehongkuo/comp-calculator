@@ -667,7 +667,7 @@ const SAMPLES: [string, Truth][] = [
     "You will be granted RSUs worth $200,000, vesting 25% after one year and the rest monthly over the next three years.",
     { stock: "$200,000" },
   ],
-  ["You will be granted RSUs worth $200,000, vesting over five years.", {}],
+  ["You will be granted RSUs worth $200,000, vesting over five years.", { stock: "$200,000" }],
   ["You will be granted 3,000 RSUs, which will become 6,000 after the planned stock split.", {}],
   ["Performance stock units: target value $60,000", {}],
   ["You can buy up to $25,000 of company stock at a 15% discount.", {}],
@@ -797,7 +797,7 @@ const SAMPLES: [string, Truth][] = [
   ["We will pay a sign-on bonus of $20,000 to the agency that placed you.", {}],
   ["You will be granted 900 RSUs annually, each grant vesting over four years.", {}],
   ["You will receive $50,000 in RSUs at hire and $50,000 in RSUs after your first review.", {}],
-  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", {}],
+  ["RSUs: $120,000, vesting 33% / 33% / 34% over three years", { stock: "$120,000" }],
   ["Your stock grant is worth $120,000 at our hoped-for IPO price.", {}],
   [
     "You will be based in Omaha, Nebraska. Your team is based in Austin, Texas.",

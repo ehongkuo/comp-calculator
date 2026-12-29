@@ -106,6 +106,9 @@ TX`;
   expect(get(text("$190,000.00"))).toEqual({ blank: ["salary", "state"] });
 });
 
+/** Whether it's read as four years without asking. */
+const isFour = (text: string) =>
+  readPay(linesOf(text)).found.some((f) => f.id === "stock" && !f.asks);
 const why = (text: string, id: string) =>
   readPay(linesOf(text)).blank.find((b) => b.id === id)?.why;
 
@@ -234,7 +237,7 @@ test("what an offer leaves unclear is blank, with the reason", () => {
     ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
-    ["RSUs: $90,000\nThe RSUs vest over three years.", "stock", /4 years/],
+    ["RSUs: $90,000\nHow the RSUs vest is confidential.", "stock", /change how much/],
     ["Your position can be based in our Oregon or Ohio office.", "state", /settled/],
     ["Your salary is $900 per year.", "salary", /look right/],
   ];
@@ -538,12 +541,13 @@ test('under "Amount" and "YTD Amount", this paycheck is never the year so far', 
 
 test("long runs of digits, spaces, punctuation or known words never take long", () => {
   const pieces =
-    "0 5550142277 $1 1, . , - ( [ / | ' • A Aa a pre-tax new-hire one-time 401(k) 25% [X]";
+    "0 5550142277 $1 1, 1,250 half . , - ( [ / | ' • A Aa a pre-tax new-hire one-time 401(k) 25% [X]";
   for (const piece of [...pieces.split(" "), " ", "\t", "\u2028"])
     for (const between of ["", " ", ", ", "-"]) {
       const run = (piece + between).repeat(400 / (piece.length + between.length));
       for (const text of [
         `Offer ${run}, regarding the base salary of $120,000 ${run}!`,
+        `You will be granted RSUs worth $90,000 over ${run}!`,
         `Work location: ${run}! You will work in ${run}!`,
         `Pay period YTD\n${run}!\nEarnings ${run}! Current YTD\nRegular ${run}! 5.00 10.00\nAnnual salary ${run} 5.00`,
       ]) {
@@ -557,7 +561,7 @@ test("long runs of digits, spaces, punctuation or known words never take long", 
   expect(get(`${numbers}, regarding the base salary of $120,000`)).not.toHaveProperty("bonus");
 });
 
-test("stock is a four-year total only when the letter says so, or says nothing of when it arrives", () => {
+test("stock is a four-year total only when the letter says so", () => {
   const grant = "You will be granted 4,000 RSUs.";
   for (const vesting of [
     "Vesting: 3 years",
@@ -581,7 +585,7 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "They vest after four years.",
     "They vest in full on your fourth anniversary.",
   ])
-    expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
+    expect(isFour(`${grant}\n${vesting}`), vesting).toBe(false);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
   expect(read(`${grant}\nThey vest over 48 months with a one-year cliff.`)).toMatchObject({
     value: "4,000 shares",
@@ -591,7 +595,7 @@ test("stock is a four-year total only when the letter says so, or says nothing o
   expect(
     read(`${grant}\nThey vest over four years.\nYour 401(k) match vests over three years.`),
   ).toMatchObject({ value: "4,000 shares" });
-  expect(read(grant)?.how).toMatch(/doesn’t say when it arrives/);
+  expect(read(grant)).toMatchObject({ value: "4,000 shares", asks: "years" });
 });
 
 test("a sign of a second grant leaves stock blank", () => {
@@ -692,5 +696,5 @@ test("a share for each of four years in turn is a plain four-year grant", () => 
     "The RSUs vest 25% in the first quarter, 25% in the second quarter, 25% in the third quarter and 25% in the fourth quarter.",
     "The RSUs vest 25% in month one, 25% in month two, 25% in month three and 25% in month four.",
   ])
-    expect(get(`${grant} ${words}`), words).not.toHaveProperty("stock");
+    expect(isFour(`${grant} ${words}`), words).toBe(false);
 });

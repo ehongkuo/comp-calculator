@@ -6,13 +6,18 @@ type Saved = Parameters<typeof write>[1];
 
 /**
  * The record with the values someone confirmed, marked as read from a document. Everything else stays as it was.
- * `price` and `plan` are what they had to type: shares are worth nothing here without a price, and a stock purchase
- * plan buys nothing without the share of salary they put in.
+ * The rest is what they had to type: shares are worth nothing here without a price, a stock purchase plan buys nothing
+ * without the share of salary they put in, and `hasYears` says they gave the grant's years.
  */
 export function confirm(
   record: PayRecord,
   confirmed: Partial<Answers>,
-  { price, plan, start }: { price?: number; plan?: number; start?: IsoDate } = {},
+  {
+    price,
+    plan,
+    start,
+    hasYears = false,
+  }: { price?: number; plan?: number; start?: IsoDate; hasYears?: boolean } = {},
 ): PayRecord {
   const before = read(record);
   const changes: Partial<Answers> = {
@@ -41,14 +46,25 @@ export function confirm(
     const choices = { ...person.choices, stockPurchasePercent };
     marked = { ...marked, person: { ...person, choices } };
   }
-  if (price == null) return marked;
+  if (price == null && !hasYears) return marked;
   const jobs = marked.jobs.map((job, i) =>
-    i > 0 || !job.sharePrice
+    i > 0
       ? job
-      : { ...job, sharePrice: { ...job.sharePrice, source: "typed" as const } },
+      : {
+          ...job,
+          ...(price != null &&
+            job.sharePrice && { sharePrice: { ...job.sharePrice, source: "typed" as const } }),
+          ...(hasYears && { pay: job.pay.map(withTypedYears) }),
+        },
   );
   return { ...marked, jobs };
 }
+
+/** How long a grant takes came from them, not the document. A split we assumed stays our guess. */
+const withTypedYears = (pay: PayRecord["jobs"][number]["pay"][number]) =>
+  "vesting" in pay && pay.vesting?.source === "document"
+    ? { ...pay, vesting: { ...pay.vesting, source: "typed" as const } }
+    : pay;
 
 /** Why a start date can't be used with the moves and earlier pay they have now. */
 export function startError(record: PayRecord, start: IsoDate): string | null {
