@@ -418,9 +418,11 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   await expect(stock).toContainText("$90,000");
   await expect(stock).toContainText("The RSUs vest 50%, 30% and 20% over three years.");
   await expect(stock).not.toContainText("over 4 years");
-  await expect(stock).toContainText("Tick it to enter how many years it covers.");
+  await expect(stock).toContainText("Enter how many years it covers, from 1 to 6.");
+  await expect(stock).toContainText("Stock grant, total over");
   const years = page.getByLabel("Years the grant covers");
-  await expect(years).toHaveCount(0);
+  await expect(years).toHaveValue("");
+  await expect(box(page, "Stock grant, total, $90,000")).not.toBeChecked();
 
   // By keyboard alone. Nothing is filled in for them, and it can't be added without an answer.
   await box(page, "Yearly salary").check();
@@ -430,7 +432,6 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   await page.keyboard.press("Tab");
   await expect(years).toBeFocused();
   await expect(years).toHaveValue("");
-  await expect(years).toHaveAccessibleDescription(/^From 1 to 6\./);
   await expectSound(page);
   await picture(page, "5-years");
   for (const wrong of ["", "0", "7", "2.5", "three"]) {
@@ -438,7 +439,7 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
     await button(page, "Add 3 values").press("Enter");
     await expect(years).toBeFocused();
     await expect(years).toHaveAttribute("aria-invalid", "true");
-    await expect(years).toHaveAccessibleDescription("Enter a whole number of years, from 1 to 6.");
+    await expect(years).toHaveAccessibleDescription("Enter 1 to 6 years.");
   }
   await picture(page, "6-years-missing");
   await expectSound(page);
@@ -451,6 +452,44 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   const { jobs } = JSON.parse((await saved(page)) ?? "");
   const grant = jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
   expect(grant.total).toEqual({ value: { unit: "dollars", amount: 90_000 }, source: "document" });
+  expect(grant.vesting.source).toBe("assumed");
+});
+
+test("typing the years ticks the grant, and only years we can use add it", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(THREE_YEARS);
+  await button(page, "Read this text").click();
+  const years = page.getByLabel("Years the grant covers");
+  const error = page.getByText("Enter 1 to 6 years.");
+  // Passing by a grant they don't want isn't a mistake.
+  await years.focus();
+  await page.keyboard.press("Tab");
+  await expect(error).toHaveCount(0);
+  await box(page, "Yearly salary").check();
+  await years.click();
+  await page.keyboard.type("1");
+  await expect(box(page, "Stock grant, total over 1 year, $90,000")).toBeChecked();
+  // Neither a longer number nor a blank box leaves the 1 behind.
+  await page.keyboard.type("2");
+  await button(page, "Add 2 values").click();
+  await expect(years).toBeFocused();
+  await expect(error).toBeVisible();
+  await years.fill("");
+  await expect(error).toHaveCount(0);
+  await button(page, "Add 2 values").click();
+  await expect(error).toBeVisible();
+  expect(await saved(page)).toBeNull();
+  // Without the grant there's nothing to fix.
+  await box(page, "Stock grant").uncheck();
+  await expect(error).toHaveCount(0);
+  await years.click();
+  await page.keyboard.type("5");
+  // A real press takes a moment.
+  await button(page, "Add 2 values").click({ delay: 80 });
+  await expect(dialog(page)).toHaveCount(0);
+  const { jobs } = JSON.parse((await saved(page)) ?? "");
+  const grant = jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
+  expect(grant.vesting.value.at(-1).monthsAfterStart).toBe(60);
   expect(grant.vesting.source).toBe("assumed");
 });
 
@@ -485,9 +524,7 @@ test("the years they typed are there with more than six answers", async ({ page 
   await expect(isWide ? total : page.getByRole("heading", { name: "Stock vesting" })).toBeFocused();
   await expect(total).toBeInViewport();
   await expect(total).toHaveValue("90,000");
-  await expect(
-    page.getByRole("group", { name: "Years it covers" }).getByRole("radio", { name: "3" }),
-  ).toBeChecked();
+  await expect(page.getByLabel("Years the grant covers")).toHaveValue("3");
   await picture(page, "11-years-full-open");
 });
 
@@ -664,9 +701,9 @@ test("the first load brings in none of it", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   // The page itself, and the questions it fetches once it's idle.
-  // "dates" is part of those questions, in a file of its own because the reader uses it too.
+  // "Years" holds the parts of those questions that the reader uses too: the dates and the box for a grant's years.
   expect(scripts.map((s) => s.name.replace(/-.*/, "")).sort()).toEqual([
-    "dates",
+    "Years",
     "editors",
     "explain",
     "index",

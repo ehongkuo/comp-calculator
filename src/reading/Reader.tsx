@@ -8,10 +8,11 @@ import {
   useState,
 } from "react";
 import { dateText, dollars } from "../flow/words";
-import { type Answers, type Form, GRANT_YEARS, has, read } from "../homepage/answers";
+import { type Answers, type Form, has, read } from "../homepage/answers";
 import { readDates } from "../homepage/readDates";
 import { parseNumber } from "../homepage/typed";
-import { answerText, share401k } from "../homepage/words";
+import { answerText, overYears, share401k } from "../homepage/words";
+import { Years } from "../homepage/Years";
 import type { PayRecord } from "../model/pay";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm, startError } from "./confirm";
@@ -310,24 +311,24 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const now = useMemo(() => read(record), [record]);
   const [ticked, setTicked] = useState<Id[]>([]);
   const [price, setPrice] = useState("");
-  const [years, setYears] = useState("");
+  const [years, setYears] = useState<Answers["grantYears"]>(null);
   const [plan, setPlan] = useState("");
   const [isTried, setIsTried] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const yearsField = useRef<HTMLInputElement>(null);
   const priceField = useRef<HTMLInputElement>(null);
   const planField = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const chosen = found.filter((f) => ticked.includes(f.id));
-  const typedYears = GRANT_YEARS.find((n) => n === years.trim());
   /** With the years they typed. A new grant starts as the same amount each year. The one they have keeps its split. */
   const answersOf = (f: Found): Partial<Answers> => {
     if (!f.asks) return f.answers;
-    const mine = { ...f.answers, grantYears: typedYears ?? null };
+    const mine = { ...f.answers, grantYears: years };
     return isIn(now, mine) ? mine : { ...mine, vesting: null, yearly: null };
   };
   const answers: Partial<Answers> = Object.assign({}, ...chosen.map(answersOf));
-  const isYearsBad = !typedYears && chosen.some((f) => f.asks);
+  const isYearsBad = !years && chosen.some((f) => f.asks);
   const needsPrice = answers.stockUnit === "shares" && now.price == null;
   const typedPrice = parseNumber(price.replace("$", ""));
   const isPriceBad = needsPrice && !(typedPrice > 0 && typedPrice <= 1e6);
@@ -345,7 +346,10 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   };
   const add = () => {
     setIsTried(true);
-    if (isYearsBad) return yearsField.current?.focus();
+    if (isYearsBad) {
+      setAttempt(attempt + 1);
+      return yearsField.current?.focus();
+    }
     if (isPriceBad) return priceField.current?.focus();
     if (isPlanBad) return planField.current?.focus();
     const rest = {
@@ -372,48 +376,69 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                 : dateError
                   ? "It doesn’t fit the moves or earlier pay you’ve added."
                   : null;
+          const tick = (
+            <input
+              id={`${id}-${f.id}-tick`}
+              type="checkbox"
+              disabled={!!waitsFor}
+              checked={ticked.includes(f.id) && !waitsFor}
+              aria-label={f.asks && `Stock grant, total${overYears(years)}, ${f.value}`}
+              aria-describedby={`${id}-${f.id}`}
+              onChange={(e) =>
+                setTicked(
+                  e.target.checked
+                    ? [...ticked, f.id]
+                    : // What needs it goes with it.
+                      ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
+                )
+              }
+            />
+          );
           return (
             <li key={f.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!!waitsFor}
-                  checked={ticked.includes(f.id) && !waitsFor}
-                  aria-describedby={`${id}-${f.id}`}
-                  onChange={(e) =>
-                    setTicked(
-                      e.target.checked
-                        ? [...ticked, f.id]
-                        : // What needs it goes with it.
-                          ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
-                    )
-                  }
-                />
-                <span>
-                  <span>{labelOf(f)}</span>
+              {f.asks ? (
+                <div className="reader-years">
+                  <Years
+                    label={
+                      <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
+                        {tick}
+                        {labelOf(f)}
+                      </label>
+                    }
+                    value={years}
+                    attempt={attempt}
+                    isNeeded={ticked.includes(f.id)}
+                    field={yearsField}
+                    onChange={(typed) => {
+                      setYears(typed);
+                      // Saying how long it is means they want it.
+                      if (typed && !ticked.includes(f.id)) setTicked([...ticked, f.id]);
+                    }}
+                  />
                   <b>{f.value}</b>
-                </span>
-              </label>
-              <div id={`${id}-${f.id}`}>
+                </div>
+              ) : (
+                <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
+                  {tick}
+                  <span>
+                    <span>{labelOf(f)}</span>
+                    <b>{f.value}</b>
+                  </span>
+                </label>
+              )}
+              <div className="reader-why" id={`${id}-${f.id}`}>
                 <q>{f.words}</q>
                 {f.how && <p>{f.how}</p>}
-                {f.asks && !ticked.includes(f.id) && (
-                  <p>Tick it to enter how many years it covers.</p>
+                {f.asks && (
+                  <p>
+                    Enter how many years it covers, from 1 to 6. It starts as the same amount each
+                    year.
+                  </p>
                 )}
                 {note && <p>{note}</p>}
                 {f.id === "match" && !now.k401 && <p>Counts once you put money in a 401(k).</p>}
                 {waitsFor && <p>{waitsFor}</p>}
               </div>
-              {f.asks && ticked.includes(f.id) && (
-                <Needed
-                  label="Years the grant covers"
-                  hint="From 1 to 6. It starts as the same amount each year, and you can change that later."
-                  error={isTried && isYearsBad ? "Enter a whole number of years, from 1 to 6." : ""}
-                  field={yearsField}
-                  text={years}
-                  onChange={typing(setYears)}
-                />
-              )}
               {f.id === "stock" && needsPrice && (
                 <Needed
                   label="Share price today"

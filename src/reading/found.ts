@@ -52,7 +52,8 @@ export type Doubt = { id: Id; why: string };
 export type Reading = { found: Found[]; blank: Doubt[] };
 export type Finding = Found | Doubt;
 
-export const labelOf = ({ id, asks }: Found) => (asks ? "Stock grant, total" : LABELS[id]);
+/** One that asks for the years ends in a box for them. */
+export const labelOf = ({ id, asks }: Found) => (asks ? "Stock grant, total over" : LABELS[id]);
 
 const isDoubt = (f: Finding): f is Doubt => "why" in f;
 const MOST: Partial<Record<keyof Answers, number>> = {

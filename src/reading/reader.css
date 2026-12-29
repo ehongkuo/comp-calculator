@@ -79,7 +79,7 @@
   border-top: 1px solid var(--color-line);
 }
 
-.reader-found > li > label {
+.reader-tick {
   display: flex;
   align-items: center;
   column-gap: var(--space-16);
@@ -96,7 +96,7 @@
 }
 
 /* The value drops below its label when there isn't room for both. */
-.reader-found > li > label > span {
+.reader-tick > span {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
@@ -105,11 +105,14 @@
 }
 
 /* In line with the words beside the box. */
-.reader-found > li > label ~ div {
+.reader-why,
+.reader-years > b,
+.reader-years > .field-error,
+.reader-found .field {
   margin-left: 40px;
 }
 
-.reader-found > li > label + div,
+.reader-why,
 .reader-blank {
   color: var(--color-text-quiet);
   font-size: var(--text-14);
@@ -122,7 +125,30 @@
   overflow-wrap: anywhere;
 }
 
-.reader-found > li > label + div > p {
+.reader-found .reader-why > p {
+  margin-top: var(--space-4);
+}
+
+/* A grant with a box for its years. Its value drops below them when there isn't room for both. */
+.reader-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.reader-years > .field-line {
+  flex: 1 1 auto;
+  margin: 0;
+  font-weight: inherit;
+}
+
+.reader-years > .field-error {
+  flex: 1 0 calc(100% - 40px);
+  order: 1;
+  margin-block: var(--space-4);
+}
+
+.reader-years + .reader-why {
   margin-top: var(--space-4);
 }
 
