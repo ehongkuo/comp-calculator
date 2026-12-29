@@ -71,7 +71,7 @@
     ],
     [
       "Offer details\nRole: Buyer\nStart: June 7, 2027\nBase salary: $119,000 per year\nTarget bonus: 10%\nSign-on bonus: $5,000",
-      ["salary", "bonus", "signOn"]
+      ["salary", "start", "bonus", "signOn"]
     ],
     [
       "Hi Hester,\nHere are the numbers.\nBase salary: $98,000 per year\nBonus: 10%\nCall me with any questions.\nDana",
