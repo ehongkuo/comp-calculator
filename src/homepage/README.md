@@ -59,7 +59,7 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.
 - **The number of years is typed inside the grant's label.** Each length they can use saves as they type it. One they
-  can't changes nothing. A saved schedule longer than six years leaves the box blank, and stays until they type another
+  can't changes nothing, and a digit left while erasing one waits until they leave the box. A saved schedule longer than six years leaves the box blank, and stays until they type another
   and leave the box.
 - **Only "Remove" takes a piece of pay away.** A blank or unusable amount goes back to what it was before typing.
 - **Text that can be read two ways is never guessed at.** "180.000,50" gets an error. A typed $ or % picks the unit.

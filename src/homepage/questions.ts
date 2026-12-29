@@ -1,5 +1,5 @@
 import { MONTHS } from "../flow/words";
-import { evenly } from "../model/schedule";
+import { evenly, MOST_YEARS } from "../model/schedule";
 import {
   type Answers,
   bonusIn,
@@ -131,7 +131,7 @@ const QUESTIONS: Record<
   stock: (a, saved) => ({
     kind: "number",
     id: "stock",
-    label: `Stock grant, total${overYears(a.grantYears)}`,
+    label: `Stock grant, total${overYears(a.grantYears) || ` over more than ${MOST_YEARS} years`}`,
     labelToYears: "Stock grant, total over",
     most: 1e8,
     example: a.stockUnit === "dollars" ? "200,000 or 200k" : "2,000",

@@ -26,11 +26,12 @@ export function Years({ label, value, attempt, onChange }: YearsProps) {
     setSeen(attempt);
     setLeft(true);
   }
-  /** The years before the last digit, which "12" goes back to: its 1 was saved on the way. */
+  const shown = typed ?? value ?? "";
+  /** The years before the digit just saved. "12" goes back to them, since its 1 was saved on the way. */
   const before = useRef<GrantYears>(null);
   const isBlankFine = value == null && !typed?.trim();
   const isWrong = left && typed != null && !read(typed) && !isBlankFine;
-  const save = (years: GrantYears) => {
+  const save = (years: GrantYears | undefined) => {
     if (years && years !== value) onChange(years);
   };
   return (
@@ -46,35 +47,33 @@ export function Years({ label, value, attempt, onChange }: YearsProps) {
             aria-label="Years the grant covers"
             aria-invalid={isWrong}
             aria-describedby={isWrong ? id : undefined}
-            value={typed ?? value ?? ""}
+            value={shown}
             // One digit, so the next one typed replaces it.
             onClick={(e) => e.currentTarget.select()}
             onChange={(e) => {
               const text = e.target.value;
-              const years = read(text);
-              // A longer schedule can't be brought back, so it waits until they leave.
-              const isSaved = !!years && value != null;
+              const isErasing = (e.nativeEvent as InputEvent).inputType?.startsWith("delete");
+              // Two kinds of digit wait until they leave: what's left while erasing a mistake, and one that would
+              // replace a longer schedule, which can't be brought back.
+              const isSaved = !!read(text) && value != null && !(isErasing && !read(shown));
+              const isGrowing = text.length > shown.length && text.includes(shown);
               setTyped(isSaved ? null : text);
               setLeft(false);
-              if (isSaved) {
-                before.current = value;
-                save(years);
-              } else if (text.trim()) {
-                save(before.current);
-                before.current = null;
-              }
+              if (isSaved) save(read(text));
+              else if (isGrowing) save(before.current);
+              before.current = isSaved ? value : null;
             }}
             onBlur={() => {
               before.current = null;
-              if (typed && read(typed)) {
-                save(read(typed) ?? null);
+              if (read(shown)) {
+                save(read(shown));
                 setTyped(null);
               }
               afterClick(() => setLeft(true));
             }}
           />
         </div>
-        <span aria-hidden="true">{value === "1" ? "year" : "years"}</span>
+        <span aria-hidden="true">{read(shown) === "1" ? "year" : "years"}</span>
       </div>
       {isWrong && (
         <p className="field-error" id={id}>

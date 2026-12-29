@@ -427,6 +427,63 @@ test.describe("a grant that doesn't last four years", () => {
     expect(await piece(page, "stockGrant")).toEqual(before);
   });
 
+  test("a mistake after a new number of years keeps the new one", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    await part(page, "vesting").click();
+    const total = (n: number) => field(page, `Stock grant, total over ${n} years`);
+    for (const [good, bad] of [
+      [3, "7"],
+      [5, "0"],
+    ] as const) {
+      await years(page).click();
+      await page.keyboard.type(`${good}`);
+      await expect(total(good)).toBeVisible();
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type(bad);
+      await expect(years(page)).toHaveValue(bad);
+      await expect(total(good)).toBeVisible();
+    }
+    // Typed over, with nothing erased first.
+    await years(page).click();
+    await page.keyboard.type("3");
+    await expect(total(3)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("7");
+    await expect(total(3)).toBeVisible();
+    // Its first digit was only on the way to 12.
+    await years(page).click();
+    await page.keyboard.type("12");
+    await expect(total(3)).toBeVisible();
+  });
+
+  test("a digit left by erasing a mistake waits until they leave the box", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    const before = await piece(page, "stockGrant");
+    await part(page, "vesting").click();
+    await years(page).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Backspace");
+    await expect(years(page)).toHaveValue("1");
+    await expect(page.locator(".field-line > span")).toHaveText("year");
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await page.keyboard.press("Backspace");
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    // Leaving with it there means it.
+    await part(page, "vesting").click();
+    await years(page).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Tab");
+    await expect(field(page, "Stock grant, total over 1 year")).toBeVisible();
+    await years(page).fill("three");
+    await expect(page.locator(".field-line > span")).toHaveText("years");
+  });
+
   test("a saved schedule longer than six years stays until they type another", async ({ page }) => {
     await start(page);
     await add(page, "Stock", STOCK, "120000");
@@ -446,6 +503,7 @@ test.describe("a grant that doesn't last four years", () => {
     const before = await piece(page, "stockGrant");
     await part(page, "vesting").click();
     await expect(years(page)).toHaveValue("");
+    await expect(field(page, "Stock grant, total over more than 6 years")).toBeVisible();
     await years(page).focus();
     await page.keyboard.press("Tab");
     await button(page, "Done").click();
