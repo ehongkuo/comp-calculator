@@ -457,36 +457,14 @@ test.describe("a grant that doesn't last four years", () => {
     await expect(total(3)).toBeVisible();
   });
 
-  test("a digit left by erasing a mistake waits until they leave the box", async ({ page }) => {
-    await start(page);
-    await add(page, "Stock", STOCK, "120000");
-    const before = await piece(page, "stockGrant");
-    await part(page, "vesting").click();
-    await years(page).click();
-    await page.keyboard.type("12");
-    await page.keyboard.press("Backspace");
-    await expect(years(page)).toHaveValue("1");
-    await expect(page.locator(".field-line > span")).toHaveText("year");
-    expect(await piece(page, "stockGrant")).toEqual(before);
-    await page.keyboard.press("Backspace");
-    expect(await piece(page, "stockGrant")).toEqual(before);
-    await page.keyboard.press("Escape");
-    await expect(editor(page)).toHaveCount(0);
-    expect(await piece(page, "stockGrant")).toEqual(before);
-    // Leaving with it there means it.
-    await part(page, "vesting").click();
-    await years(page).click();
-    await page.keyboard.type("12");
-    await page.keyboard.press("Backspace");
-    await page.keyboard.press("Tab");
-    await expect(field(page, "Stock grant, total over 1 year")).toBeVisible();
-    await years(page).fill("three");
-    await expect(page.locator(".field-line > span")).toHaveText("years");
-  });
-
-  test("a saved schedule longer than six years stays until they type another", async ({ page }) => {
-    await start(page);
-    await add(page, "Stock", STOCK, "120000");
+  /** How many years the saved grant covers. */
+  const covers = async (page: Page) => {
+    const grant = (await piece(page, "stockGrant")) as
+      | { vesting: { value: { monthsAfterStart: number }[] } }
+      | undefined;
+    return grant && Math.max(...grant.vesting.value.map((s) => s.monthsAfterStart)) / 12;
+  };
+  const makeLong = async (page: Page) => {
     await page.evaluate(() => {
       const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "null");
       const grant = record.jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
@@ -500,6 +478,76 @@ test.describe("a grant that doesn't last four years", () => {
       localStorage.setItem("comp-calculator", JSON.stringify(record));
     });
     await page.reload();
+  };
+
+  test("a digit left by erasing a mistake counts, until it's erased too", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    const before = await piece(page, "stockGrant");
+    await part(page, "vesting").click();
+    const word = page.locator(".field-line > span");
+    for (const next of ["", "7", "15"]) {
+      await years(page).click();
+      await page.keyboard.type("12");
+      expect(await piece(page, "stockGrant")).toEqual(before);
+      await page.keyboard.press("Backspace");
+      await expect(years(page)).toHaveValue("1");
+      await expect(word).toHaveText("year");
+      expect(await covers(page)).toBe(1);
+      await page.keyboard.press("ControlOrMeta+a");
+      if (next) await page.keyboard.type(next);
+      else await page.keyboard.press("Backspace");
+      expect(await piece(page, "stockGrant")).toEqual(before);
+      await years(page).fill("4");
+    }
+    await years(page).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await part(page, "vesting").click();
+    await years(page).fill("three");
+    await expect(word).toHaveText("years");
+  });
+
+  // A real press takes a moment, and nothing may move under it.
+  for (const [had, typed, keys, left] of [
+    [4, "12", ["Backspace"], 1],
+    [4, "34", ["Backspace"], 3],
+    [5, "34", ["ArrowLeft", "Backspace"], 4],
+    [8, "1", [], 1],
+  ] as const)
+    for (const name of ["Done", "Remove stock"])
+      test(`a slow press on ${name} works with ${had} years saved and ${typed} typed`, async ({
+        page,
+      }) => {
+        await start(page);
+        await add(page, "Stock", STOCK, "120000");
+        if (had === 8) await makeLong(page);
+        await part(page, "vesting").click();
+        if (had === 5) await years(page).fill("5");
+        await years(page).click();
+        await page.keyboard.type(typed);
+        for (const key of keys) await page.keyboard.press(key);
+        await expect(years(page)).toHaveValue(`${left}`);
+        const target = button(page, name);
+        await target.scrollIntoViewIfNeeded();
+        const at = await target.boundingBox();
+        await page.mouse.move((at?.x ?? 0) + 8, (at?.y ?? 0) + 8);
+        await page.mouse.down();
+        await page.waitForTimeout(80);
+        expect((await target.boundingBox())?.y).toBe(at?.y);
+        await page.mouse.up();
+        await expect(editor(page)).toHaveCount(0);
+        expect(await covers(page)).toBe(name === "Done" ? left : undefined);
+      });
+
+  test("a saved schedule longer than six years stays until they type another", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    await makeLong(page);
     const before = await piece(page, "stockGrant");
     await part(page, "vesting").click();
     await expect(years(page)).toHaveValue("");
@@ -510,6 +558,11 @@ test.describe("a grant that doesn't last four years", () => {
     await expect(editor(page)).toHaveCount(0);
     expect(await piece(page, "stockGrant")).toEqual(before);
     await part(page, "vesting").click();
+    await years(page).click();
+    await page.keyboard.type("1");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Tab");
+    expect(await piece(page, "stockGrant")).toEqual(before);
     await years(page).click();
     await page.keyboard.type("12");
     await page.keyboard.press("Tab");

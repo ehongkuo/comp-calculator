@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { type Answers, GRANT_YEARS } from "./answers";
-import { afterClick } from "./Fields";
+import { afterClick, onRelease } from "./Fields";
 
 type GrantYears = Answers["grantYears"];
 export type YearsProps = {
@@ -27,8 +27,11 @@ export function Years({ label, value, attempt, onChange }: YearsProps) {
     setLeft(true);
   }
   const shown = typed ?? value ?? "";
-  /** The years before the digit just saved. "12" goes back to them, since its 1 was saved on the way. */
-  const before = useRef<GrantYears>(null);
+  /**
+   * The years before the digit just saved. "12" goes back to them, since its 1 was saved on the way. When the digit is
+   * what's left of a mistake, erasing it or making another goes back to them too.
+   */
+  const before = useRef<{ years: GrantYears; isLeftover: boolean } | null>(null);
   const isBlankFine = value == null && !typed?.trim();
   const isWrong = left && typed != null && !read(typed) && !isBlankFine;
   const save = (years: GrantYears | undefined) => {
@@ -53,22 +56,28 @@ export function Years({ label, value, attempt, onChange }: YearsProps) {
             onChange={(e) => {
               const text = e.target.value;
               const isErasing = (e.nativeEvent as InputEvent).inputType?.startsWith("delete");
-              // Two kinds of digit wait until they leave: what's left while erasing a mistake, and one that would
-              // replace a longer schedule, which can't be brought back.
-              const isSaved = !!read(text) && value != null && !(isErasing && !read(shown));
+              // One that would replace a longer schedule waits until they leave, since that can't be brought back.
+              const isSaved = !!read(text) && value != null;
               const isGrowing = text.length > shown.length && text.includes(shown);
+              const last = before.current;
               setTyped(isSaved ? null : text);
               setLeft(false);
               if (isSaved) save(read(text));
-              else if (isGrowing) save(before.current);
-              before.current = isSaved ? value : null;
+              else if (isGrowing || last?.isLeftover) save(last?.years);
+              before.current = isSaved
+                ? {
+                    years: last?.isLeftover ? last.years : value,
+                    isLeftover: !!isErasing && !read(shown),
+                  }
+                : null;
             }}
             onBlur={() => {
               before.current = null;
-              if (read(shown)) {
-                save(read(shown));
-                setTyped(null);
-              }
+              if (typed && read(typed))
+                onRelease(() => {
+                  save(read(typed));
+                  setTyped(null);
+                });
               afterClick(() => setLeft(true));
             }}
           />

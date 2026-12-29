@@ -147,6 +147,11 @@ export function afterClick(show: () => void) {
   if (isPressed) document.addEventListener("mouseup", () => setTimeout(show), { once: true });
   else show();
 }
+/** The same for saving what's typed, but just before the click does its part, since that may close the questions. */
+export function onRelease(save: () => void) {
+  if (isPressed) document.addEventListener("mouseup", save, { once: true });
+  else save();
+}
 
 function NumberField(props: {
   q: NumberQuestion;
