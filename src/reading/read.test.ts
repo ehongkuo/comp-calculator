@@ -567,6 +567,18 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     "The RSUs have a two-year cliff.",
     "They arrive in three equal parts, one each year.",
     "Vesting is described in the plan.",
+    "Vesting: three years\nYour 401(k) is matched.\nVesting: four years",
+    "Vesting: 3 years (executives), 4 years (all others)",
+    "The RSUs vest over four years. Shares are issued only after the whole award has vested.",
+    "The RSUs vest over four years. Vested shares are delivered once the company is sold.",
+    "The RSUs vest over one year.\nThe award is released in full on your fourth anniversary.",
+    "Our pension contributions have a five-year vesting schedule.",
+    "Your 401(k) match vests over three years.",
+    "They vest over four years.\nThe units would be issued once we are part of their company.",
+    "They vest over four years.\nIf the regulators say no, this piece of your package will not happen.",
+    "They vest over four years.\nIt's one or the other, so tick the box to tell us which you'd like.",
+    "They vest after four years.",
+    "They vest in full on your fourth anniversary.",
   ])
     expect(why(`${grant}\n${vesting}`, "stock"), vesting).toMatch(/4 years/);
   const read = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
@@ -574,8 +586,11 @@ test("stock is a four-year total only when the letter says so, or says nothing o
     value: "4,000 shares",
     words: `${grant} … They vest over 48 months with a one-year cliff.`,
   });
+  // The company's match can have its own schedule when the grant's is plain.
+  expect(
+    read(`${grant}\nThey vest over four years.\nYour 401(k) match vests over three years.`),
+  ).toMatchObject({ value: "4,000 shares" });
   expect(read(grant)?.how).toMatch(/doesn’t say when it arrives/);
-  expect(read(`${grant}\nYour 401(k) match vests over three years.`)).toBeDefined();
 });
 
 test("a sign of a second grant leaves stock blank", () => {
@@ -640,4 +655,41 @@ test("a printed salary has to match the paycheck, and be a salary", () => {
   expect(get(stub("Salary 3,461.54 65,769.26"))).toMatchObject({ salary: "$90,000" });
   expect(get(`${STUB}\nMaximum annual pay: $360,000`)).not.toHaveProperty("salary");
   expect(get(`${STUB}\nAnnual pay limit for 401(k): $360,000`)).not.toHaveProperty("salary");
+});
+
+test("a share for each of four years in turn is a plain four-year grant", () => {
+  const grant = "You will be granted RSUs valued at $210,000.";
+  const LATER = "More later: 5%, 15%, 40% and 40%";
+  for (const [words, vesting] of [
+    [
+      "The RSUs vest 25% in year one, 25% in year two, 25% in year three and 25% in year four.",
+      "Same amount each year",
+    ],
+    [
+      "The RSUs vest over four years: 5% in year one, 15% in year two, 40% in year three and 40% in year four.",
+      LATER,
+    ],
+    [
+      "The RSUs vest 5% after year 1, 15% after year 2, 40% after year 3 and 40% after year 4.",
+      LATER,
+    ],
+    [
+      "The RSUs vest over four years: 40% in the first year, 30% in the second year, 20% in the third year and 10% in the fourth year.",
+      "More up front: 40%, 30%, 20% and 10%",
+    ],
+    [
+      "The RSUs vest 5% on the first anniversary, 15% on the second, 40% on the third and 40% on the fourth.",
+      LATER,
+    ],
+  ] as const)
+    expect(get(`${grant} ${words}`), words).toMatchObject({ stock: "$210,000", vesting });
+  for (const words of [
+    "The RSUs vest 5% after year 1, 15% after year 2, 40% after year 3 and 50% after year 4.",
+    "The RSUs vest 25% in year two, 25% in year three, 25% in year four and 25% in year five.",
+    "The RSUs vest 25% in year one, 25% in year two and 50% in year three.",
+    "The RSUs vest 25% in year one, 25% in year two, 25% in year three and 25% in year four if targets are met.",
+    "The RSUs vest 25% in the first quarter, 25% in the second quarter, 25% in the third quarter and 25% in the fourth quarter.",
+    "The RSUs vest 25% in month one, 25% in month two, 25% in month three and 25% in month four.",
+  ])
+    expect(get(`${grant} ${words}`), words).not.toHaveProperty("stock");
 });
