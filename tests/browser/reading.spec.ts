@@ -455,6 +455,58 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   expect(grant.vesting.source).toBe("assumed");
 });
 
+test("passing through the empty years box isn’t a mistake until the grant is ticked", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(THREE_YEARS);
+  await button(page, "Read this text").click();
+  const years = page.getByLabel("Years the grant covers");
+  const error = page.getByText("Enter 1 to 6 years.");
+  const grant = box(page, "Stock grant");
+  await years.focus();
+  await page.keyboard.press("Tab");
+  await grant.check();
+  // The error is shown a moment after they leave, so give a wrong one time to appear.
+  await page.waitForTimeout(300);
+  await expect(error).toHaveCount(0);
+  await expect(years).toHaveAttribute("aria-invalid", "false");
+  // Going from the box straight to the tick is passing through too.
+  await grant.uncheck();
+  await years.click();
+  await grant.click({ delay: 80 });
+  await expect(grant).toBeChecked();
+  await page.waitForTimeout(300);
+  await expect(error).toHaveCount(0);
+  // Leaving it blank with the grant ticked is a mistake.
+  await years.focus();
+  await page.keyboard.press("Tab");
+  await expect(error).toBeVisible();
+});
+
+test("typing the same years again ticks the grant, and only clicking in doesn’t", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(THREE_YEARS);
+  await button(page, "Read this text").click();
+  const years = page.getByLabel("Years the grant covers");
+  const grant = box(page, "Stock grant");
+  await years.click();
+  await page.keyboard.type("3");
+  await expect(grant).toBeChecked();
+  await grant.uncheck();
+  await years.click();
+  await page.keyboard.press("Tab");
+  await expect(grant).not.toBeChecked();
+  await years.click();
+  // Nobody types in the same instant as they click, and the box selects its number just after.
+  await page.waitForTimeout(100);
+  await page.keyboard.type("3");
+  await expect(grant).toBeChecked();
+  await expect(years).toHaveValue("3");
+});
+
 test("typing the years ticks the grant, and only years we can use add it", async ({ page }) => {
   await open(page);
   await page.getByLabel("Or paste its text").fill(THREE_YEARS);

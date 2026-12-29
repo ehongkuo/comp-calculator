@@ -13,8 +13,8 @@ export type YearsProps = {
   /** Null only with `isNeeded`. */
   onChange: (years: GrantYears) => void;
   /**
-   * For a grant that isn't saved yet, whose length nobody has said. Each change is passed on, null for one we can't use,
-   * and while this is true a blank box is a mistake too.
+   * For a grant that isn't saved yet, whose length nobody has said. Everything typed is passed on, null when we can't use
+   * it. While this is true a blank box is a mistake too, and while it's false nothing is.
    */
   isNeeded?: boolean;
   field?: RefObject<HTMLInputElement | null>;
@@ -40,7 +40,8 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
    */
   const before = useRef<{ years: GrantYears; isLeftover: boolean } | null>(null);
   const isBlankFine = !isNeeded && value == null && !typed?.trim();
-  const isWrong = left && (isNeeded || typed != null) && !read(shown) && !isBlankFine;
+  const isWrong =
+    left && isNeeded !== false && (isNeeded || typed != null) && !read(shown) && !isBlankFine;
   const save = (years: GrantYears | undefined) => {
     if (years && years !== value) onChange(years);
   };
@@ -60,15 +61,24 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
             aria-describedby={isWrong ? id : undefined}
             value={shown}
             // One digit, so the next one typed replaces it.
-            onClick={(e) => e.currentTarget.select()}
+            onClick={(e) => {
+              const box = e.currentTarget;
+              box.select();
+              // Clicking text that was already selected drops the selection just after this.
+              if (isNeeded != null) setTimeout(() => box.select());
+            }}
+            // Unlike a change, this also hears the same number typed over itself.
+            onInput={(e) => {
+              if (isNeeded == null) return;
+              const text = e.currentTarget.value;
+              const years = read(text) ?? null;
+              setTyped(years ? null : text);
+              setLeft(false);
+              onChange(years);
+            }}
             onChange={(e) => {
+              if (isNeeded != null) return;
               const text = e.target.value;
-              if (isNeeded != null) {
-                const years = read(text) ?? null;
-                setTyped(years ? null : text);
-                setLeft(false);
-                return onChange(years);
-              }
               const isErasing = (e.nativeEvent as InputEvent).inputType?.startsWith("delete");
               // One that would replace a longer schedule waits until they leave, since that can't be brought back.
               const isSaved = !!read(text) && value != null;
@@ -92,7 +102,7 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
                   save(read(typed));
                   setTyped(null);
                 });
-              afterClick(() => setLeft(true));
+              if (isNeeded !== false) afterClick(() => setLeft(true));
             }}
           />
         </div>
