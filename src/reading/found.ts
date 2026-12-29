@@ -1,12 +1,16 @@
 import type { Answers } from "../homepage/answers";
+import type { IsoDate } from "../model/pay";
 
 export type Id =
   | "salary"
   | "state"
+  | "start"
   | "bonus"
   | "stock"
   | "vesting"
   | "signOn"
+  | "match"
+  | "stockPlan"
   | "k401"
   | "afterTax"
   | "hsa"
@@ -15,10 +19,13 @@ export type Id =
 export const LABELS: Record<Id, string> = {
   salary: "Yearly salary",
   state: "State you work in",
+  start: "Start date",
   bonus: "Yearly bonus",
   stock: "Stock grant, total over 4 years",
   vesting: "How stock arrives",
   signOn: "Sign-on cash",
+  match: "401(k) match",
+  stockPlan: "Stock purchase plan discount",
   k401: "401(k), share of salary",
   afterTax: "After-tax 401(k), per year",
   hsa: "HSA, per year",
@@ -31,6 +38,8 @@ export type Found = {
   /** How the value reads. */
   value: string;
   answers: Partial<Answers>;
+  /** The day the job starts, which isn't one of the answers. */
+  start?: IsoDate;
   /** The document's own words. */
   words: string;
   /** How we got from those words to the value, when they don't say it outright. */
@@ -47,6 +56,11 @@ const MOST: Partial<Record<keyof Answers, number>> = {
   bonus: 1e7,
   stock: 1e8,
   signOn: 1e7,
+  match: 1000,
+  matchLimit: 100,
+  nextMatch: 1000,
+  nextMatchLimit: 100,
+  planDiscount: 15,
   k401: 100,
   afterTax: 1e6,
   hsa: 1e5,
