@@ -299,6 +299,7 @@ test("Escape keeps a small salary", async ({ page }) => {
 });
 
 test.describe("a grant that doesn't last four years", () => {
+  const years = (page: Page) => field(page, "Years the grant covers");
   const year = (page: Page, n: number) => page.getByRole("button", { name: `Year ${n}` });
   const percent = (page: Page, n: number) => page.getByRole("textbox", { name: `Year ${n}` });
   const go = async (page: Page, n: number) => {
@@ -310,7 +311,7 @@ test.describe("a grant that doesn't last four years", () => {
     await start(page);
     await open(page, "Stock");
     await field(page, STOCK).fill("120000");
-    await page.getByRole("radio", { name: "3", exact: true }).click();
+    await years(page).fill("3");
     await expect(field(page, "Stock grant, total over 3 years")).toHaveValue("120,000");
     await page.getByRole("radio", { name: "Another split" }).click();
     await percent(page, 1).fill("50");
@@ -333,34 +334,30 @@ test.describe("a grant that doesn't last four years", () => {
   });
 
   test("going back to a length brings back how it arrived", async ({ page }) => {
-    const years = (n: number) => page.getByRole("radio", { name: `${n}`, exact: true });
     await start(page);
     await open(page, "Stock");
     await field(page, STOCK).fill("120000");
-    // The arrow keys choose each length they pass.
     await page.getByRole("radio", { name: "More later" }).click();
-    await years(3).click();
-    await years(4).click();
+    await years(page).fill("3");
+    await years(page).fill("4");
     await expect(page.getByRole("radio", { name: "More later" })).toBeChecked();
-    await years(3).click();
+    await years(page).fill("3");
     await page.getByRole("radio", { name: "Another split" }).click();
     await percent(page, 1).fill("50");
     await percent(page, 2).fill("30");
     // Even one that isn't finished.
-    await years(3).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(years(4)).toBeChecked();
-    await page.keyboard.press("ArrowLeft");
+    await years(page).fill("4");
+    await expect(percent(page, 4)).toHaveCount(0);
+    await years(page).fill("3");
     await expect(percent(page, 2)).toHaveValue("30");
     await expect(percent(page, 3)).toHaveValue("");
     await percent(page, 3).fill("20");
     await button(page, "Done").click();
     await page.reload();
     await part(page, "vesting").click();
-    await years(3).focus();
-    await page.keyboard.press("ArrowRight");
+    await years(page).fill("4");
     await expect(percent(page, 4)).toHaveValue("");
-    await page.keyboard.press("ArrowLeft");
+    await years(page).fill("3");
     for (const [i, value] of ["50", "30", "20"].entries())
       await expect(percent(page, i + 1)).toHaveValue(value);
     // Another way for it to arrive, and back.
@@ -373,20 +370,214 @@ test.describe("a grant that doesn't last four years", () => {
     await expect(part(page, "vesting")).toContainText("$5,000");
   });
 
-  test("the years sit in one row", async ({ page }) => {
+  test("the years are typed inside the label, by keyboard or with a click", async ({ page }) => {
     await start(page);
     await open(page, "Stock");
-    const row = page.getByRole("group", { name: "Years it covers" }).locator("label");
-    await expect(row).toHaveCount(6);
-    const tops = await row.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
-    expect(new Set(tops).size).toBe(1);
+    // The amount is still where typing starts, and the years are one step back.
+    await expect(field(page, STOCK)).toBeFocused();
+    await page.keyboard.type("120000");
+    await expect(years(page)).toHaveValue("4");
+    await expect(page.getByText("Stock grant, total over", { exact: true })).toBeVisible();
+    await page.keyboard.press("Shift+Tab");
+    await expect(years(page)).toBeFocused();
+    await page.keyboard.type("2");
+    await expect(part(page, "vesting")).toContainText("$5,000");
+    await expect(field(page, "Stock grant, total over 2 years")).toHaveValue("120,000");
+    // A click selects the digit, so the next one replaces it.
+    await field(page, "Stock grant, total over 2 years").click();
+    await years(page).click();
+    await page.keyboard.type("1");
+    await expect(years(page)).toHaveValue("1");
+    await expect(page.locator(".field-line")).toHaveText("Stock grant, total overyear");
+    const box = await page.locator(".field-line .field-box").boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  });
+
+  test("years that can't be used change nothing, and say how to fix them", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    await years(page).fill("3");
+    await page.getByRole("radio", { name: "Another split" }).click();
+    for (const [i, value] of ["50", "30", "20"].entries()) await percent(page, i + 1).fill(value);
+    const before = await piece(page, "stockGrant");
+    const error = page.getByText("Enter 1 to 6 years.");
+    for (const typed of ["", "0", "7", "12", "2.5", "three"]) {
+      await years(page).fill(typed);
+      await expect(error).toHaveCount(0);
+      expect(await piece(page, "stockGrant")).toEqual(before);
+      await expect(percent(page, 2)).toHaveValue("30");
+      await page.keyboard.press("Tab");
+      await expect(error).toBeVisible();
+      await expect(years(page)).toHaveValue(typed);
+      await expect(years(page)).toHaveAccessibleDescription("Enter 1 to 6 years.");
+    }
+    // One digit at a time, where the first would do by itself.
+    await years(page).click();
+    await page.keyboard.type("12");
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await expect(percent(page, 2)).toHaveValue("30");
+    await button(page, "Done").click();
+    await expect(years(page)).toBeFocused();
+    await years(page).fill("3");
+    await expect(error).toHaveCount(0);
+    await expect(percent(page, 2)).toHaveValue("30");
+    await button(page, "Done").click();
+    await expect(editor(page)).toHaveCount(0);
+    expect(await piece(page, "stockGrant")).toEqual(before);
+  });
+
+  test("a mistake after a new number of years keeps the new one", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    await part(page, "vesting").click();
+    const total = (n: number) => field(page, `Stock grant, total over ${n} years`);
+    for (const [good, bad] of [
+      [3, "7"],
+      [5, "0"],
+    ] as const) {
+      await years(page).click();
+      await page.keyboard.type(`${good}`);
+      await expect(total(good)).toBeVisible();
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type(bad);
+      await expect(years(page)).toHaveValue(bad);
+      await expect(total(good)).toBeVisible();
+    }
+    // Typed over, with nothing erased first.
+    await years(page).click();
+    await page.keyboard.type("3");
+    await expect(total(3)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("7");
+    await expect(total(3)).toBeVisible();
+    // Its first digit was only on the way to 12.
+    await years(page).click();
+    await page.keyboard.type("12");
+    await expect(total(3)).toBeVisible();
+  });
+
+  /** How many years the saved grant covers. */
+  const covers = async (page: Page) => {
+    const grant = (await piece(page, "stockGrant")) as
+      | { vesting: { value: { monthsAfterStart: number }[] } }
+      | undefined;
+    return grant && Math.max(...grant.vesting.value.map((s) => s.monthsAfterStart)) / 12;
+  };
+  const makeLong = async (page: Page) => {
+    await page.evaluate(() => {
+      const record = JSON.parse(localStorage.getItem("comp-calculator") ?? "null");
+      const grant = record.jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
+      grant.vesting = {
+        value: Array.from({ length: 8 }, (_, i) => ({
+          monthsAfterStart: 12 * (i + 1),
+          percent: 12.5,
+        })),
+        source: "typed",
+      };
+      localStorage.setItem("comp-calculator", JSON.stringify(record));
+    });
+    await page.reload();
+  };
+
+  test("a digit left by erasing a mistake counts, until it's erased too", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    const before = await piece(page, "stockGrant");
+    await part(page, "vesting").click();
+    const word = page.locator(".field-line > span");
+    for (const next of ["", "7", "15"]) {
+      await years(page).click();
+      await page.keyboard.type("12");
+      expect(await piece(page, "stockGrant")).toEqual(before);
+      await page.keyboard.press("Backspace");
+      await expect(years(page)).toHaveValue("1");
+      await expect(word).toHaveText("year");
+      expect(await covers(page)).toBe(1);
+      await page.keyboard.press("ControlOrMeta+a");
+      if (next) await page.keyboard.type(next);
+      else await page.keyboard.press("Backspace");
+      expect(await piece(page, "stockGrant")).toEqual(before);
+      await years(page).fill("4");
+    }
+    await years(page).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await part(page, "vesting").click();
+    await years(page).fill("three");
+    await expect(word).toHaveText("years");
+  });
+
+  // A real press takes a moment, and nothing may move under it.
+  for (const [had, typed, keys, left] of [
+    [4, "12", ["Backspace"], 1],
+    [4, "34", ["Backspace"], 3],
+    [5, "34", ["ArrowLeft", "Backspace"], 4],
+    [8, "1", [], 1],
+  ] as const)
+    for (const name of ["Done", "Remove stock"])
+      test(`a slow press on ${name} works with ${had} years saved and ${typed} typed`, async ({
+        page,
+      }) => {
+        await start(page);
+        await add(page, "Stock", STOCK, "120000");
+        if (had === 8) await makeLong(page);
+        await part(page, "vesting").click();
+        if (had === 5) await years(page).fill("5");
+        await years(page).click();
+        await page.keyboard.type(typed);
+        for (const key of keys) await page.keyboard.press(key);
+        await expect(years(page)).toHaveValue(`${left}`);
+        const target = button(page, name);
+        await target.scrollIntoViewIfNeeded();
+        const at = await target.boundingBox();
+        await page.mouse.move((at?.x ?? 0) + 8, (at?.y ?? 0) + 8);
+        await page.mouse.down();
+        await page.waitForTimeout(80);
+        expect((await target.boundingBox())?.y).toBe(at?.y);
+        await page.mouse.up();
+        await expect(editor(page)).toHaveCount(0);
+        expect(await covers(page)).toBe(name === "Done" ? left : undefined);
+      });
+
+  test("a saved schedule longer than six years stays until they type another", async ({ page }) => {
+    await start(page);
+    await add(page, "Stock", STOCK, "120000");
+    await makeLong(page);
+    const before = await piece(page, "stockGrant");
+    await part(page, "vesting").click();
+    await expect(years(page)).toHaveValue("");
+    await expect(field(page, "Stock grant, total over more than 6 years")).toBeVisible();
+    await years(page).focus();
+    await page.keyboard.press("Tab");
+    await button(page, "Done").click();
+    await expect(editor(page)).toHaveCount(0);
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await part(page, "vesting").click();
+    await years(page).click();
+    await page.keyboard.type("1");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Tab");
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await years(page).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText("Enter 1 to 6 years.")).toBeVisible();
+    expect(await piece(page, "stockGrant")).toEqual(before);
+    await years(page).fill("2");
+    await page.keyboard.press("Tab");
+    await expect(part(page, "vesting")).toContainText("$5,000");
   });
 
   test("asks nothing about the years of a one-year grant", async ({ page }) => {
     await start(page);
     await open(page, "Stock");
     await field(page, STOCK).fill("60000");
-    await page.getByRole("radio", { name: "1", exact: true }).click();
+    await years(page).fill("1");
     await expect(page.getByRole("group", { name: "How it arrives" })).toHaveCount(0);
     await button(page, "Done").click();
     await expect(part(page, "vesting")).toContainText("$5,000");

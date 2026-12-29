@@ -341,9 +341,16 @@ test("the whole path works by keyboard", async ({ page }) => {
   // The questions load once the page is idle, which can come after this on a slow computer.
   await expect(page.getByLabel(STOCK, { exact: true })).toBeFocused();
   await page.keyboard.type("200k");
+  // The years are inside the amount's label, just before it.
+  const years = page.getByLabel("Years the grant covers");
+  await page.keyboard.press("Shift+Tab");
+  await expect(years).toBeFocused();
+  await page.keyboard.type("3");
+  await expect(page.getByLabel("Stock grant, total over 3 years", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("4");
+  await expect(years).toHaveValue("4");
   await tabTo("Dollars");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("radio", { name: "4", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   // Past "Another split", whose own questions come and go without taking the focus.
   await page.keyboard.press("ArrowUp");

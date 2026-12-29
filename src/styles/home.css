@@ -426,6 +426,29 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A label with a small box in it, as in "total over [4] years" */
+.field-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-8);
+  margin-bottom: var(--space-8);
+  font-weight: var(--weight-medium);
+}
+
+.field-line > .field-box {
+  width: 3rem;
+}
+
+.field-line > .field-box > input {
+  padding: 0;
+  text-align: center;
+}
+
+.field-line + .field-error {
+  margin: 0 0 var(--space-8);
+}
+
 .answers button:hover b {
   text-decoration: underline;
   text-underline-offset: 3px;

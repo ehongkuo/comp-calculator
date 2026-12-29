@@ -13,6 +13,8 @@ export type NumberQuestion = {
   kind: "number";
   id: NumberId;
   label: string;
+  /** The label up to a box for the number of years the grant covers, which finishes it. `label` still says it all. */
+  labelToYears?: string;
   before?: "$";
   after?: "%";
   most: number;

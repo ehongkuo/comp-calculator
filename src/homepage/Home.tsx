@@ -193,7 +193,7 @@ export function Home() {
       // The answers may have been scrolled.
       editor.current?.closest(".home-side")?.scrollTo(0, 0);
       const field = editor.current?.querySelector<HTMLInputElement>(
-        "[data-first], input[type=text]",
+        "[data-first], input[type=text]:not([data-inline])",
       );
       // On phones, only bring up the keyboard when there's something new to type.
       const first = open.isAdding || wide.matches ? field : null;
