@@ -74,6 +74,7 @@ test("every answer reads back as it was given, in a record the app can save and 
     stockEvery: "1",
     stockWaits: "no",
     price: 60,
+    company: null,
     grantPrice: 40,
     sales: "sellAll",
     signOn: 20000,
@@ -99,6 +100,19 @@ test("every answer reads back as it was given, in a record the app can save and 
   expect(isPayRecord(record)).toBe(true);
   const [job] = record.jobs;
   expect(job && fromPay(record.person, job).ok).toBe(true);
+});
+
+test("the company they looked up stays when they type a price, and goes with the stock", () => {
+  const company = {
+    name: "Example Robotics",
+    symbol: "EXMPL",
+    market: "XNGS",
+    latest: { price: 62.5, on: "2026-12-30" },
+  };
+  const record = change(full(), "stock", { price: 62.5, company });
+  expect(isPayRecord(record)).toBe(true);
+  expect(read(change(record, "stock", { price: 70 }))).toMatchObject({ price: 70, company });
+  expect(read(remove(record, "stock"))).toMatchObject({ price: null, company: null });
 });
 
 test("changing one group never touches another's answers", () => {

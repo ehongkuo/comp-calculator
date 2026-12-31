@@ -101,6 +101,7 @@ function build(p: Package): [Person, Job] {
         },
       ],
       sharePrice: typed(40),
+      company: null,
       pay,
     },
   ];

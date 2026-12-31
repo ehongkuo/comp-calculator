@@ -45,6 +45,7 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   start: null,
   places: [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
   sharePrice: typed(40),
+  company: null,
   pay,
   ...changes,
 });

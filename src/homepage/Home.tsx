@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import type { PartId } from "../flow/flow";
 import { MoneyFlow, type View } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
+import { LOOKUP } from "../lookup/available";
 import { ReadPay } from "../reading/ReadPay";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { SiteNotes } from "../SiteNotes";
@@ -496,6 +498,16 @@ export function Home() {
                 },
                 onAbout: setAbout,
                 onTypePrice: () => edit("prices", "[data-type-price]"),
+                // The open questions have their own.
+                belowPrice: LOOKUP && job.company && !open && (
+                  <Suspense>
+                    <LOOKUP.UpdatePrice
+                      company={job.company}
+                      price={answers.price}
+                      onFill={asking.change}
+                    />
+                  </Suspense>
+                ),
                 price,
                 isPriceLatest,
                 isTypedPriceLatest: changed === "prices",

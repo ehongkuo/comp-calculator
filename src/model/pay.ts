@@ -35,7 +35,19 @@ export type Job = {
   places: Place[];
   /** Today's price. */
   sharePrice: Value<number> | null;
+  /** Whose price they looked up. Only the app run locally can look one up, so the public site leaves it null. */
+  company: Company | null;
   pay: Piece[];
+};
+
+export type Company = {
+  name: string;
+  /** Its ticker, such as "AB". */
+  symbol: string;
+  /** The market's code, since a ticker can mean different companies on different markets. */
+  market: string;
+  /** What the last lookup found. `sharePrice` is the one that counts, and they may have typed over it. */
+  latest: { price: number; on: IsoDate };
 };
 
 export type Place = {

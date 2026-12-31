@@ -521,6 +521,7 @@ function chosen(stub: {
     type: { value: "current", source: "assumed" },
     start: null,
     sharePrice: null,
+    company: null,
     places: [
       {
         state: { value: "WA", source: "assumed" },

@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -49,6 +49,8 @@ export const UPGRADES: Record<number, Upgrade> = {
       ),
     })),
   }),
+  // Jobs gained the company whose share price was looked up. No one has looked one up yet.
+  6: (older) => ({ ...older, jobs: each(older.jobs, (job) => ({ company: null, ...job })) }),
 };
 
 type Details = Record<string, unknown>;

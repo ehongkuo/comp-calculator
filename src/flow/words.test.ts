@@ -34,6 +34,7 @@ const job = (changes: Partial<Job> = {}): Job => ({
   start: null,
   places: [place("CA", null, null)],
   sharePrice: typed(40),
+  company: null,
   pay: [salary],
   ...changes,
 });

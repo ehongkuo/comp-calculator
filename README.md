@@ -15,6 +15,24 @@ npx playwright install --only-shell chromium         # once, the browser the che
 npm run dev                                          # opens the app at the address it prints
 ```
 
+## Look up share prices, on your own computer only
+
+The app run locally can fill in a company's latest share price from [Twelve Data](https://twelvedata.com). Its free plan
+[can't be shown to other people](https://twelvedata.com/pricing), so the public site has no lookup, and a
+[test](dev/publicBuild.test.ts) checks that.
+
+1. Create a free Twelve Data account and copy its API key.
+2. In this folder, beside `package.json`, create a file named `.env.local` with one line, and never commit it:
+
+   ```sh
+   TWELVE_DATA_KEY=paste-your-key-here
+   ```
+
+3. Run `npm run dev`, add stock, and look below "Share price today".
+
+Git ignores that file, and only the dev server reads it. Twelve Data gets the company you search for or choose, never
+your pay. The free plan allows 8 lookups a minute and 800 a day. Don't let other people open your local copy while it's on.
+
 ## Check it
 
 `npm run check` runs everything below, in order, and stops at the first problem. Pull requests run the same command.
@@ -54,6 +72,8 @@ If the app starts to send, load or save anything new, or the host changes, updat
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/reading/` | [Reading a paystub or offer letter](src/reading/README.md), in the browser |
+| `src/lookup/` | The share price lookup, which only the app run locally has |
+| `dev/` | What only the local dev server runs: it holds the key and asks Twelve Data |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |

@@ -1,6 +1,7 @@
 import { fromPay } from "../math/fromPay";
 import type {
   Choices,
+  Company,
   DollarsOrShares,
   Job,
   OrMax,
@@ -67,6 +68,8 @@ export type Answers = MatchAndPlanAnswers & {
   /** Whether the first year's stock all waits until that year ends. */
   stockWaits: "yes" | "no" | null;
   price: number | null;
+  /** Whose price they looked up. */
+  company: Company | null;
   grantPrice: number | null;
   sales: Choices["whenSharesVest"]["value"] | null;
   signOn: number | null;
@@ -253,6 +256,7 @@ export const newJob = (): Job => ({
   start: null,
   places: [],
   sharePrice: null,
+  company: null,
   pay: [],
 });
 const find = <K extends Piece["kind"]>(job: Job | undefined, kind: K) =>
@@ -280,6 +284,7 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
     stockEvery: STOCK_EVERY.find((n) => n === given(grant?.everyMonths)?.toString()) ?? null,
     stockWaits: waits == null ? null : waits ? "yes" : "no",
     price: job?.sharePrice?.value ?? null,
+    company: job?.company ?? null,
     grantPrice: grant?.grantPrice?.value ?? null,
     sales: given(choices.whenSharesVest),
     signOn: signOn?.total.value ?? null,
@@ -314,6 +319,7 @@ export const OWNER: Record<keyof Answers, Owner> = {
   stockEvery: "stock",
   stockWaits: "stock",
   price: "stock",
+  company: "stock",
   grantPrice: "stock",
   sales: "sales",
   signOn: "signOn",
@@ -413,7 +419,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           everyMonths: answerOrNull(numberIn(a.stockEvery), old?.everyMonths),
           firstYearWaits: answerOrNull(a.stockWaits && a.stockWaits === "yes", old?.firstYearWaits),
         },
-        { sharePrice: answerOrNull(a.price, job.sharePrice) },
+        { sharePrice: answerOrNull(a.price, job.sharePrice), company: a.company },
       );
     }
     case "signOn": {
@@ -506,7 +512,7 @@ export function remove(record: PayRecord, form: Form): PayRecord {
             if (p !== find(job, kind)) return [p];
             return (form === "match" && withoutMatch(find(job, "employerSavings"))) || [];
           }),
-          ...(form === "stock" && { sharePrice: null }),
+          ...(form === "stock" && { sharePrice: null, company: null }),
         },
   );
   if (form === "stockPlan")

@@ -34,6 +34,7 @@ const job = (places: Job["places"], pay: Piece[] = [salary, stock]): Job => ({
   start: typed("2026-01-01"),
   places,
   sharePrice: typed(50),
+  company: null,
   pay,
 });
 const { person } = emptyRecord();

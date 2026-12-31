@@ -43,6 +43,7 @@ const job = (pay: Piece[], start: string | null = null): Job => ({
   start: start ? typed(start) : null,
   places: [{ state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
   sharePrice: typed(50),
+  company: null,
   pay: [salary, ...pay],
 });
 const first = (what: Job, who: Person = person): Year => {

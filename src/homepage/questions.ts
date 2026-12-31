@@ -54,7 +54,7 @@ const canMax = (id: CanMax, a: Answers, hint?: string) => {
 };
 
 const QUESTIONS: Record<
-  Exclude<keyof Answers, `${string}Unit` | `is${string}` | "grantYears" | "yearly">,
+  Exclude<keyof Answers, `${string}Unit` | `is${string}` | "grantYears" | "yearly" | "company">,
   (a: Answers, saved: Answers) => Question
 > = {
   ...BASICS,

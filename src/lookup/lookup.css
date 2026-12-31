@@ -1,0 +1,71 @@
+/* The company search below "Share price today", and "Update price". Only in the app run locally. */
+.lookup {
+  margin-top: var(--space-16);
+}
+
+.lookup > label {
+  display: block;
+  margin-bottom: var(--space-8);
+  font-weight: var(--weight-medium);
+}
+
+.lookup > p:first-child {
+  font-weight: var(--weight-medium);
+}
+
+.home .lookup .field-hint {
+  margin-top: var(--space-4);
+}
+
+.home .lookup ul {
+  margin-top: var(--space-8);
+  border-top: 1px solid var(--color-line);
+  list-style: none;
+}
+
+.lookup li {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lookup li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-8) 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.lookup li button:hover {
+  background: var(--hover);
+}
+
+.lookup li b {
+  color: var(--color-text-quiet);
+  font-weight: var(--weight-medium);
+}
+
+.lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-24);
+}
+
+.lookup-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 0 var(--space-16);
+}
+
+.home .lookup-update p {
+  color: var(--color-text-quiet);
+  font-size: var(--text-14);
+}

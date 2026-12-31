@@ -22,6 +22,7 @@ const job = (salary: number, stock: number, ...places: Place[]): Job => ({
   start: typed("2026-09-01"),
   places,
   sharePrice: null,
+  company: null,
   pay: [
     { kind: "salary", id: "salary", yearly: typed(salary), start: null },
     {

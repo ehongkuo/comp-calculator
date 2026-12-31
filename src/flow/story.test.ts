@@ -55,6 +55,7 @@ const job = (state: string | null, ...pay: Piece[]): Job => ({
     ? [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }]
     : [],
   sharePrice: null,
+  company: null,
   pay,
 });
 const saving = (percent: number): Person => ({

@@ -28,6 +28,7 @@ const enterPay = (page: Page) =>
             },
           ],
           sharePrice: null,
+          company: null,
           pay: [
             {
               kind: "salary",

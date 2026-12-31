@@ -20,6 +20,8 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 - **Places:** a list of states with the date each one starts. Usually one. If we don't have a state's tax rules, the
   person can enter its tax rate. In New York, it also holds whether they live in New York City, which has its own tax.
 - **Share price** today, if known.
+- **Company** whose price they looked up: name, ticker, market, and the last price found with its date. Only the app run
+  locally can look one up, so the public site never fills this in. The share price is the one that counts.
 - **Pieces of pay:** a list, so a job can have any number of each.
 
 | Piece | Holds |

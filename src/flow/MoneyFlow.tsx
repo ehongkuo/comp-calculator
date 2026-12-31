@@ -72,6 +72,8 @@ export type Editing = {
   onTopic: (topic: Topic) => void;
   /** They want to type a share price instead of sliding it. */
   onTypePrice: () => void;
+  /** Goes below the share price. */
+  belowPrice?: ReactNode;
   /** The chosen part's name and explanation, whenever they change. */
   onAbout: (about: { title: string; text: string } | null) => void;
   /** How far they moved the share price, in percent. */
@@ -441,15 +443,18 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
             keeps keyboard focus when a turned or resized screen switches between them. */}
         {isPhone && drawing}
         {hasStock && !isSample && (
-          <SharePrice
-            prices={year.prices}
-            change={price}
-            onType={edit?.onTypePrice}
-            onChange={(next) => {
-              stop();
-              setPrice(next);
-            }}
-          />
+          <>
+            <SharePrice
+              prices={year.prices}
+              change={price}
+              onType={edit?.onTypePrice}
+              onChange={(next) => {
+                stop();
+                setPrice(next);
+              }}
+            />
+            {edit?.belowPrice}
+          </>
         )}
         {!isPhone && drawing}
       </div>

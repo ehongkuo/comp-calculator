@@ -24,6 +24,12 @@ const job: Job = {
     },
   ],
   sharePrice: typed(50),
+  company: {
+    name: "Example Robotics",
+    symbol: "EXMPL",
+    market: "XNAS",
+    latest: { price: 50, on: "2026-12-30" },
+  },
   pay: [
     { kind: "salary", id: "a", yearly: fromDocument(180000), start: null },
     {
@@ -351,6 +357,27 @@ test("an older version upgrades step by step without losing anything", () => {
   store.update((r) => ({ ...r }));
   expect(JSON.parse(b.text() ?? "")).toEqual({ version: 3, ...upgraded });
   expect(open().get().record).toEqual(upgraded);
+});
+
+test("a complete version 6 record gains room for a company, with none looked up yet", () => {
+  const jobs = record.jobs.map(({ company: _, ...older }) => older);
+  const older = saved(6, { ...record, jobs, extra: "kept" });
+  const b = browser(older);
+  expect(b.open().get()).toEqual({
+    record: { ...record, jobs: [{ ...job, company: null }], extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  expect(b.text()).toBe(older);
+});
+
+test("a damaged company is left alone", () => {
+  for (const company of ["Example Robotics", {}, { ...job.company, latest: null }]) {
+    const broken = saved(VERSION, { ...record, jobs: [{ ...job, company }] });
+    const b = browser(broken);
+    expect(b.open().get().problem).toBe("damaged");
+    expect(b.text()).toBe(broken);
+  }
 });
 
 test("a complete version 4 record gains when stock arrives, with nothing said about it yet", () => {

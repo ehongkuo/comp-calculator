@@ -29,6 +29,7 @@ export const sampleJob: Job = {
   start: null,
   places: [{ state: set("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
   sharePrice: set(50),
+  company: null,
   pay: [
     { kind: "salary", id: "sample-salary", yearly: set(180000), start: null },
     {

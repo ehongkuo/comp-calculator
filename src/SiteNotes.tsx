@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LOOKUP_PRIVACY } from "./lookup/available";
 import "./styles/site-notes.css";
 
 /** Opens the form in .github/ISSUE_TEMPLATE. Never add anything someone entered to this address. */
@@ -14,7 +15,8 @@ const FEEDBACK = "https://github.com/ehongkuo/comp-calculator/issues/new?templat
  */
 const NOTES = {
   Privacy:
-    "What you enter is never sent to us or anyone else, and this page has no cookies or analytics. Cloudflare hosts it and collects technical details, such as visitors’ IP addresses and loading errors, to run, secure and improve its service.",
+    "What you enter is never sent to us or anyone else, and this page has no cookies or analytics. Cloudflare hosts it and collects technical details, such as visitors’ IP addresses and loading errors, to run, secure and improve its service." +
+    LOOKUP_PRIVACY,
   "Estimates, not advice":
     "These numbers are based on tax rules, your answers and some assumptions. They aren’t financial, tax or legal advice, and your real pay and taxes may differ.",
 };

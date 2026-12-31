@@ -55,6 +55,8 @@ Dates and moves have their own files, since their answers depend on each other:
   and each kind of pay also opens from its own part of the flow. Phones list them all, at the end of the page.
 - **Undo brings back their pay and how they were looking at it.** It stays until there's more than a state or a salary
   under $10,000, which is probably half typed, or until another tab changes something or the page is refreshed.
+- **The share price lookup is only in the app run locally.** `src/lookup/available.ts` is null in the public build. A price
+  typed while a lookup is on its way stays, and coming back sends nothing until "Update price" is pressed.
 - **Skipping a question saves our default as `assumed`,** so the flow marks it as a guess.
 - **Only usable answers are saved.** A mistake, or shares without a price, changes nothing until it's fixed.
 - **Each change saves only itself,** onto the latest record, so another tab's answers stay.

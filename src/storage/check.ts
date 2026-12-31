@@ -1,4 +1,5 @@
 import type {
+  Company,
   DollarsOrShares,
   OrMax,
   PayRecord,
@@ -57,6 +58,13 @@ const percentOrDollars = value(
 const dollarsOrShares = value(
   shape<DollarsOrShares>({ unit: oneOf("dollars", "shares"), amount: number }),
 );
+
+const company = shape<Company>({
+  name: text,
+  symbol: text,
+  market: text,
+  latest: shape({ price: number, on: text }),
+});
 
 const pieces: { [K in Piece["kind"]]: Check<Extract<Piece, { kind: K }>> } = {
   salary: shape({ kind: oneOf("salary"), id: text, yearly: amount, start: date }),
@@ -140,6 +148,7 @@ export const isPayRecord: Check<PayRecord> = shape<PayRecord>({
         }),
       ),
       sharePrice: maybe(amount),
+      company: maybe(company),
       pay: listOf(piece),
     }),
   ),

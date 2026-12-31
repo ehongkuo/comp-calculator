@@ -1,5 +1,6 @@
-import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { LOOKUP } from "../lookup/available";
 import type { Answers, Form } from "./answers";
 import { NO_NEXT_MATCH } from "./matchAndPlan";
 import type { SplitProps } from "./Split";
@@ -217,6 +218,20 @@ function NumberField(props: {
               </p>
             )}
           </div>
+          {LOOKUP && q.id === "price" && (
+            <Suspense>
+              <LOOKUP.PriceLookup
+                company={props.asking.answers.company}
+                price={value}
+                typing={typed}
+                onFill={(filled) => {
+                  setLeft(false);
+                  setTyped(null);
+                  change(filled);
+                }}
+              />
+            </Suspense>
+          )}
         </>
       }
     >
