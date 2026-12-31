@@ -66,7 +66,7 @@ export function datesRows(record: PayRecord): Row[] {
   ];
 }
 
-/** What they haven't said, for the list behind "Add something else". Most people don't need any of it. */
+/** What they haven't said, for the list behind "More". Most people don't need any of it. */
 export function offers(record: PayRecord): { name: string; form: DatesForm }[] {
   const { start, moves, earlier } = readDates(record);
   return [

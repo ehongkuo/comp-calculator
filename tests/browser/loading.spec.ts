@@ -4,6 +4,11 @@ import { expect, type Page, test } from "@playwright/test";
 // What loads after the first screen, on the built site: when, and what happens when it can't. Every number is made up.
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Shows what else could be added. It says "Add something else" when there's no pay left above it. */
+const more = (page: Page) => page.locator("[data-more]");
+/** Finishes the open group of questions, as in "Done with stock". */
+const doneButton = (page: Page) =>
+  page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
 const failed = (page: Page) => page.getByRole("heading", { name: "That didn’t load" });
 const LATER = /\/(editors|explain|monthView)-[^/]*\.js$/;
@@ -34,10 +39,10 @@ test("the questions load before anyone presses one, and then work offline", asyn
   await expect(page.locator("#editor-title")).toHaveText("Salary");
   await expect(page.locator(".editor")).toContainText("Paid in cash through the year.");
   await page.getByLabel("Yearly salary").fill("160000");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(part(page, "salary")).toBeFocused();
 
-  await button(page, "Add something else").click();
+  await more(page).click();
   await button(page, "Start date").click();
   await expect(page.getByLabel("Date this job starts")).toBeFocused();
 });
@@ -146,7 +151,7 @@ test("an amount typed while its question loads is all there, and Done takes it",
   await expect(field).toBeFocused();
   await page.keyboard.type("0k");
   await expect(field).toHaveValue("250k");
-  await button(page, "Done").press("Enter");
+  await doneButton(page).press("Enter");
   await expect(page.locator(".editor")).toHaveCount(0);
   await part(page, "vesting").click();
   await expect(field).toHaveValue("250,000");
@@ -165,7 +170,7 @@ test("typing for one question never ends up in another", async ({ page }) => {
 
 test("half a date typed early isn't put in the field", async ({ page }) => {
   const release = await openLate(page, async () => {
-    await button(page, "Add something else").click();
+    await more(page).click();
     await button(page, "Start date").press("Enter");
   });
   await page.keyboard.type("0615");
@@ -220,7 +225,7 @@ const withStock = async (page: Page) => {
   await enter(page);
   await button(page, "Add stock").click();
   await page.getByLabel(STOCK, { exact: true }).fill("200000");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(page.locator(".editor")).toHaveCount(0);
   return async (open: () => Promise<void>, ...typing: string[]) => {
     let release = () => {};
@@ -293,8 +298,8 @@ test("typing early for a bonus, a start date or when stock arrives does no harm"
   // The amount goes in the amount, not in the month below it.
   const bonus = page.getByLabel("Yearly bonus", { exact: true });
   const addBonus = async () => {
-    await button(page, "Add something else").click();
-    await button(page, "Bonus").press("Enter");
+    if (!(await button(page, "Add bonus").count())) await more(page).click();
+    await button(page, "Add bonus").press("Enter");
   };
   await early(addBonus, "1", "2");
   await expect(bonus).toHaveValue("");

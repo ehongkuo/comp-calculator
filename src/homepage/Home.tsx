@@ -401,6 +401,7 @@ export function Home() {
       // With the slider elsewhere, going back could be a rise or a fall.
       canGoBack={hasPriceGap && !price}
       isBrief={isFull}
+      isFirstResult={isFirstResult}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}

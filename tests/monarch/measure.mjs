@@ -72,19 +72,17 @@ export async function measure(page, story, url = "/", change = undefined) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
   const add = async (piece, ...fields) => {
-    // It's either the one suggested next, as "Add stock", or in the list behind "Add something else".
-    const suggested = page.getByRole("button", { name: `Add ${piece}` });
-    if (await suggested.count()) await suggested.click();
-    else {
-      await page.getByRole("button", { name: "Add something else" }).click();
-      await page.getByRole("button", { name: piece, exact: true }).click();
-    }
+    // It's either on screen, as "Add stock", or behind "More".
+    const label = new RegExp(`^Add ${piece.replace(/[()]/g, "\\$&")}$`, "i");
+    const wanted = page.getByRole("button", { name: label });
+    if (!(await wanted.count())) await page.locator("[data-more]").click();
+    await wanted.click();
     for (let i = 0; i < fields.length; i += 2)
       await page
         .getByLabel(fields[i])
         .first()
         .fill(fields[i + 1]);
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: /^Done with / }).click();
   };
   await page.getByLabel("Yearly salary").fill(story.salary);
   await page.getByLabel("State you work in").selectOption(story.state);

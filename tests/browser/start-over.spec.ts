@@ -4,6 +4,11 @@ import { expect, type Page, test } from "@playwright/test";
 // "Start over" and its undo, on the built site. Every number is made up.
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Shows what else could be added. It says "Add something else" when there's no pay left above it. */
+const more = (page: Page) => page.locator("[data-more]");
+/** Finishes the open group of questions, as in "Done with stock". */
+const doneButton = (page: Page) =>
+  page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
 const answers = (page: Page) => page.locator(".answers li");
 const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: / });
@@ -32,7 +37,7 @@ const enter = async (page: Page) => {
   await page.getByLabel("State you work in").selectOption("CA");
   await button(page, "Add stock").click();
   await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("200000");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await page.getByRole("slider").fill("-30");
 };
 
@@ -85,12 +90,15 @@ test("undo brings back both steps of a 401(k) match", async ({ page }) => {
   await page.goto("/");
   await salary(page).fill("100000");
   await page.getByLabel("State you work in").selectOption("TX");
-  await button(page, "Add something else").click();
-  await page.locator(".next").getByRole("button", { name: "401(k)", exact: true }).click();
+  await more(page).click();
+  await button(page, "Add 401(k)").click();
   await box("Share of salary you put in").fill("5");
-  await button(page, "Done").click();
-  await button(page, "Add something else").click();
-  await page.locator(".next").getByRole("button", { name: "401(k) match", exact: true }).click();
+  await doneButton(page).click();
+  await more(page).click();
+  await page
+    .locator(".next")
+    .getByRole("button", { name: "Add 401(k) match", exact: true })
+    .click();
   await box("How much your employer adds").fill("100");
   await box("Up to how much of your salary").fill("3");
   await button(page, "Add a second step").click();
@@ -98,7 +106,7 @@ test("undo brings back both steps of a 401(k) match", async ({ page }) => {
   await box("On how much more of your salary").fill("2");
   // Both limits, in a unit that isn't the usual one.
   await box("Up to how much of your salary").fill("$3,000");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await button(page, "Yearly").click();
   await expect(part(page, "match")).toContainText("$4,000");
   const before = await saved(page);

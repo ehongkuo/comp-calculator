@@ -520,7 +520,7 @@
   font-weight: var(--weight-medium);
 }
 
-/* The one suggested question */
+/* The one suggested question, and what else to add */
 .next h2 {
   font-size: var(--text-20);
   font-weight: var(--weight-semibold);
@@ -532,25 +532,20 @@
   margin-top: var(--space-4);
 }
 
-.next ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-24);
-  list-style: none;
+.next .add-pay .home-link {
+  padding: 0 var(--space-8);
+  border: 0;
+  background: none;
+}
+
+.next .add-pay .home-link::before {
+  content: none;
 }
 
 .money-flow .next {
   margin: var(--space-24) 0;
   padding-top: var(--space-24);
   border-top: 1px solid var(--color-line);
-}
-
-.money-flow .next ul {
-  padding: 0;
-}
-
-.money-flow .next li {
-  margin: 0;
 }
 
 /* One group of questions */
@@ -577,9 +572,10 @@
 
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-16);
+  gap: 0 var(--space-16);
 }
 
 .field + .editor-actions {
@@ -594,6 +590,10 @@
   background: var(--color-control);
   color: var(--color-surface);
   font-weight: var(--weight-semibold);
+}
+
+.editor-actions > .home-main {
+  padding: 0 var(--space-16);
 }
 
 .next .home-main {

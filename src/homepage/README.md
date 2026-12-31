@@ -10,7 +10,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `useTypedEarly.ts`         | Keeps what's typed while they load, and puts it in the first field                    |
 | `Waiting.tsx`              | Stands in for a group that hasn't loaded, or couldn't                                 |
 | `Editor.tsx`               | One group of questions, opened from the flow, a guess, the list or an add button      |
-| `NextQuestion.tsx`         | One suggested question, with the rest behind "Add something else"                     |
+| `NextQuestion.tsx`         | One suggested question and the next two kinds of pay, with the rest behind "More"     |
 | `StartOver.tsx`            | Clears everything at once, and offers to undo it                                      |
 | `onlyBegun.ts`             | Whether so little is entered that a clear can still be undone                         |
 | `next.ts`                  | Which question to suggest, from what's answered                                       |
@@ -31,14 +31,14 @@ The questions, beside the [money flow](../flow/README.md) they change.
 
 Dates and moves have their own files, since their answers depend on each other:
 
-| File                | Does                                                                          |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `DatesAndMoves.tsx` | What to list behind "Add something else", and the rows in the list of answers |
-| `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job          |
-| `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it           |
-| `readDates.ts`      | Reads them from the saved record                                              |
-| `dates.ts`          | Writes them in the saved record, and says what's wrong with a date            |
-| `earlierJob.ts`     | Keeps the earlier job's state when the state this job starts in changes       |
+| File                | Does                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `DatesAndMoves.tsx` | What to list behind "More", and the rows in the list of answers         |
+| `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job    |
+| `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it     |
+| `readDates.ts`      | Reads them from the saved record                                        |
+| `dates.ts`          | Writes them in the saved record, and says what's wrong with a date      |
+| `earlierJob.ts`     | Keeps the earlier job's state when the state this job starts in changes |
 
 ## Rules
 
@@ -48,7 +48,11 @@ Dates and moves have their own files, since their answers depend on each other:
 - **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
 - **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
-- **Beside the flow, tall questions scroll on their own,** and "Done" stays on screen.
+- **Beside the flow, tall questions scroll on their own,** and the button that finishes them stays on screen.
+- **That button names its group,** as in "Done with stock", since "Done" sounds like the end of everything.
+- **The next two kinds of pay show beside the suggestion,** in the order `next.ts` suggests them. More would pass the
+  word limit in [principles.mjs](../../tests/monarch/principles.mjs). A first result has no room for any, so there they're
+  behind "Add something else".
 - **"Start over" shows once something is entered,** and asks nothing first. On a first visit it waits until they go past
   the first two answers, since a first result has no room for it.
 - **With more than six answers beside the flow, only the salary and state are listed.** The rest are behind "Show 5 more",
@@ -71,7 +75,7 @@ Dates and moves have their own files, since their answers depend on each other:
 - **A 401(k) match is offered once there's a 401(k),** since nothing is matched without one. It waits for both amounts.
 - **A second step in the match is asked for,** behind "Add a second step", so the first questions stay at two. Its limit
   uses the same unit as the first.
-- **The match and the stock purchase plan are suggested last.** Until then they wait behind "Add something else".
+- **The match and the stock purchase plan are suggested last.** Until then they wait behind "More".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
   share price holds still.
 - **A first salary stays while it's being corrected,** at the last whole number, so half of one is never the answer and

@@ -36,7 +36,8 @@ const css = (rules: string) =>
 const ignoreClicks = (on: string) =>
   `document.addEventListener("click", (e) => e.target.closest(${JSON.stringify(on)}) && e.stopPropagation(), true)`;
 const FLIPS: Record<string, string> = {
-  "answer-first": css(".flow-totals { display: none }"),
+  // Their space stays, so nothing else moves onto the screen.
+  "answer-first": `{ const e = document.querySelector(".flow-totals"); e.style.height = e.offsetHeight + "px"; } ${css(".flow-totals > * { display: none }")}`,
   "numbers-lead": css(".flow-diagram small { font-size: 14px !important }"),
   context: `for (const e of document.querySelectorAll(".flow-diagram i")) e.remove()`,
   "one-click-deeper": ignoreClicks('[data-part="federal"]'),
