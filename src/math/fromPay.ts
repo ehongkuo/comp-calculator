@@ -615,13 +615,20 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     )
       assumptions.add("californiaWithholdingRateEstimated");
     // A bonus is earned over the 12 months before it's paid. In another month, it could reach back to a state they left
-    // even when the one we count doesn't.
+    // even when the one we count doesn't. Not if they've moved back by then: that state taxes all of it.
     const couldReachBack = work.some(
-      (w, i) =>
-        taxesPayEarnedThere(w) &&
-        !!work[i + 1] &&
-        work[i + 1]?.state !== w.state &&
-        until(i) > Math.max(start, -12),
+      (left, i) =>
+        taxesPayEarnedThere(left) &&
+        until(i) > start &&
+        work.some((home, j) => {
+          const paidFrom = Math.max(home.from, start, 0);
+          return (
+            j > i &&
+            home.state !== left.state &&
+            paidFrom < Math.min(until(j), 12) &&
+            paidFrom - 12 < until(i)
+          );
+        }),
     );
     const dateDecides: EarnedPay[] = [
       ...(couldReachBack && bonuses.some((p) => p.amount > 0) ? (["bonus"] as const) : []),

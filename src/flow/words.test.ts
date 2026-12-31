@@ -678,6 +678,23 @@ describe("when a move makes the day something is paid matter", () => {
     const april = second([{ ...bonus, paidInMonth: typed(4) } as Piece], "2026-04-01");
     expect(april.state).toBeCloseTo((13915.13 * 4500) / 198000, 0);
   });
+  test("moving back to the state they left says nothing about the bonus the year after", () => {
+    const back = [
+      place("CA", null, null),
+      place("TX", null, "2026-05-01"),
+      place("CA", null, "2026-10-01"),
+    ];
+    const what = moving([bonus], back, "2026-01-01");
+    const [first, second] = yearsOf(person, what) as [Year, Year];
+    expect(timed(what, first)).toEqual([BONUS]);
+    expect(timed(what, second)).toEqual([]);
+    // California taxes all of it, whenever it's paid: 13,915.13 on 198,000.
+    const months = [1, 4, 9, 12].map((m) => {
+      const paid = moving([{ ...bonus, paidInMonth: typed(m) } as Piece], back, "2026-01-01");
+      return Math.round((yearsOf(person, paid)[1] as Year).flow.parts.state);
+    });
+    expect(months).toEqual([13915, 13915, 13915, 13915]);
+  });
   test("leaving a state that stops taxing them says nothing the year after", () => {
     const what = moving([bonus, stock([12, 24])], [place("TX", null, null), city("2027-03-20")]);
     expect(timed(what, yearsOf(person, what)[1])).toEqual([]);
