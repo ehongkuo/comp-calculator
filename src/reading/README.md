@@ -35,7 +35,8 @@ are saved, marked as from a `document`.
   Typing the years ticks it. It starts even, and they can change that later. When anything puts the amount in doubt, the
   grant stays blank.
 - **A stock purchase plan isn't a grant.** A sentence made only of words we know about a plan, where any stock is stock
-  they buy, says nothing of the grant. "The shares" could be the grant's, so that sentence can still leave it blank.
+  they buy, says nothing of the grant. "The shares" could be the grant's, so that sentence can still leave it blank. So
+  can one that could be about both, or either, such as "Both are subject to approval."
 - **Only wording we know counts.** An amount in a letter is used when every word around it is on our lists, and a paystub
   line when its label is. A list of wording to refuse always misses some.
 - **A salary or a savings rate comes only from a full, ordinary paycheck:** regular pay, a whole pay period and nothing

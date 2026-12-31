@@ -63,6 +63,10 @@ test.each([
   "Larkspur Kite Works offers an employee stock purchase plan with a 15% discount and a six-month lookback.",
   "Our employee stock purchase plan, which offers a 15% discount, is open to you.",
   "You can buy up to $25,000 of company stock a year at a 15% discount through our ESPP.",
+  "The Larkspur Kite Works Employee Stock Purchase Plan has a 15% discount.",
+  "Our ESPP has a 15% discount.\nIt includes a six-month lookback.",
+  "Our ESPP has a 15% discount.\nIt is open to all employees.",
+  "Our ESPP has a 15% discount.\nThe purchase price is set twice a year.",
 ])("a grant beside a stock purchase plan: %s", (plan) => {
   for (const text of [`${FOUR}\n${plan}`, `${plan}\n${FOUR}`]) {
     const { stock, plan: off } = bothIn(text);
@@ -77,6 +81,13 @@ test.each([
     `You will be granted RSUs worth $90,000.\n${plan}\nThe RSUs vest over three years.`,
   );
   expect(stock).toMatchObject({ value: "$90,000", asks: "years" });
+});
+
+test.each([
+  "Larkspur offers an ESPP with a 15% discount.",
+  "Our ESPP has a 15% discount.\nThe next purchase date is June 1.",
+])("a grant beside a plan whose discount is left out: %s", (plan) => {
+  expect(bothIn(`${FOUR}\n${plan}`).stock).toMatchObject({ value: "$90,000" });
 });
 
 test("a purchase plan that doesn't give its discount leaves the grant alone", () => {
@@ -105,6 +116,20 @@ test.each([
   "The ESPP has a 15% discount And Replaces Everything Above.",
   "The ESPP and your grant come with a 15% discount.",
   "Up to $25,000 of company stock a year is yours.",
+  "Your offer includes up to $20,000 in company stock and our ESPP with a 15% discount.",
+  "You will be offered up to $20,000 of company stock and an ESPP with a 15% discount.",
+  "Your Stock has a 15% discount through the ESPP.",
+  "Half has a 15% discount through the ESPP.",
+  "Everything Above has an ESPP with a 15% discount.",
+  "If Approved Larkspur offers an ESPP with a 15% discount.",
+  "Our ESPP has a 15% discount.\nBoth are subject to board approval.",
+  "Our ESPP has a 15% discount.\nThe two are subject to approval.",
+  "Our ESPP has a 15% discount.\nIt may be cancelled.",
+  "Our ESPP has a 15% discount.\nThis is not guaranteed.",
+  "Our ESPP has a 15% discount.\nIt is paid each year.",
+  "Our ESPP has a 15% discount.\nSubject to board approval.",
+  "Subject To Results Larkspur offers an ESPP with a 15% discount.",
+  "Our ESPP has a 15% discount.\nWe value curiosity.\nBoth are at our discretion.",
 ])("a grant that something beside the plan puts in doubt: %s", (other) => {
   expect(bothIn(`${FOUR}\n${other}`).stock).toBeUndefined();
   const noLength = "You will be granted RSUs worth $90,000.";

@@ -536,6 +536,12 @@ const WARM_POINTERS = new RegExp(
   "gi",
 );
 const POINTS_NEAR = /\b(?:it|its|it's|this|that|that's|these|those|both|each|everything|such)\b/i;
+/** Could be about a grant and a purchase plan together, or either one. */
+const POINTS_TO_TWO = /^\W*(?:both|either|neither|each of|the two)\b/i;
+const POINTS_TO_ONE = /\b(?:it|it's|this|that|that's|these|those|they|them)\b/i;
+/** "It is paid each year" or "Subject to approval", where nothing says which one it's about. */
+const OPENS_ON_ONE =
+  /^\W*(?:(?:it|this|that|these|those|they) (?:is|are|was|were|will|may|might|can|could|has|have|does|do|gets?|comes?|depends?)|it's|that's|they're|subject to|but|only|if|unless|provided|pending|contingent|conditional)\b/i;
 /** Openings, closings and good wishes. They say nothing that could be about the grant, however they're worded. */
 const isSmallTalk = (said: string) => {
   if (/^\W*\d{1,2}\W*$/.test(said)) return true;
@@ -593,8 +599,15 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     }
     if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
-    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk)
+    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk) {
       isAmountUnclear = true;
+      if (planOnly.size && POINTS_TO_ONE.test(straight)) isUnclear = true;
+    }
+    const isEither = POINTS_TO_TWO.test(s) || (wasGrant && !isGrant && OPENS_ON_ONE.test(straight));
+    if (hasGrant && planOnly.size && !isTalk && isEither) {
+      isUnclear = true;
+      isAmountUnclear = true;
+    }
     if (
       isGrant ||
       (wasGrant &&
