@@ -103,10 +103,10 @@ const estimated = {
   NY: "newYorkTaxEstimated",
 } as const;
 /**
- * States with a typed rate that tax some savings going in. Every other one starts from federal income, or takes both off
- * itself. Sources are in README.md.
+ * States with a typed rate that tax some savings going in. We found no others, and README.md has the sources and what we
+ * didn't check.
  */
-const taxedSavings: Record<string, WorkPlace["customTaxes"]> = {
+export const taxedSavings: Record<string, WorkPlace["customTaxes"]> = {
   NJ: "hsa",
   PA: "traditional401k",
 };

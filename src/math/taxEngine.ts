@@ -399,6 +399,7 @@ function stateYear(
   const toShare = (share - 1) * totalOf(lines);
   const bill = {
     ...counted,
+    customTaxes: t.state === "custom" ? t.customTaxes : null,
     taxable: wholeTaxable,
     deduction,
     lines: [...lines, { kind: "part" as const, rate: share, on: null, tax: toShare }, ...more],

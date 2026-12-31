@@ -116,6 +116,17 @@ test("a move shows each state's part, and a typed rate says it's theirs", () => 
   expect(bills.map((b) => sourcesFor(b, 2027).length)).toEqual([2, 0]);
 });
 
+test("two states with the same typed rate share a section, unless one taxes savings the other doesn't", () => {
+  const titles = (from: string, to: string) => {
+    const what = job(120000, 0, place(from, null, 5), place(to, "2027-03-15", 5));
+    return said(yearsOf(person, what)[0] as Year, "state").map(([title]) => title);
+  };
+  expect(titles("NJ", "OR")).toEqual(["New Jersey income tax", "Oregon income tax"]);
+  expect(titles("OR", "PA")).toEqual(["Oregon income tax", "Pennsylvania income tax"]);
+  expect(titles("NJ", "PA")).toEqual(["New Jersey income tax", "Pennsylvania income tax"]);
+  expect(titles("OR", "CO")).toEqual(["Oregon and Colorado income tax"]);
+});
+
 test("only says money was taken out before a tax that leaves it out", () => {
   const saving = (choices: Partial<Person["choices"]>): Person => ({
     ...person,

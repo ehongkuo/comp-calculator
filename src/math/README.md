@@ -180,7 +180,8 @@ Alabama, Arkansas and Mississippi. The last three let people deduct HSA money
 money [since 1985](https://www.revenue.alabama.gov/wp-content/uploads/2026/01/25f40bk.pdf). We found nothing official that
 says Arkansas or Mississippi tax it, and didn't read every other state's own list of additions.
 
-**Not counted:** New Jersey also taxes health insurance paid for by giving up pay. The page doesn't ask about that.
+**Not counted:** New Jersey also taxes health insurance paid for by giving up pay. Money an employer
+puts in an HSA may be taxed there too. The page doesn't ask about either.
 
 ## What's withheld, month by month
 
