@@ -1,6 +1,6 @@
-import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { type Answers, GRANT_YEARS } from "./answers";
-import { afterClick, onRelease } from "./Fields";
+import { afterClick, isMouseDown, onRelease } from "./Fields";
 
 type GrantYears = Answers["grantYears"];
 export type YearsProps = {
@@ -42,6 +42,13 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
   const isBlankFine = !isNeeded && value == null && !typed?.trim();
   const isWrong =
     left && isNeeded !== false && (isNeeded || typed != null) && !read(shown) && !isBlankFine;
+  const own = useRef<HTMLInputElement>(null);
+  const input = field ?? own;
+  // Pressing Enter in the box points out a mistake without leaving it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when they try to finish
+  useEffect(() => {
+    if (attempt && document.activeElement === input.current) input.current?.select();
+  }, [attempt]);
   const save = (years: GrantYears | undefined) => {
     if (years && years !== value) onChange(years);
   };
@@ -51,7 +58,7 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
         {label}
         <div className="field-box" data-bad={isWrong || undefined}>
           <input
-            ref={field}
+            ref={input}
             type="text"
             inputMode="numeric"
             autoComplete="off"
@@ -60,13 +67,21 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
             aria-invalid={isWrong}
             aria-describedby={isWrong ? id : undefined}
             value={shown}
-            // One digit, so the next one typed replaces it.
-            onClick={(e) => {
-              const box = e.currentTarget;
-              box.select();
-              // Clicking text that was already selected drops the selection just after this.
-              if (isNeeded != null) setTimeout(() => box.select());
+            // One digit, so the next one typed replaces it, however they got here.
+            onFocus={(e) => {
+              if (!isMouseDown()) e.currentTarget.select();
             }}
+            // The browser drops a selection that's clicked, just after the click. So when the box has one, or had one when
+            // they left, this does the click's part instead.
+            onMouseDown={(e) => {
+              const box = e.currentTarget;
+              const isSelected = box.selectionStart !== box.selectionEnd;
+              if (e.button !== 0 || (document.activeElement !== box && !isSelected)) return;
+              e.preventDefault();
+              box.focus();
+              box.select();
+            }}
+            onClick={(e) => e.currentTarget.select()}
             // Unlike a change, this also hears the same number typed over itself.
             onInput={(e) => {
               if (isNeeded == null) return;
@@ -102,7 +117,9 @@ export function Years({ label, value, attempt, onChange, isNeeded, field }: Year
                   save(read(typed));
                   setTyped(null);
                 });
-              if (isNeeded !== false) afterClick(() => setLeft(true));
+              // The click may bring them straight back, as a blocked Add does. Then they haven't left.
+              if (isNeeded !== false)
+                afterClick(() => document.activeElement !== input.current && setLeft(true));
             }}
           />
         </div>

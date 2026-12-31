@@ -500,8 +500,6 @@ test("typing the same years again ticks the grant, and only clicking in doesn’
   await page.keyboard.press("Tab");
   await expect(grant).not.toBeChecked();
   await years.click();
-  // Nobody types in the same instant as they click, and the box selects its number just after.
-  await page.waitForTimeout(100);
   await page.keyboard.type("3");
   await expect(grant).toBeChecked();
   await expect(years).toHaveValue("3");
@@ -543,6 +541,44 @@ test("typing the years ticks the grant, and only years we can use add it", async
   const grant = jobs[0].pay.find((p: { kind: string }) => p.kind === "stockGrant");
   expect(grant.vesting.value.at(-1).monthsAfterStart).toBe(60);
   expect(grant.vesting.source).toBe("assumed");
+});
+
+test("a new number of years replaces the one that's there", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(THREE_YEARS);
+  await button(page, "Read this text").click();
+  const years = page.getByLabel("Years the grant covers");
+  await box(page, "Yearly salary").check();
+  await years.click();
+  await page.keyboard.type("7");
+  await box(page, "Stock grant").check();
+  // Add is blocked, and goes back to the box, by mouse or keyboard.
+  await button(page, "Add 2 values").click();
+  await expect(years).toBeFocused();
+  await page.keyboard.type("3");
+  await expect(years).toHaveValue("3");
+  await years.fill("7");
+  await button(page, "Add 2 values").press("Enter");
+  await expect(years).toBeFocused();
+  await page.keyboard.type("3");
+  await expect(years).toHaveValue("3");
+  // A click in the box, once or again, or a double click.
+  await years.click();
+  await page.keyboard.type("4");
+  await expect(years).toHaveValue("4");
+  await years.click();
+  await years.click();
+  await page.keyboard.type("5");
+  await expect(years).toHaveValue("5");
+  await years.dblclick();
+  await page.keyboard.type("2");
+  await expect(years).toHaveValue("2");
+  // Coming back after leaving with the number selected.
+  await years.click();
+  await box(page, "Yearly salary").focus();
+  await years.click();
+  await page.keyboard.type("3");
+  await expect(years).toHaveValue("3");
 });
 
 test("the years they typed are there with more than six answers", async ({ page }) => {
