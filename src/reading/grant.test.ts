@@ -43,3 +43,59 @@ test.each([
 ])("a share for each of four years: %s", (vests) => {
   expect(idsOf(vests)).toEqual(["salary", "stock"]);
 });
+
+/** The grant and the plan's discount, as shown. */
+const bothIn = (text: string) => {
+  const { found } = readPay(linesOf(text));
+  const of = (id: string) => found.find((f) => f.id === id);
+  return { stock: of("stock"), plan: of("stockPlan")?.value };
+};
+const FOUR = "You will be granted RSUs worth $90,000, vesting over four years.";
+
+test.each([
+  "You can join our Employee Stock Purchase Plan and buy shares at a 15% discount.",
+  "ESPP: 15% discount",
+  "Our ESPP lets you buy company stock at 85% of the market price.",
+  "We have an employee stock purchase plan.\nIt lets you buy shares at a discount of 15%.",
+  "You can buy company stock at a 15% discount through our employee stock purchase plan.",
+  "Employee stock purchase plan with a 15% discount",
+  "Through the ESPP, you can purchase shares at a 15% discount.",
+  "Larkspur Kite Works offers an employee stock purchase plan with a 15% discount and a six-month lookback.",
+  "You can buy up to $25,000 of company stock a year at a 15% discount through our ESPP.",
+])("a grant beside a stock purchase plan: %s", (plan) => {
+  for (const text of [`${FOUR}\n${plan}`, `${plan}\n${FOUR}`]) {
+    const { stock, plan: off } = bothIn(text);
+    expect(stock).toMatchObject({
+      value: "$90,000",
+      answers: { stock: 90_000, stockUnit: "dollars", grantYears: "4" },
+    });
+    expect(off).toBe("15% off the share price");
+  }
+  // One that isn't four years is still asked about.
+  const { stock } = bothIn(
+    `You will be granted RSUs worth $90,000.\n${plan}\nThe RSUs vest over three years.`,
+  );
+  expect(stock).toMatchObject({ value: "$90,000", asks: "years" });
+});
+
+test("a purchase plan that doesn't give its discount leaves the grant alone", () => {
+  expect(bothIn(`${FOUR}\nYou can buy shares through the ESPP at a discount.`)).toMatchObject({
+    stock: { value: "$90,000" },
+    plan: undefined,
+  });
+});
+
+test.each([
+  // The shares could be the grant's.
+  "You buy the shares through the ESPP at a 15% discount.",
+  "Your shares are at a 15% discount through our employee stock purchase plan.",
+  // No plan is named.
+  "Employees can buy company stock at a 15% discount.",
+  "The ESPP has a 15% discount.\nBoth depend on results.",
+  "The ESPP has a 15% discount.\nThey are only for the first $20,000.",
+  "The ESPP has a 15% discount.\nHalf of the grant is paid in cash.",
+  "The ESPP and your grant come with a 15% discount.",
+  "Up to $25,000 of company stock a year is yours.",
+])("a grant that something beside the plan puts in doubt: %s", (other) => {
+  expect(bothIn(`${FOUR}\n${other}`).stock).toBeUndefined();
+});

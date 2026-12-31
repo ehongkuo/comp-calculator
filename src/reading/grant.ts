@@ -1,3 +1,5 @@
+import { planOnlyIn } from "./extras";
+
 // Whether a letter's stock plainly arrives bit by bit over four years. A list of wordings to refuse always misses some,
 // so this works the other way round: every sentence about the grant has to be made only of words known here, and any
 // other sentence with a time or a condition in it has to be clearly about something else.
@@ -565,7 +567,19 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   let isListUnclear = false;
   let wasGrant = false;
   let hasGrant = false;
-  for (const s of statements) {
+  const planOnly = planOnlyIn(statements);
+  /** The grant came right before a sentence about the stock purchase plan. */
+  let wasBeforePlan = false;
+  for (const [i, s] of statements.entries()) {
+    if (planOnly.has(i)) {
+      wasBeforePlan ||= wasGrant;
+      wasGrant = false;
+      continue;
+    }
+    // "Both depend on" is about the two of them.
+    if (wasBeforePlan && /\b(?:both|these|those|they|them|either|neither|each of)\b/i.test(s))
+      wasGrant = true;
+    wasBeforePlan = false;
     const isTalk = isSmallTalk(s);
     const plain = s.replace(NOT_STOCK, " ");
     const isRetirement =

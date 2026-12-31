@@ -272,7 +272,7 @@ const DISCOUNT = new RegExp(
 const AT_PRICE = new RegExp(`(?:at|for) (8[5-9]|9\\d)(?: ?%| percent) of ${PRICE}`, "gi");
 /** What someone may put in, which is theirs to choose. */
 const PLAN_LIMIT =
-  /\b(?:contribute|set aside|put in|defer|use|with)? ?(?:(?:from|between) )?(?:\d{1,2} ?(?:%|percent)? ?(?:to|and|-|–) )?(?:up to )?\d{1,2} ?(?:%|percent) of (?:(?:your|eligible|base|gross|annual) )*(?:pay|salary|compensation|earnings)\b/gi;
+  /\b(?:contribute|set aside|put in|defer|use|with)? ?(?:(?:from|between) )?(?:\d{1,2} ?(?:%|percent)? ?(?:to|and|-|–) )?(?:up to )?\d{1,2} ?(?:%|percent) of (?:(?:your|eligible|base|gross|annual) )*(?:pay|salary|compensation|earnings)\b|\bup to \$ ?\d[\d,]* (?:worth )?(?:of|in) (?:(?:our|company|common) )*(?:stock|shares)\b(?: (?:a|per|each|every|in any|in a) (?:calendar )?year\b)?/gi;
 const AROUND_PLAN = new Set(
   "a an the we our your you you'll you're will be is are and also in to of on with into as by for at it its can may company employer firm employee employees stock share shares purchase plan program espp eligible eligibility participate participation enroll enrollment buy purchase purchases common offer offers offered provide provides includes include including plus benefit benefits which that this lets allows allow let through payroll deductions paycheck paychecks contribute contributions up after-tax twice year each every six-month offering period periods lookback look-back feature opportunity join open health medical dental vision insurance paid time off pto 401 k match vacation days has have from day one first".split(
     " ",
@@ -281,17 +281,51 @@ const AROUND_PLAN = new Set(
 const CHANGES_PLAN =
   /\b(?:after|until|once|if|when|unless|only|discretion\w*|might|chang\w*|decid\w*|suspend\w*|paus\w*|reduc\w*|depend\w*|levels?|tenure|not|no|maximum|as much as|previous\w*|last year|next year|launch\w*|planned|planning|hope|soon|consider\w*|propos\w*|currently closed|closed|ended|expected)\b/i;
 
+/** The company's name, or the plan's. */
+const withoutLongNames = (s: string) => s.replace(/\b[A-Z][\w&'-]*(?: [A-Z][\w&'-]*)+/g, " ");
+/** "It lets you buy shares at a 15% discount", after the sentence that names the plan. */
+const isUnderPlan = (s: string, before = "") =>
+  OF_PLAN.test(before) && /\bdiscount\b|\b(?:the plan|enroll\w*|participat\w*)\b/i.test(s);
+
+const OF_A_GRANT = /\b(?:rsus?|restricted|grant\w*|award\w*|equity|units?|vest\w*|options?)\b/i;
+/** Stock someone buys. "The shares" or "your shares" could be the grant's, so they aren't here. */
+const STOCK_BOUGHT =
+  /\b(?:buy|purchase) (?:(?:our|its|the company's|company|employer|common) )*(?:stock|shares?)\b/gi;
+/**
+ * Which sentences are only about a stock purchase plan, so they say nothing of a grant. Every word has to be one we
+ * know, and any stock in it has to be stock they buy.
+ */
+export function planOnlyIn(statements: string[]): Set<number> {
+  const only = new Set<number>();
+  for (const [i, raw] of statements.entries()) {
+    const s = raw.replace(/’/g, "'");
+    if (!OF_PLAN.test(s) && !isUnderPlan(s, statements[i - 1])) continue;
+    const left = s
+      .replace(DISCOUNT, " ")
+      .replace(AT_PRICE, " ")
+      .replace(PLAN_LIMIT, " ")
+      .replace(/\bdiscount\b/gi, " ");
+    const other = left
+      .replace(/\b(?:employee )?(?:stock|share) purchase (?:plan|program)\b/gi, " ")
+      .replace(STOCK_BOUGHT, " ");
+    if (
+      !OF_A_GRANT.test(s) &&
+      !/\b(?:stock|shares?)\b/i.test(other) &&
+      !CHANGES_PLAN.test(left) &&
+      isAll(withoutLongNames(left), AROUND_PLAN)
+    )
+      only.add(i);
+  }
+  return only;
+}
+
 function planIn(statements: string[], own: Own): Finding[] {
   const found: Finding[] = [];
   const doubt = (why: string) => found.push({ id: "stockPlan", why });
   for (const [i, raw] of statements.entries()) {
     const s = raw.replace(/’/g, "'");
     const isOf = OF_PLAN.test(s);
-    // "It lets you buy shares at a 15% discount", after the sentence that names the plan.
-    const follows =
-      OF_PLAN.test(statements[i - 1] ?? "") &&
-      /\bdiscount\b|\b(?:the plan|enroll\w*|participat\w*)\b/i.test(s);
-    if (!isOf && !follows) continue;
+    if (!isOf && !isUnderPlan(s, statements[i - 1])) continue;
     const said = [...s.matchAll(DISCOUNT)].map((m) => ({ m, n: Number(m[1] ?? m[2]) }));
     const priced = [...s.matchAll(AT_PRICE)].map((m) => ({ m, n: 100 - Number(m[1]) }));
     const all = [...said, ...priced];
@@ -305,7 +339,7 @@ function planIn(statements: string[], own: Own): Finding[] {
       PLAN_LIMIT,
       " ",
     );
-    const words = left.replace(/\b[A-Z][\w&'-]*(?: [A-Z][\w&'-]*)+/g, " ");
+    const words = withoutLongNames(left);
     if (
       all.length > 1 ||
       /\bup to\W*$/i.test(s.slice(0, one.m.index)) ||

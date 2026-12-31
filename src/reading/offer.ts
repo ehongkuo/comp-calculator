@@ -1,7 +1,7 @@
 import { dollars } from "../flow/words";
 import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
-import { extrasIn } from "./extras";
+import { extrasIn, planOnlyIn } from "./extras";
 import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
 import { GIVER, GRANT_REASON, timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
@@ -422,13 +422,17 @@ export function readOffer(lines: Line[]): Reading {
     SHORT_TERM.test(whole) || hasOddYear(statements.filter((s) => !VESTS.test(s)).join("\n"));
   const isRemote = REMOTE.test(whole);
   let isOtherJob = false;
+  const planOnly = planOnlyIn(statements);
 
-  for (const text of statements) {
-    const all = amountsIn(text);
+  for (const [i, text] of statements.entries()) {
+    const isPlanOnly = planOnly.has(i);
+    // Stock they can buy through a purchase plan isn't granted to them.
+    const all = amountsIn(text).filter((a) => !isPlanOnly || a.kind !== "stock");
     const isElsewhere = ELSEWHERE.test(text) || PAID_BACK.test(text);
     if (OTHER_JOB.test(text) || (isElsewhere && !all.length && text.length < 60)) isOtherJob = true;
     else if (OFFERS.test(text)) isOtherJob = false;
-    if (!isElsewhere && !isOtherJob && OF_STOCK.test(text)) aboutStock.push({ text, amounts: all });
+    if (!isElsewhere && !isOtherJob && !isPlanOnly && OF_STOCK.test(text))
+      aboutStock.push({ text, amounts: all });
     if (NOT_ELIGIBLE.test(text)) {
       const named = mentionsIn(text).map((m) => m.kind);
       const later = (["bonus", "signOn", "stock"] as const).filter((k) => named.includes(k));
