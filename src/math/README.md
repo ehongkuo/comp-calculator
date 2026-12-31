@@ -160,6 +160,28 @@ Massachusetts, losses on shares don't lower the tax on pay.
   leave doesn't.
 - **After the law runs out,** New York's brackets stay the same. Massachusetts' threshold grows from 2027.
 
+## States with a typed rate
+
+The typed rate applies to pay after 401(k), HSA and benefit money, except where a state taxes that money going in. Pages
+opened December 31, 2026.
+
+| State        | Taxes going in           | Leaves out   | Source                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New Jersey   | HSA money                | 401(k) money | [TB-39(R)](https://www.nj.gov/treasury/taxation/pdf/pubs/tb/tb39r.pdf): pay given up for a cafeteria plan is taxed, and 401(k) money isn't. [NJ-WT](https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf) lists what's left out, and HSAs aren't on it. A [2026 bill](https://pub.njleg.gov/Bills/2026/A3000/2634_I1.HTM) would change that, so check it each year |
+| Pennsylvania | Traditional 401(k) money | HSA money    | Income tax guide: [401(k)](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/gross-compensation.html), [HSA](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/deductions-and-credits.html)                                                                                                 |
+
+**How the others were checked:** the Federation of Tax Administrators lists
+[where each state's tax starts](https://taxadmin.org/wp-content/uploads/resources/tax_rates/stg_pts.pdf) (January 2023).
+All but five of these states start from federal income, which already leaves out both. The five are New Jersey, Pennsylvania,
+Alabama, Arkansas and Mississippi. The last three let people deduct HSA money
+([Alabama](https://law.justia.com/codes/alabama/title-40/chapter-18/article-1/section-40-18-15-6/),
+[Arkansas](https://www.dfa.arkansas.gov/wp-content/uploads/2025_AR1000F_and_AR1000NR_Instructions.pdf),
+[Mississippi](https://www.dor.ms.gov/sites/default/files/tax-forms/individual/80100241.pdf)). Alabama has left out 401(k)
+money [since 1985](https://www.revenue.alabama.gov/wp-content/uploads/2026/01/25f40bk.pdf). We found nothing official that
+says Arkansas or Mississippi tax it, and didn't read every other state's own list of additions.
+
+**Not counted:** New Jersey also taxes health insurance paid for by giving up pay. The page doesn't ask about that.
+
 ## What's withheld, month by month
 
 `months` has each month's pay, what the employer withholds, and `bankCash`, the money that reaches the bank.

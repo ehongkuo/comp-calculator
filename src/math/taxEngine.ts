@@ -32,6 +32,8 @@ export type TaxSettings = {
   federalAdjustment: number;
   stateAdjustment: number;
   customStateRate: number;
+  /** Savings a state with a typed rate taxes on the way in, though the federal government doesn't. */
+  customTaxes: "hsa" | "traditional401k" | null;
   localRate: number;
   federalExtra: number;
   stateExtra: number;
@@ -92,6 +94,7 @@ export type Income = {
 
 /** What one state taxes in a year split between states. */
 export type StatePart = Pick<TaxSettings, "state" | "customStateRate"> & {
+  customTaxes?: TaxSettings["customTaxes"] | undefined;
   income: Partial<Omit<Income, "states">>;
   /** Pay that owes this state's employee payroll tax. */
   payrollWages: number;
@@ -215,6 +218,7 @@ export function taxDefaults(): TaxSettings {
     federalAdjustment: 0,
     stateAdjustment: 0,
     customStateRate: 0,
+    customTaxes: null,
     localRate: 0,
     federalExtra: 0,
     stateExtra: 0,
@@ -277,14 +281,18 @@ export function limits(year: number, settings: Settings = {}) {
     },
   };
 }
-/**
- * Pay and other income as a state counts it, and the money taken out before its tax. California doesn't leave out HSA
- * money.
- */
+/** Whether a state taxes HSA money going in. */
+export const taxesHsa = (t: Pick<TaxSettings, "state" | "customTaxes">) =>
+  t.state === "CA" || (t.state === "custom" && t.customTaxes === "hsa");
+/** Whether a state taxes traditional 401(k) money going in. */
+export const taxes401k = (t: Pick<TaxSettings, "state" | "customTaxes">) =>
+  t.state === "custom" && t.customTaxes === "traditional401k";
+/** Pay and other income as a state counts it, and the money taken out before its tax. */
 function stateIncome(
-  state: TaxSettings["state"],
+  t: Pick<TaxSettings, "state" | "customTaxes">,
   income: Partial<Income>,
 ): Pick<Bill, "pay" | "pretax"> {
+  const { state } = t;
   const short = Number(income.shortGain) || 0,
     long = Number(income.longGain) || 0;
   return {
@@ -295,10 +303,10 @@ function stateIncome(
       (state === "CA" ? positive(income.employerHsa) : 0) +
       Math.max(state === "MA" ? 0 : -3000, short + long),
     pretax:
-      positive(income.pretax) +
+      (taxes401k(t) ? 0 : positive(income.pretax)) +
       positive(income.payrollDeduction) -
       positive(income.stateBenefitAddback) +
-      (state === "CA" ? 0 : positive(income.hsa)),
+      (taxesHsa(t) ? 0 : positive(income.hsa)),
   };
 }
 const afterPretax = ({ pay, pretax }: Pick<Bill, "pay" | "pretax">) => pay - pretax;
@@ -321,8 +329,8 @@ function stateYear(
   const people = status === "married" ? 2 : 1;
   // California's latest tables are for 2026.
   const growth = (1 + t.bracketGrowth) ** Math.max(0, year - 2026);
-  const counted = stateIncome(t.state, income);
-  const countedHere = part ? stateIncome(t.state, part.income) : counted;
+  const counted = stateIncome(t, income);
+  const countedHere = part ? stateIncome(t, part.income) : counted;
   const whole = afterPretax(counted);
   const own = part ? Math.max(0, afterPretax(countedHere)) : whole;
   const share = part ? (whole > 0 ? Math.min(1, own / whole) : 0) : 1;
@@ -527,7 +535,16 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
   const fica = { own: ssAndMedicare(w), spouse: ssAndMedicare(spouse) };
   const byState = income.states
     ? withCredits(
-        income.states.map((part) => stateYear({ ...t, ...part }, income, year, magi, fica, part)),
+        income.states.map((part) =>
+          stateYear(
+            { ...t, ...part, customTaxes: part.customTaxes ?? null },
+            income,
+            year,
+            magi,
+            fica,
+            part,
+          ),
+        ),
         income.states,
       )
     : [{ ...stateYear(t, income, year, magi, fica), credit: 0 }];
@@ -542,7 +559,9 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
     : t.state === "NY" && t.newYorkCity
       ? { income, months: 12 }
       : undefined;
-  const countedInCity = inCity ? stateIncome("NY", inCity.income) : { pay: 0, pretax: 0 };
+  const countedInCity = inCity
+    ? stateIncome({ state: "NY", customTaxes: null }, inCity.income)
+    : { pay: 0, pretax: 0 };
   const cityTax = inCity
     ? newYorkCityTax(afterPretax(countedInCity), inCity.months, magi, status, t.stateDeduction)
     : null;

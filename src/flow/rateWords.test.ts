@@ -130,14 +130,16 @@ test("only says money was taken out before a tax that leaves it out", () => {
   const hsa = saving({ hsaYearly: typed(3000) });
   const k401 = saving({ percent401k: typed(10) });
   const roth = saving({ percent401k: typed(10), type401k: typed("roth") });
-  // California taxes HSA money. New York, its city and Massachusetts don't, and neither does our math for a typed rate.
+  // California and New Jersey tax HSA money. New York, its city, Massachusetts and other typed rates don't.
   expect(texts(hsa, "CA").federal).toContain(taken);
   expect(texts(hsa, "CA").state).toMatch(/^On \$[\d,]+ of income, after \$[\d,]+ in deductions\. /);
   expect(texts(hsa, "NY").state).toContain(taken);
   expect(texts(hsa, "NY").city).toContain(taken);
   expect(texts(hsa, "MA").state).toContain(taken);
-  expect(texts(hsa, "NJ", 5).state).toContain(taken);
-  // Every state here leaves out a traditional 401(k), and none leaves out a Roth one.
+  expect(texts(hsa, "NJ", 5).state).not.toContain(taken);
+  expect(texts(hsa, "OR", 9).state).toContain(taken);
+  // Pennsylvania taxes a traditional 401(k). The other states here leave it out, and none leaves out a Roth one.
+  expect(texts(k401, "PA", 3.07).state).not.toContain(taken);
   for (const state of ["CA", "NY", "MA", "NJ"]) {
     const rate = state === "NJ" ? 5 : null;
     expect(texts(k401, state, rate).state, state).toContain(taken);
