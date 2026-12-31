@@ -40,11 +40,11 @@ Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committ
 The site is live at <https://comp-calculator.sidequestapps.workers.dev>, hosted by Cloudflare. Every merge to `main` goes
 live by itself, a few minutes later. Cloudflare builds `main` and serves `dist/`, as [wrangler.jsonc](wrangler.jsonc) says.
 
-- **Only checked code goes live.** `main` takes changes only through pull requests that passed "App checks", "As easy to
-  use as Monarch" and "check", the personal data check. Cloudflare doesn't wait for the checks that run after a merge, so
-  update a pull request from `main` before merging it.
+- **Checks come before the merge.** `main` only takes pull requests that passed "App checks", "As easy to use as Monarch"
+  and "check", the personal data check. Cloudflare doesn't wait for the checks that run after a merge, and GitHub doesn't
+  test pull requests together. So update each one from `main`, and let its checks pass again, before merging it.
 - **To go back a version,** open the `comp-calculator` Worker on Cloudflare, then **Deployments**, and choose **Rollback**
-  on an earlier version. The next merge goes live over it, so revert the bad change on `main` too.
+  from the menu beside an earlier version. The next merge goes live over it, so revert the bad change on `main` too.
 - **Keep the Worker's name.** It's part of the address, and the pay people save stays with the address.
 
 The connection is in the Worker's settings on Cloudflare, under **Build**:
