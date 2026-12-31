@@ -56,6 +56,8 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 const onSide = (side: Side) => PART_IDS.filter((id) => PARTS[id].side === side);
 export const INS = onSide("in");
 export const OUTS = onSide("out");
+/** What comes in that a share price can change, by its value or by the tax on it. */
+const MOVES_WITH_PRICE: PartId[] = ["fromSavings", "setAside", "purchasePlan", "vesting"];
 export const TAXES = OUTS.filter((id) => PARTS[id].kind === "taxes");
 
 export type Link = { from: PartId; to: PartId; value: number };
@@ -582,13 +584,24 @@ export function amounts(flow: Flow, period: Period): Amounts {
   // The match goes straight through, so it's the same amount coming in and going out.
   out.match = out.matchSaved = Math.round(units("match")) * unit;
   // Round every other part down, then give what's missing to the parts that lost the most.
-  for (const side of [INS, OUTS]) {
-    const byLoss = side
-      .filter((id) => id !== "match" && id !== "matchSaved")
-      .toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
-    let missing = total - out.match / unit - sum(byLoss.map((id) => Math.floor(units(id))));
+  const share = (ids: PartId[], whole: number) => {
+    const byLoss = ids.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
+    let missing = whole - sum(byLoss.map((id) => Math.floor(units(id))));
     for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
-  }
+  };
+  // Pay the share price can't change is rounded without the parts it can, so its amounts hold still when the price moves.
+  const steady = INS.filter((id) => !MOVES_WITH_PRICE.includes(id));
+  const steadyTotal = Math.round(sum(steady.map(units)));
+  const match = out.match / unit;
+  share(
+    steady.filter((id) => id !== "match"),
+    steadyTotal - match,
+  );
+  share(MOVES_WITH_PRICE, total - steadyTotal);
+  share(
+    OUTS.filter((id) => id !== "matchSaved"),
+    total - match,
+  );
   out.taxes = sum(TAXES.map((id) => out[id]));
   // A part that's all cash pay counts as the amount shown for it.
   out.cashPay = sum(
