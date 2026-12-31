@@ -526,10 +526,16 @@ test("salary only, Texas, worked by hand", () => {
   });
 });
 
-test("moving the share price never changes the salary or bonus shown", () => {
+test("moving the share price never changes the pay or savings it doesn't affect", () => {
   for (const salary of [61300, 98700, 127450, 183250, 264900])
     for (const extras of [[], [match(50, 6), homePlan]]) {
-      const p = { salary, bonus: 7, stock: 210000, extras, choices: { percent401k: typed(10) } };
+      const p = {
+        salary,
+        bonus: 7,
+        stock: 210000,
+        extras,
+        choices: { percent401k: typed(10), hsaYearly: typed(3130) },
+      };
       const still = yearsOf(p);
       for (const change of [-90, -35, -5, 1, 4, 20, 85, 300])
         yearsOf(p, change).forEach((year, i) => {
@@ -538,7 +544,7 @@ test("moving the share price never changes the salary or bonus shown", () => {
           expectBalanced(year.flow, where);
           for (const period of ["month", "year"] as const) {
             const [was, now] = [amounts(before.flow, period), amounts(year.flow, period)];
-            for (const id of ["salary", "bonus", "match"] as const)
+            for (const id of ["salary", "bonus", "match", "k401", "hsa"] as const)
               expect(now[id], `${id} a ${period}, ${where}`).toBe(was[id]);
           }
           const months = toMonths(before);
