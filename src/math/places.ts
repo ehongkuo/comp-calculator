@@ -1,4 +1,4 @@
-import type { CashPayment, PayInput, SalaryPeriod, WorkPlace } from "./types";
+import type { CashPayment, PayInput, RsuVest, SalaryPeriod, WorkPlace } from "./types";
 import { utcDate, yearOf } from "./util";
 
 // Which state taxes which pay, when someone changes states. Sources are in README.md.
@@ -107,15 +107,18 @@ export const paymentShares = (places: WorkPlace[], p: CashPayment, year: number)
   const at = p.paidAt ?? monthsInto(p.date, year);
   return payShares(places, at, p.earnedFrom == null ? undefined : [p.earnedFrom, at]);
 };
-export const vestShares = (
-  places: WorkPlace[],
-  vest: { date: string; earnedFrom?: number | undefined },
-  year: number,
-) =>
+type Vest = Pick<RsuVest, "date" | "earnedFrom" | "vestsAt">;
+const HALF_A_DAY = 0.5 / 31;
+/** When stock arrives, to compare with a move. On a day of the job year, it's just before a move that same day. */
+export const vestedAt = ({ date, vestsAt }: Vest, year: number) =>
+  vestsAt == null ? monthsInto(date, year) : vestsAt - HALF_A_DAY;
+export const vestShares = (places: WorkPlace[], vest: Vest, year: number) =>
   payShares(
     places,
-    monthsInto(vest.date, year),
-    vest.earnedFrom == null ? undefined : [vest.earnedFrom, monthsThrough(vest.date, year)],
+    vestedAt(vest, year),
+    vest.earnedFrom == null
+      ? undefined
+      : [vest.earnedFrom, vest.vestsAt ?? monthsThrough(vest.date, year)],
   );
 
 /** Adds up amounts that are each split between places, by state. */

@@ -13,7 +13,7 @@ import {
   paidFamilyLeave,
 } from "./newYork";
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
-import { monthsInto, paymentShares, placeAt, placesIn, vestShares } from "./places";
+import { monthsInto, paymentShares, placeAt, placesIn, vestedAt, vestShares } from "./places";
 import {
   calculateTax,
   californiaWithholding,
@@ -646,9 +646,10 @@ export function applyWithholding(
   for (const { date, row, vest } of events) {
     if (vest) {
       const { value } = vest;
+      const here = settingsAt(vestedAt(vest, year));
       const onVest = onBonusOrStock(
         value,
-        settingsOn(date),
+        here,
         places && vestShares(places, vest, year),
         t.rsuStateRate,
       );
@@ -660,10 +661,7 @@ export function applyWithholding(
         city: onVest.city,
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi:
-          settingsOn(date).state === "CA"
-            ? value * sdiRate
-            : contributions(value, settingsOn(date), false),
+        sdi: here.state === "CA" ? value * sdiRate : contributions(value, here, false),
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
