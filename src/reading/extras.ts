@@ -291,9 +291,16 @@ const OF_A_GRANT = /\b(?:rsus?|restricted|grant\w*|award\w*|equity|units?|vest\w
 /** Stock someone buys. "The shares" or "your shares" could be the grant's, so they aren't here. */
 const STOCK_BOUGHT =
   /\b(?:buy|purchase) (?:(?:our|its|the company's|company|employer|common) )*(?:stock|shares?)\b/gi;
+/** "Larkspur Kite Works offers". A capital anywhere else has to be a word we know, as in "Subject To Results". */
+const OPENING_NAME =
+  /^\W*(?!(?:It|This|That|Which)\b)(?:[A-Z][\w&'-]* ){1,5}(?=(?:also )?(?:offers|provides|has|includes|lets)\b)/;
+/** "The plan, which offers", where the word can only be about the plan. */
+const PLAN_THAT = /\b(espp|plan|program),? (?:that|which)\b/gi;
+/** "It", said of something before. */
+const POINTS = /\b(?:it|its|this|that|which)\b/i;
 /**
  * Which sentences are only about a stock purchase plan, so they say nothing of a grant. Every word has to be one we
- * know, and any stock in it has to be stock they buy.
+ * know, and any stock in it has to be stock they buy. "You buy it" could be about the grant.
  */
 export function planOnlyIn(statements: string[]): Set<number> {
   const only = new Set<number>();
@@ -304,15 +311,20 @@ export function planOnlyIn(statements: string[]): Set<number> {
       .replace(DISCOUNT, " ")
       .replace(AT_PRICE, " ")
       .replace(PLAN_LIMIT, " ")
-      .replace(/\bdiscount\b/gi, " ");
+      .replace(/\bdiscount\b/gi, " ")
+      .replace(OPENING_NAME, " ")
+      .replace(PLAN_THAT, "$1");
     const other = left
       .replace(/\b(?:employee )?(?:stock|share) purchase (?:plan|program)\b/gi, " ")
-      .replace(STOCK_BOUGHT, " ");
+      .replace(STOCK_BOUGHT, " ")
+      // Straight after a sentence about the plan, an opening "it" is the plan.
+      .replace(only.has(i - 1) ? /^\W*(?:it|this)\b/i : /^$/, " ");
     if (
       !OF_A_GRANT.test(s) &&
       !/\b(?:stock|shares?)\b/i.test(other) &&
+      !POINTS.test(other) &&
       !CHANGES_PLAN.test(left) &&
-      isAll(withoutLongNames(left), AROUND_PLAN)
+      isAll(left, AROUND_PLAN)
     )
       only.add(i);
   }

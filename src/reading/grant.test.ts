@@ -61,6 +61,7 @@ test.each([
   "Employee stock purchase plan with a 15% discount",
   "Through the ESPP, you can purchase shares at a 15% discount.",
   "Larkspur Kite Works offers an employee stock purchase plan with a 15% discount and a six-month lookback.",
+  "Our employee stock purchase plan, which offers a 15% discount, is open to you.",
   "You can buy up to $25,000 of company stock a year at a 15% discount through our ESPP.",
 ])("a grant beside a stock purchase plan: %s", (plan) => {
   for (const text of [`${FOUR}\n${plan}`, `${plan}\n${FOUR}`]) {
@@ -94,8 +95,18 @@ test.each([
   "The ESPP has a 15% discount.\nBoth depend on results.",
   "The ESPP has a 15% discount.\nThey are only for the first $20,000.",
   "The ESPP has a 15% discount.\nHalf of the grant is paid in cash.",
+  "Our ESPP has a 15% discount.\nBut only if the company does well.",
+  "Our ESPP has a 15% discount.\nThe two depend on results.",
+  "Our ESPP has a 15% discount.\nAny of this may change.",
+  "Our ESPP has a 15% discount.\nYou get a third of it a year until it's all paid out.",
+  "You buy it through the ESPP at a 15% discount.",
+  "That lets you buy up to $90,000 of company stock through the ESPP.",
+  "The ESPP has a 15% discount, Subject To Results.",
+  "The ESPP has a 15% discount And Replaces Everything Above.",
   "The ESPP and your grant come with a 15% discount.",
   "Up to $25,000 of company stock a year is yours.",
 ])("a grant that something beside the plan puts in doubt: %s", (other) => {
   expect(bothIn(`${FOUR}\n${other}`).stock).toBeUndefined();
+  const noLength = "You will be granted RSUs worth $90,000.";
+  expect(bothIn(`${noLength}\n${other}`).stock).toBeUndefined();
 });

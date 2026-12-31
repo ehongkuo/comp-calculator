@@ -568,18 +568,9 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   let wasGrant = false;
   let hasGrant = false;
   const planOnly = planOnlyIn(statements);
-  /** The grant came right before a sentence about the stock purchase plan. */
-  let wasBeforePlan = false;
   for (const [i, s] of statements.entries()) {
-    if (planOnly.has(i)) {
-      wasBeforePlan ||= wasGrant;
-      wasGrant = false;
-      continue;
-    }
-    // "Both depend on" is about the two of them.
-    if (wasBeforePlan && /\b(?:both|these|those|they|them|either|neither|each of)\b/i.test(s))
-      wasGrant = true;
-    wasBeforePlan = false;
+    // What comes next can still be about the grant before it, as in "Both depend on results."
+    if (planOnly.has(i)) continue;
     const isTalk = isSmallTalk(s);
     const plain = s.replace(NOT_STOCK, " ");
     const isRetirement =
