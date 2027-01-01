@@ -507,6 +507,12 @@ function stockTiming(when: NonNullable<Year["stockArrives"]>): [string, string, 
       "Arrives along the way",
       "the first year’s stock doesn’t wait until the year ends",
     ];
+  if (when === "after6Months")
+    return [
+      "First year’s stock",
+      "Every 3 months after the cliff",
+      "stock arrives every 3 months after the first 6",
+    ];
   if (when === "every3Months")
     return ["This year’s stock", "Every 3 months", "this year’s stock arrives every 3 months"];
   return ["First stock", dateText(when), `the first stock arrives on ${dateText(when)}`];

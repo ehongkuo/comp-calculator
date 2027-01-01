@@ -115,11 +115,16 @@ const QUESTIONS: Record<
     ],
     hint: a.stockEvery ? undefined : "We’ll assume every 3 months.",
   }),
-  stockCliff: (a) => {
+  stockCliff: (a, saved) => {
     const cliff = cliffIn(a);
     const isHalfYearly = a.stockEvery === "6";
-    const months =
-      cliff ?? guessedCliff(yearlyFor(a) ?? evenly(Number(a.grantYears ?? USUAL_YEARS)));
+    // While a split is half typed, the last whole one still counts.
+    const isHalfSplit = a.vesting === "own" && a.grantYears === saved.grantYears;
+    const yearly =
+      yearlyFor(a) ??
+      (isHalfSplit ? yearlyFor(saved) : null) ??
+      evenly(Number(a.grantYears ?? USUAL_YEARS));
+    const months = cliff ?? guessedCliff(yearly);
     const hints = [
       cliff == null && `We’ll assume ${Number(months) ? "1 year" : "none"}.`,
       Number(months) > 0 && "What builds up by then arrives all at once.",

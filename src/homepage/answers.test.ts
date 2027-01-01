@@ -240,6 +240,11 @@ describe("when stock arrives", () => {
     expect(cliff({ vesting: "front" }).hint).toBe("We’ll assume none.");
     const uneven = { vesting: "own", yearly: [40, 20, 20, 20] } as const;
     expect(cliff({ ...uneven, yearly: [...uneven.yearly] }).hint).toBe("We’ll assume none.");
+    // Half a split isn't saved yet, so what they chose before it still decides.
+    const front = { ...read(start), stock: 80000, vesting: "front" } as const;
+    const half = { ...front, vesting: "own", yearly: null } as const;
+    const asked = questionsIn("stockDates", half, front).find((q) => q.id === "stockCliff");
+    expect(asked?.kind === "choice" && asked.hint).toBe("We’ll assume none.");
     expect(cliff({ stockCliff: "6" })).toMatchObject({ chosen: "6 months", hint: AT_ONCE });
     expect(cliff({ stockCliff: "0" }).hint).toBeUndefined();
     // One as long as the time between arrivals is the same as none, and isn't lost.

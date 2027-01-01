@@ -105,12 +105,14 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
 function Waits(props: { q: ChoiceQuestion; value: string | null; onAsk: () => void }) {
   const { q, value, onAsk } = props;
   const field = useRef<HTMLDivElement>(null);
+  const id = useId();
   const chosen = value != null && q.options.find((o) => o.value === value)?.name;
   return (
     <div className="field-waits" ref={field}>
       <button
         type="button"
         className="home-link"
+        aria-describedby={id}
         onClick={() => {
           const before = field.current?.previousElementSibling;
           const after = field.current?.nextElementSibling;
@@ -124,7 +126,9 @@ function Waits(props: { q: ChoiceQuestion; value: string | null; onAsk: () => vo
       >
         {q.turn}
       </button>
-      <p className="field-hint">{chosen || q.hint}</p>
+      <p className="field-hint" id={id}>
+        {chosen || q.hint}
+      </p>
     </div>
   );
 }

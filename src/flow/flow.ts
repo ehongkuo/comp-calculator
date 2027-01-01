@@ -119,7 +119,7 @@ export type Year = {
    * Our guess at when this year's stock arrives. A date is the first of it, in a year before any arrives. Null for no
    * stock, or once they've said.
    */
-  stockArrives: "yearEnd" | "along" | "every3Months" | IsoDate | null;
+  stockArrives: "yearEnd" | "along" | "after6Months" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** In a real year, what's behind "max" there. `hsaMonths` is null without it. */
@@ -315,6 +315,8 @@ function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year
     if (!isCalendar && months.every((m) => m === 12)) return "yearEnd";
     // They've said how often, so what's left to guess is whether it waits.
     if (job.pay.some((p) => p.kind === "stockGrant" && p.everyMonths)) return "along";
+    const isCliff = job.pay.some((p) => p.kind === "stockGrant" && p.cliffMonths?.value === 6);
+    if (isCliff && Math.min(...months) === 6) return "after6Months";
     return months.every((m) => m % 3 === 0) ? "every3Months" : null;
   }
   const first = job.pay.flatMap((p) =>
