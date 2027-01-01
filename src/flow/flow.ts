@@ -424,6 +424,16 @@ const byStart = <T extends { start: Value<IsoDate> | null }>(job: Job, items: T[
     .map((item) => ({ item, from: monthOfJob(job, item.start) }))
     .sort((a, b) => a.from - b.from);
 
+/**
+ * The last year of the job its stock grant brings anything, when there are years after it to show. Null when there's no
+ * grant, or it lasts as long as the years do.
+ */
+export function grantEndsAfter(years: Year[]): number | null {
+  const last = years.findLastIndex((y) => isShown(y.flow.parts.vesting));
+  if (last < 0 || last === years.length - 1) return null;
+  return years[0]?.isCalendar ? last : last + 1;
+}
+
 const MOST_YEARS = 60;
 /** How many years most grants cover. */
 const USUAL_GRANT = 4;
