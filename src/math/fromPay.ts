@@ -104,6 +104,14 @@ const estimated = {
   MA: "massachusettsTaxEstimated",
   NY: "newYorkTaxEstimated",
 } as const;
+/**
+ * States with a typed rate that tax some savings going in. We found no others, and README.md has the sources and what we
+ * didn't check.
+ */
+export const taxedSavings: Record<string, WorkPlace["customTaxes"]> = {
+  NJ: "hsa",
+  PA: "traditional401k",
+};
 const noWageTax = ["AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"];
 // These take a small payroll contribution from employees that isn't in the math yet.
 const payrollTaxLeftOut = ["AK", "WA"];
@@ -423,6 +431,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       filing: joint ? "married" : "single",
       state: home?.state ?? "none",
       customStateRate: home?.customStateRate ?? 0,
+      customTaxes: home?.customTaxes ?? null,
       newYorkCity: home?.newYorkCity ?? false,
       spouseIncome: joint ? otherIncome : 0,
       otherIncome: joint ? 0 : otherIncome,
@@ -499,6 +508,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         const work: WorkPlace = {
           state: own ?? (hasRules ? "none" : "custom"),
           customStateRate: (rate ?? 0) / 100,
+          customTaxes: hasRules ? null : (taxedSavings[state] ?? null),
           newYorkCity: inCity,
           from,
         };

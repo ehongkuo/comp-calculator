@@ -117,6 +117,21 @@ test("after leaving California, the words say what it still taxes", () => {
   expect(notes(what, second).join()).not.toContain("may tax that part too");
 });
 
+test("a state with a typed rate that taxes savings says so, only when there are some", () => {
+  const said = (state: string, choices: Partial<Person["choices"]>) => {
+    const what = job({ places: [place(state, 5, null)] });
+    const text = notes(what, yearsOf(choosing(choices), what)[0] as Year).join(" ");
+    return [text.includes("New Jersey taxes money"), text.includes("Pennsylvania taxes money")];
+  };
+  const hsa = { hsaYearly: typed(3000) };
+  const k401 = { percent401k: typed(10) };
+  expect(said("NJ", hsa)).toEqual([true, false]);
+  expect(said("NJ", k401)).toEqual([false, false]);
+  expect(said("PA", { ...k401, type401k: typed("traditional") })).toEqual([false, true]);
+  expect(said("PA", { ...hsa, ...k401, type401k: typed("roth") })).toEqual([false, false]);
+  expect(said("OR", { ...hsa, ...k401 })).toEqual([false, false]);
+});
+
 describe("a move's other guesses are on screen", () => {
   const start = typed("2026-01-01");
   const signOn: Piece = {

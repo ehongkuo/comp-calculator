@@ -562,6 +562,10 @@ export function notes(job: Job, year: Year): string[] {
     );
   for (const { name } of typedRates(year))
     list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);
+  if (year.places.some(isIn("NJ")) && has("hsa"))
+    list.push("New Jersey taxes money going into an HSA, so its tax counts it.");
+  if (year.places.some(isIn("PA")) && year.behind.pay.contributions.traditional > 0.5)
+    list.push("Pennsylvania taxes money going into a traditional 401(k), so its tax counts it.");
   if (changesState(year) && has("state"))
     list.push(
       "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",

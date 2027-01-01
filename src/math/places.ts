@@ -68,9 +68,12 @@ export function statesAmong(places: WorkPlace[]): WorkPlace[] {
   return places.filter((p, i) => places.findIndex((q) => isSameState(p, q)) === i);
 }
 export const isSameState = (
-  a: Pick<WorkPlace, "state" | "customStateRate">,
-  b: Pick<WorkPlace, "state" | "customStateRate">,
-) => a.state === b.state && a.customStateRate === b.customStateRate;
+  a: Pick<WorkPlace, "state" | "customStateRate" | "customTaxes">,
+  b: Pick<WorkPlace, "state" | "customStateRate" | "customTaxes">,
+) =>
+  a.state === b.state &&
+  a.customStateRate === b.customStateRate &&
+  (a.customTaxes ?? null) === (b.customTaxes ?? null);
 /** Adds up amounts by place into amounts by state, in the order of `statesAmong`. */
 const byState = (places: WorkPlace[], amounts: number[]) =>
   statesAmong(places).map((s) =>

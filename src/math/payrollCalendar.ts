@@ -22,6 +22,8 @@ import {
   type Limits,
   limits,
   supplementalStateRate,
+  taxes401k,
+  taxesHsa,
 } from "./taxEngine";
 import {
   type Amounts,
@@ -552,6 +554,7 @@ export function applyWithholding(
     ...t,
     ...place,
     newYorkCity: !!place.newYorkCity,
+    customTaxes: place.customTaxes ?? null,
   });
   const settingsAt = (month: number): TaxSettings => {
     const place = places?.[placeAt(places, month)];
@@ -763,7 +766,10 @@ export function applyWithholding(
     else {
       const stateBase = Math.max(
         0,
-        row.salary - row.traditional - row.health - (isCa ? 0 : row.hsa),
+        row.salary -
+          (taxes401k(at) ? 0 : row.traditional) -
+          row.health -
+          (taxesHsa(at) ? 0 : row.hsa),
       );
       const onSalary =
         t.salaryStateRate != null
