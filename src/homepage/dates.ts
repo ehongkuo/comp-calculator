@@ -1,4 +1,5 @@
 import { dateText, isEarlier, stateName } from "../flow/words";
+import { homeElsewhere } from "../math/fromPay";
 import type { IsoDate, Job, PayRecord, Place, Value } from "../model/pay";
 import { type Answers, asksCity, needsRate } from "./answers";
 import { yearBefore } from "./earlierJob";
@@ -133,7 +134,8 @@ export function errorsIn(
     // Where they'd be leaving. Moving in or out of New York City is still a move.
     const from =
       others.findLast((p) => date && p.start && p.start.value < date) ?? record.jobs[0]?.places[0];
-    return from?.state.value === state
+    // Someone who lives in another state can move to the one they work in.
+    return from?.state.value === state && !homeElsewhere(from)
       ? `Choose another state. You’re already in ${stateName(state)} then.`
       : null;
   };
@@ -182,6 +184,7 @@ export function entryOf(
           livesInNewYorkCity:
             asksCity(state) && city ? keep(city === "yes", old?.livesInNewYorkCity) : null,
           start: keep(from, old?.start),
+          home: old?.home ?? null,
         }
       : null,
     amount: form.kind === "earlier" ? numbers.amount : null,

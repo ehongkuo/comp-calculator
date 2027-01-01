@@ -7,7 +7,7 @@ import type { CanMax, Max } from "./most";
 /** Answers that are a number, a choice from a list, or one of a few options. */
 type Of<T> = { [K in keyof Answers]: [Answers[K]] extends [T | null] ? K : never }[keyof Answers];
 type NumberId = Of<number> | CanMax;
-type ChoiceId = Exclude<Of<string>, CanMax | "state" | `${string}Unit`>;
+type ChoiceId = Exclude<Of<string>, CanMax | "state" | "home" | `${string}Unit`>;
 
 export type NumberQuestion = {
   kind: "number";
@@ -64,7 +64,12 @@ export type ChoiceQuestion = {
   turn?: string;
   hint?: string | undefined;
 };
-export type StateQuestion = { kind: "state"; id: "state"; label: string };
+export type StateQuestion = {
+  kind: "state";
+  id: "state" | "home";
+  label: string;
+  hint?: string | undefined;
+};
 export type Question = NumberQuestion | ChoiceQuestion | StateQuestion;
 
 /** Below this, a salary is probably half typed, so it waits until they leave the field. */

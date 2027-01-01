@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 7;
+export const VERSION = 8;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -63,6 +63,14 @@ export const UPGRADES: Record<number, Upgrade> = {
         }));
         return { ...grant, cliffMonths };
       }),
+    })),
+  }),
+  // Places gained the state they live in. No one has said yet.
+  7: (older) => ({
+    ...older,
+    jobs: each(older.jobs, (job) => ({
+      ...job,
+      places: each(job.places, (place) => ({ home: null, ...place })),
     })),
   }),
 };

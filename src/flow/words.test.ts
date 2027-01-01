@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { type Assumption, TAX_YEAR } from "../math/fromPay";
 import { limits } from "../math/taxEngine";
-import type { Job, Person, Piece, Place, Value } from "../model/pay";
+import type { Home, Job, Person, Piece, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { explain } from "./explain";
 import { amounts, flowYears, PART_IDS, type PartId, type Year } from "./flow";
-import { guesses, label, limitText, notes, otherGuesses, priceText } from "./words";
+import { notes } from "./notes";
+import { guesses, label, limitText, otherGuesses, priceText } from "./words";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -14,6 +15,7 @@ const { person } = emptyRecord();
 const place = (state: string, rate: number | null, start: string | null): Place => ({
   state: typed(state),
   taxRatePercent: rate == null ? null : typed(rate),
+  home: null,
   livesInNewYorkCity: null,
   start: start == null ? null : typed(start),
 });
@@ -85,7 +87,7 @@ describe("after a move, the words match the state each year is taxed in", () => 
     });
     const years = yearsOf(person, what);
     expect(years.map((y) => y.places.map((p) => p.state.value))).toEqual([["CA", "OR"], ["OR"]]);
-    expect(years.map((y) => marked(y, what).has("state"))).toEqual([true, false]);
+    expect(years.map((y) => assumedIn(y, what).includes("tax brackets"))).toEqual([true, false]);
     expect(say("state", years[0] as Year)).toContain(
       "An estimate of tax for California and Oregon, after a move.",
     );
@@ -224,7 +226,17 @@ describe("California's estimated tax is labeled", () => {
     expect(marks).not.toContain("stock");
   });
   test("and nowhere else", () => {
-    const texas = job({ places: [place("TX", null, null)], pay: [salary, grant("a", 40)] });
+    // Someone who has said where they live, so there's no guess about that.
+    const home: Home = {
+      state: typed("TX"),
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      worksAtHome: null,
+    };
+    const texas = job({
+      places: [{ ...place("TX", null, null), home }],
+      pay: [salary, grant("a", 40)],
+    });
     const { text, marks, year } = see(texas);
     expect(text).not.toContain("California");
     expect(marks.size).toBe(0);
@@ -617,6 +629,7 @@ describe("when a move makes the day something is paid matter", () => {
   const city = (start: string) => ({
     ...place("NY", null, start),
     livesInNewYorkCity: typed(true),
+    home: null,
   });
   const moving = (pay: Piece[], places: Place[], start = "2026-09-01") =>
     job({ start: typed(start), places, pay: [salary, ...pay] });

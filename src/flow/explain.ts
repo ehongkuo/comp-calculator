@@ -1,4 +1,4 @@
-import type { Assumption } from "../math/fromPay";
+import { type Assumption, taxesPay } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
 import { type Amounts, isShown, type PartId, type Period, ROUNDING, type Year } from "./flow";
 import {
@@ -10,6 +10,7 @@ import {
   joined,
   per,
   pool,
+  possessive,
   share,
   stateName,
   whenPaid,
@@ -17,7 +18,6 @@ import {
 
 // What each part is, in words. useExplain.ts loads it once someone chooses a part.
 
-const possessive = (name: string) => `${name}’${name.endsWith("s") ? "" : "s"}`;
 /** What each state takes from paychecks. */
 const payrollTaxes: Record<string, string> = {
   CA: "disability insurance",
@@ -32,11 +32,23 @@ const stateEstimates: Assumption[] = [
 ];
 
 /** Why more than one state taxes the year. */
-function whyStates({ isCalendar, taxYear, places }: Year): string {
+function whyStates({ isCalendar, taxYear, places, twoStates }: Year): string {
+  const homes = twoStates.filter((t) => !t.taxesAlone).length;
   const moves = places.filter((p) => p.start?.value.startsWith(`${taxYear}-`)).length;
   // Someone who only moves has one more place than moves.
-  if (!isCalendar || places.length <= moves + 1) return "after a move";
+  if (!isCalendar || places.length - homes <= moves + 1) return "after a move";
   return moves ? "for two jobs and a move" : "for your earlier job and this one";
+}
+
+/** Who taxes the pay of someone who lives in one state and works in another. */
+function twoStatesText({ twoStates: [two] }: Year, isEstimate: boolean): string | null {
+  if (!two) return null;
+  const [there, here] = [stateName(two.work), stateName(two.home)];
+  const only = (state: string, why: string) =>
+    `${isEstimate ? "An estimate of" : "Only"} ${possessive(state)} tax, ${why}.`;
+  if (two.taxesAlone || !taxesPay(two.work)) return only(here, "where home is");
+  if (!taxesPay(two.home)) return only(there, "where the work is");
+  return `${isEstimate ? "An estimate of tax" : "Tax"} for ${there}, where the work is, and ${here}, where home is.`;
 }
 
 /** Only the states that take something from this year's paychecks. One they left can still tax stock, but not pay. */
@@ -62,9 +74,8 @@ export function explain(
   const { months, unit } = ROUNDING[period];
   const fromStock = Math.min(shown.taxes, Math.round(stockSoldForTax / months / unit) * unit);
   const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
-  const taxing = joined(
-    places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
-  );
+  const taxed = places.filter((p) => hasBrackets(p) || p.taxRatePercent);
+  const taxing = joined([...new Set(taxed.map((p) => stateName(p.state.value)))]);
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
     bonus: "Paid in cash.",
@@ -100,13 +111,15 @@ export function explain(
       ? !isEstimate && !taxing.includes(" and ")
         ? `${possessive(taxing)} tax on its part of the year.`
         : `${isEstimate ? "An estimate of" : "Each state’s"} tax for ${taxing}, ${whyStates(year)}.`
-      : !places.some(hasBrackets)
-        ? `A flat rate, not ${possessive(taxing)} real brackets.`
-        : year.assumptions.includes("massachusettsTaxEstimated")
-          ? "An estimate, because Massachusetts’ figures for the year are still a draft."
-          : isEstimate
-            ? `An estimate, because ${taxing} hasn’t published its ${taxYear} tax brackets.`
-            : `Based on ${possessive(taxing)} ${taxYear} tax ${places.some(isIn("MA")) ? "rates" : "brackets"}.`,
+      : year.twoStates.length
+        ? (twoStatesText(year, isEstimate) ?? "")
+        : !places.some(hasBrackets)
+          ? `A flat rate, not ${possessive(taxing)} real brackets.`
+          : year.assumptions.includes("massachusettsTaxEstimated")
+            ? "An estimate, because Massachusetts’ figures for the year are still a draft."
+            : isEstimate
+              ? `An estimate, because ${taxing} hasn’t published its ${taxYear} tax brackets.`
+              : `Based on ${possessive(taxing)} ${taxYear} tax ${places.some(isIn("MA")) ? "rates" : "brackets"}.`,
     city: "On top of New York’s tax, for people who live in the city.",
     payroll: payrollText(year),
     waiting: `Taken from paychecks for a stock purchase that happens ${period === "oneMonth" ? "later" : "next year"}.`,

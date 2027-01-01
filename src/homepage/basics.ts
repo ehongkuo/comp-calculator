@@ -1,5 +1,5 @@
 import { stateName } from "../flow/words";
-import { type Answers, asksCity, needsRate } from "./answers";
+import { type Answers, asksRate, asksWorkCity } from "./answers";
 import type { ChoiceQuestion, NumberQuestion, StateQuestion } from "./typed";
 
 // The first questions. They come with the page, and the rest wait in questions.ts until something is opened.
@@ -39,9 +39,9 @@ export const BASICS = {
 } satisfies Record<string, (a: Answers) => NumberQuestion | ChoiceQuestion | StateQuestion>;
 
 /** One more question at most, for the few states that need it. */
-export const aboutState = (state: string | null) => [
-  ...(needsRate(state) ? ["rate" as const] : []),
-  ...(asksCity(state) ? ["city" as const] : []),
+export const aboutState = (a: Answers) => [
+  ...(asksRate(a) ? ["rate" as const] : []),
+  ...(asksWorkCity(a) ? ["city" as const] : []),
 ];
 export const basicsIn = (a: Answers) =>
-  (["salary", "state", ...aboutState(a.state)] as const).map((id) => BASICS[id](a));
+  (["salary", "state", ...aboutState(a)] as const).map((id) => BASICS[id](a));

@@ -23,6 +23,7 @@ const enterPay = (page: Page) =>
             {
               state: { value: "CA", source: "typed" },
               taxRatePercent: null,
+              home: null,
               livesInNewYorkCity: null,
               start: null,
             },

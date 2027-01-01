@@ -19,9 +19,10 @@ import { payStore, usePay } from "../storage/usePay";
 import "../styles/home.css";
 import {
   type Answers,
+  asksHomeRate,
+  asksRate,
   type Form,
   has,
-  needsRate,
   PIECES,
   remove,
   type StateAnswers,
@@ -65,6 +66,7 @@ type Open = {
 };
 
 const LISTED: Form[] = [
+  "home",
   "bonus",
   "stock",
   "stockDates",
@@ -127,7 +129,10 @@ export function Home() {
   if (price && !has("stock", answers)) setPrice(0);
   const isEntered = job != null || LISTED.some((form) => has(form, answers));
   /** State tax is in the numbers. */
-  const hasState = answers.state != null && !(needsRate(answers.state) && answers.rate == null);
+  const hasState =
+    answers.state != null &&
+    !(asksRate(answers) && answers.rate == null) &&
+    !(asksHomeRate(answers) && answers.homeRate == null);
   const last = useMemo((): Last | null => {
     const added = changed && (ABOUT_STOCK.includes(changed) ? "stock" : changed);
     if (!job || !added || !has(added, answers)) return null;
@@ -376,7 +381,7 @@ export function Home() {
               data-edit={form}
               onClick={() => edit(form, `.answers [data-edit="${form}"]`)}
             >
-              <span>{NAMES[form].name}</span> <b>{answerText(form, answers)}</b>
+              <span>{NAMES[form]}</span> <b>{answerText(form, answers)}</b>
             </button>
           </li>
         ))}
@@ -447,7 +452,15 @@ export function Home() {
           byState={byState}
           setByState={setByState}
           onAdd={(form) => edit(form, "[data-add]")}
-          after={open.form === "state" && <MovesAfter record={record} onOpen={openDates} />}
+          after={
+            open.form === "state" && (
+              <MovesAfter
+                record={record}
+                onOpen={openDates}
+                onHome={answers.home ? null : () => edit("home", '[data-part="state"]')}
+              />
+            )
+          }
           onClose={close}
           onChange={onChange}
           onNone={() => {

@@ -83,6 +83,10 @@ test("every answer reads back as it was given, in a record the app can save and 
     k401Type: "roth",
     afterTax: 5000,
     hsa: 3000,
+    home: null,
+    homeRate: null,
+    homeCity: null,
+    worksAtHome: null,
     hsaCovers: "family",
     spending: 4000,
     filing: "marriedJointly",
@@ -551,6 +555,7 @@ test("changing the first state keeps any moves", () => {
   const at = (state: string, start: string | null) => ({
     state: { value: state, source: "typed" as const },
     taxRatePercent: null,
+    home: null,
     livesInNewYorkCity: null,
     start: start ? { value: start, source: "typed" as const } : null,
   });

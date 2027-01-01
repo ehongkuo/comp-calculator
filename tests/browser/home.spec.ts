@@ -553,7 +553,7 @@ test.describe("hard cases", () => {
     await expect(guesses).toHaveCount(5);
     await page.getByRole("button", { name: /^Show \d more guesses$/ }).click();
     await expect(guesses.nth(3).getByRole("button")).toBeFocused();
-    await expect(guesses).toHaveCount(10);
+    await expect(guesses).toHaveCount(11);
     await expectSound(page);
   });
 

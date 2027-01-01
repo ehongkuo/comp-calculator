@@ -280,6 +280,7 @@ test("a start date after a move they've added isn't used", () => {
       place: {
         state: { value: "NJ", source: "typed" },
         taxRatePercent: null,
+        home: null,
         livesInNewYorkCity: null,
         start: { value: "2026-09-01", source: "typed" },
       },

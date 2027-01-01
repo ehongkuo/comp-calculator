@@ -41,7 +41,9 @@ const job = (pay: Piece[], start: string | null = null): Job => ({
   id: "job",
   type: typed("offer"),
   start: start ? typed(start) : null,
-  places: [{ state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
+  places: [
+    { state: typed("CA"), taxRatePercent: null, home: null, livesInNewYorkCity: null, start: null },
+  ],
   sharePrice: typed(50),
   pay: [salary, ...pay],
 });

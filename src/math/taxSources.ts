@@ -1,6 +1,5 @@
 import type { BracketRow } from "./brackets";
 import type { PayYear } from "./compensation";
-import type { Taxes } from "./taxEngine";
 import { positive } from "./util";
 
 // Splits one tax bill across the kinds of pay that caused it, for showing where the money goes. The law taxes
@@ -43,7 +42,9 @@ export type TaxSource = {
 
 const add = <T>(rows: T[], value: (row: T) => number) => rows.reduce((n, r) => n + value(r), 0);
 
-export function attributeTaxes(taxes: Taxes, pay: PayYear, estimatedPayments = 0) {
+export function attributeTaxes(pay: PayYear) {
+  const { taxes } = pay;
+  const { estimatedPayments } = pay.taxFunding;
   const a = taxes.audit;
   const i = a.income;
   const net = (i.shortGain ?? 0) + (i.longGain ?? 0);

@@ -473,6 +473,7 @@ test("only confirmed values are saved, marked as from a document", () => {
     {
       state: { value: "CA", source: "document" },
       taxRatePercent: null,
+      home: null,
       livesInNewYorkCity: null,
       start: null,
     },

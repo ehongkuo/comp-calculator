@@ -36,6 +36,7 @@ import {
   yearsSoFar,
 } from "./flow";
 import { GuessList } from "./GuessList";
+import { LaterSection } from "./LaterSection";
 import { monthsDiffer } from "./monthsDiffer";
 import { RatesSection } from "./RatesSection";
 import { type Last, tell, tellTyped } from "./story";
@@ -51,7 +52,6 @@ import {
   guesses,
   label,
   limitText,
-  notes,
   otherGuesses,
   per,
   priceRange,
@@ -61,6 +61,8 @@ import {
   type Topic,
 } from "./words";
 import { YearDates } from "./YearDates";
+
+const loadNotes = () => import("./notes");
 
 /** Narrower than this, bars replace the diagram. */
 const DIAGRAM_WIDTH = 560;
@@ -509,16 +511,25 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         )}
         <Table flow={flow} period={period} month={month} />
       </details>
-      <details ref={how} {...section("how")}>
-        <summary>How we worked this out</summary>
-        <ul>
-          {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
-          {missing && <li>State tax isn’t in these numbers yet.</li>}
-          {[...((months && byMonth?.monthNotes(job, year)) ?? []), ...notes(job, year)].map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      </details>
+      <LaterSection
+        title="How we worked this out"
+        loading="Loading this…"
+        load={loadNotes}
+        section={how}
+        {...section("how")}
+      >
+        {({ notes }) => (
+          <ul>
+            {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
+            {missing && <li>State tax isn’t in these numbers yet.</li>}
+            {[...((months && byMonth?.monthNotes(job, year)) ?? []), ...notes(job, year)].map(
+              (n) => (
+                <li key={n}>{n}</li>
+              ),
+            )}
+          </ul>
+        )}
+      </LaterSection>
       <Announcer
         text={
           selected

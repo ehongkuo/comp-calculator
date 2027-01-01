@@ -27,7 +27,20 @@ export const sampleJob: Job = {
   id: SAMPLE_JOB_ID,
   type: set("offer"),
   start: null,
-  places: [{ state: set("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
+  places: [
+    {
+      state: set("CA"),
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      start: null,
+      home: {
+        state: set("CA"),
+        taxRatePercent: null,
+        livesInNewYorkCity: null,
+        worksAtHome: null,
+      },
+    },
+  ],
   sharePrice: set(50),
   pay: [
     { kind: "salary", id: "sample-salary", yearly: set(180000), start: null },

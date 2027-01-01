@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { flowYears } from "../flow/flow";
 import { toMonths } from "../flow/months";
-import { guesses, notes } from "../flow/words";
+import { notes } from "../flow/notes";
+import { guesses } from "../flow/words";
 import { calculatePay } from "../math/compensation";
 import { fromPay, fromPayTaxYear } from "../math/fromPay";
 import type { PayRecord } from "../model/pay";

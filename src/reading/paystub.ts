@@ -557,6 +557,7 @@ function chosen(stub: {
         taxRatePercent: null,
         livesInNewYorkCity: null,
         start: null,
+        home: null,
       },
     ],
     pay: [

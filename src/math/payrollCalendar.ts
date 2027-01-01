@@ -13,7 +13,15 @@ import {
   paidFamilyLeave,
 } from "./newYork";
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
-import { monthsInto, paymentShares, placeAt, placesIn, vestedAt, vestShares } from "./places";
+import {
+  monthsInto,
+  paymentShares,
+  placeAt,
+  placesIn,
+  taxersIn,
+  vestedAt,
+  vestShares,
+} from "./places";
 import {
   calculateTax,
   californiaWithholding,
@@ -550,17 +558,32 @@ export function applyWithholding(
   const l = limits(year, c.tax);
   const t = c.tax;
   const places = placesIn(c, year);
-  const settingsIn = (place: WorkPlace): TaxSettings => ({
+  const taxers = places && taxersIn(places);
+  const settingsIn = (place: Omit<WorkPlace, "from">): TaxSettings => ({
     ...t,
     ...place,
     newYorkCity: !!place.newYorkCity,
     customTaxes: place.customTaxes ?? null,
   });
-  const settingsAt = (month: number): TaxSettings => {
+  /**
+   * Whose tax is withheld at a time. With a home in another state, that's the state they work in, and then as much more
+   * as the state they live in would take (EDD DE 231D, Massachusetts Directive 91-4). `payroll` is where the work is
+   * done, which decides disability insurance and family leave.
+   */
+  const settingsAt = (
+    month: number,
+  ): { home: TaxSettings; payroll: TaxSettings; all: TaxSettings[] } => {
     const place = places?.[placeAt(places, month)];
-    return place ? settingsIn(place) : t;
+    if (!place) return { home: t, payroll: t, all: [t] };
+    const work = settingsIn(place);
+    if (!place.home) return { home: work, payroll: work, all: [work] };
+    const home = settingsIn(place.home);
+    return {
+      home,
+      payroll: place.home.worksAtHome ? home : work,
+      all: place.home.taxesAlone ? [home] : [work, home],
+    };
   };
-  /** The settings of the state they work in on a date. */
   const settingsOn = (date: string) => settingsAt(monthsInto(date, year));
   /** The same when a bonus is paid. In a year of the job, its date is only the month, and `paidAt` is the day. */
   const settingsFor = (p: CashPayment) =>
@@ -580,16 +603,20 @@ export function applyWithholding(
     at: TaxSettings,
     shares: number[] | null,
     chosen: number | null,
-  ) => ({
-    state:
-      places && shares
-        ? places.reduce((n, p, i) => {
-            const part = shares[i] ?? 0;
-            return part ? n + stateBonusTax(value * part, settingsIn(p), chosen) : n;
-          }, 0)
-        : stateBonusTax(value, t, chosen),
-    city: chosen == null && livesInCity(at) ? value * NEW_YORK_CITY_BONUS_RATE : 0,
-  });
+  ) => {
+    const city = chosen == null && livesInCity(at) ? value * NEW_YORK_CITY_BONUS_RATE : 0;
+    if (!places || !taxers || !shares) return { state: stateBonusTax(value, t, chosen), city };
+    const taken = (from: number, to: number) =>
+      taxers.slice(from, to).reduce((n, p, i) => {
+        const part = shares[from + i] ?? 0;
+        return part ? n + stateBonusTax(value * part, settingsIn(p), chosen) : n;
+      }, 0);
+    // A state that's only their home adds what the others leave of its own tax.
+    return {
+      state: Math.max(taken(0, places.length), taken(places.length, taxers.length)),
+      city,
+    };
+  };
   /** What New York and Massachusetts take for family leave and disability insurance, up to their yearly limits. */
   const taken = { newYorkLeave: 0, massachusettsPay: 0 };
   const contributions = (pay: number, { state }: TaxSettings, isPaycheck: boolean) => {
@@ -652,7 +679,7 @@ export function applyWithholding(
       const here = settingsAt(vestedAt(vest, year));
       const onVest = onBonusOrStock(
         value,
-        here,
+        here.home,
         places && vestShares(places, vest, year),
         t.rsuStateRate,
       );
@@ -664,7 +691,8 @@ export function applyWithholding(
         city: onVest.city,
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi: here.state === "CA" ? value * sdiRate : contributions(value, here, false),
+        sdi:
+          here.payroll.state === "CA" ? value * sdiRate : contributions(value, here.payroll, false),
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
@@ -682,11 +710,11 @@ export function applyWithholding(
       // A bonus on this check can be paid on the other side of a move, which decides whose payroll tax it has.
       const paid = places ? schedule.cash.filter((x) => x.row === row).map((x) => x.payment) : [];
       const rest = beforeBenefits - paid.reduce((n, p) => n + p.amount, 0);
-      const at = settingsOn(date);
+      const at = settingsOn(date).payroll;
       row.sdi = toCents(
         paid.reduce(
           (n, p) => {
-            const there = settingsFor(p);
+            const there = settingsFor(p).payroll;
             return (
               n +
               (there.state === "CA" ? p.amount * sdiRate : contributions(p.amount, there, false))
@@ -720,8 +748,7 @@ export function applyWithholding(
   }
 
   function withholdIncomeTax(row: Paycheck, federalBase: number, payrollHsa: number) {
-    const at = settingsOn(row.date);
-    const isCa = at.state === "CA";
+    const { home, all } = settingsOn(row.date);
     const regularPay = row.salary + row.taxableAllowance + row.imputed;
     const bonusShare = c.retirement.bonusEligible ? row.bonus : 0;
     const regularFederal = Math.max(
@@ -744,26 +771,37 @@ export function applyWithholding(
       onBonusState.state += tax.state;
       onBonusState.city += tax.city;
     };
-    const yearlyNet =
-      Math.max(0, regularPay - row.traditional - row.health - (isCa ? 0 : row.hsa)) * count;
+    const yearlyNet = Math.max(0, regularPay - row.traditional - row.health - row.hsa) * count;
     const massachusettsNet = massachusettsNetPay(
       yearlyNet,
       0.0765 * regularPay * count,
       filing,
       t.spouseIncome > 0,
     );
-    if (at.state === "MA" && row.kind === "regular") massachusetts.regular = massachusettsNet;
+    if (all.some((at) => at.state === "MA") && row.kind === "regular")
+      massachusetts.regular = massachusettsNet;
     if (places)
       for (const x of schedule.cash)
         if (x.row === row)
           addBonus(
             x.payment.amount,
-            settingsFor(x.payment),
+            settingsFor(x.payment).home,
             paymentShares(places, x.payment, year),
           );
-    if (!places) addBonus(row.bonus, at, null);
+    if (!places) addBonus(row.bonus, home, null);
     if (!places && t.state === "none" && !t.localRate) row.state = 0;
     else {
+      const onSalary = Math.max(...all.map(onSalaryIn));
+      row.state = toCents(onSalary + onBonusState.state + row.bonus * localRate + t.stateExtra);
+      const cityOnSalary =
+        livesInCity(home) && t.salaryStateRate == null
+          ? newYorkCityWithholding(yearlyNet, filing) / count
+          : 0;
+      row.local = toCents(cityOnSalary + onBonusState.city);
+    }
+    /** One state's tax on the salary in this paycheck. */
+    function onSalaryIn(at: TaxSettings): number {
+      const isCa = at.state === "CA";
       const stateBase = Math.max(
         0,
         row.salary -
@@ -771,39 +809,32 @@ export function applyWithholding(
           row.health -
           (taxesHsa(at) ? 0 : row.hsa),
       );
-      const onSalary =
-        t.salaryStateRate != null
-          ? stateBase * (t.salaryStateRate + localRate)
-          : isCa && year >= 2027
-            ? californiaWithholding(
-                Math.max(0, regularPay - row.traditional - row.health + row.hsaEmployer) * count,
-                year,
-                at,
-              ) /
-                count +
-              regularPay * localRate
-            : at.state === "NY" && year >= 2027
-              ? newYorkWithholding(yearlyNet, filing) / count
-              : at.state === "MA"
-                ? massachusettsWithholding(massachusettsNet, year, t.bracketGrowth) / count
-                : calculateTax(
-                    {
-                      wages: regularPay * count,
-                      pretax: row.traditional * count,
-                      payrollDeduction: row.health * count,
-                      hsa: row.hsa * count,
-                      hsaPayroll: payrollHsa * count,
-                      employerHsa: row.hsaEmployer * count,
-                    },
-                    year,
-                    { ...at, newYorkCity: false },
-                  ).state / count;
-      row.state = toCents(onSalary + onBonusState.state + row.bonus * localRate + t.stateExtra);
-      const cityOnSalary =
-        livesInCity(at) && t.salaryStateRate == null
-          ? newYorkCityWithholding(yearlyNet, filing) / count
-          : 0;
-      row.local = toCents(cityOnSalary + onBonusState.city);
+      return t.salaryStateRate != null
+        ? stateBase * (t.salaryStateRate + localRate)
+        : isCa && year >= 2027
+          ? californiaWithholding(
+              Math.max(0, regularPay - row.traditional - row.health + row.hsaEmployer) * count,
+              year,
+              at,
+            ) /
+              count +
+            regularPay * localRate
+          : at.state === "NY" && year >= 2027
+            ? newYorkWithholding(yearlyNet, filing) / count
+            : at.state === "MA"
+              ? massachusettsWithholding(massachusettsNet, year, t.bracketGrowth) / count
+              : calculateTax(
+                  {
+                    wages: regularPay * count,
+                    pretax: row.traditional * count,
+                    payrollDeduction: row.health * count,
+                    hsa: row.hsa * count,
+                    hsaPayroll: payrollHsa * count,
+                    employerHsa: row.hsaEmployer * count,
+                  },
+                  year,
+                  { ...at, newYorkCity: false },
+                ).state / count;
     }
     // A real paystub shows the rates actually used.
     const observed = row.withholdingBaseline;

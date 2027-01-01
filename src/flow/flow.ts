@@ -8,11 +8,12 @@ import {
   fromPayTaxYear,
   type Problem,
   TAX_YEAR,
+  type TwoStates,
 } from "../math/fromPay";
 import { monthsInto } from "../math/places";
 import type { PayInput } from "../math/types";
 import { addMonths, yearOf } from "../math/util";
-import type { IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
+import type { Home, IsoDate, Job, OrMax, Person, Place, Value } from "../model/pay";
 import { yearsIn } from "../model/schedule";
 
 // Turns a year of the job into parts and the money that moves between them. Values are dollars per year.
@@ -103,8 +104,10 @@ export type Year = {
   assumptions: Assumption[];
   /** The rates that made up each tax. */
   bills: Bill[];
-  /** The states that tax this year's pay, in order. More than one after a move. */
+  /** The states that tax this year's pay, in order. More than one after a move, or with a home in another state. */
   places: Place[];
+  /** Where they live in one state and work in another, and how the two share the tax. */
+  twoStates: TwoStates[];
   /** What was partly earned in a state and paid after leaving it. */
   earnedBefore: EarnedBefore[];
   /** Pay whose date decides how much of it a state they left still taxes. It can be long after the move. */
@@ -175,6 +178,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       payrollStates: pay.taxes.audit.payrollStates,
       assumptions: translated.assumptions,
       places: translated.places,
+      twoStates: translated.twoStates,
       earnedBefore: translated.earnedBefore,
       dateDecides: translated.dateDecides,
       datesMatter: datesMatter(translated.input),
@@ -226,6 +230,13 @@ const NO_STATE_TAX: Place = {
   taxRatePercent: null,
   livesInNewYorkCity: null,
   start: null,
+  // They can't be asked where they live before they've said where they work.
+  home: {
+    state: { value: "TX", source: "assumed" },
+    taxRatePercent: null,
+    livesInNewYorkCity: null,
+    worksAtHome: null,
+  },
 };
 
 /** What they'd keep of $1,000 more, and which taxes take the rest. All in steps of $10, adding up to $1,000. */
@@ -283,7 +294,8 @@ function datesMatter(input: PayInput): boolean {
       !!from &&
       (from.state !== to.state ||
         from.customStateRate !== to.customStateRate ||
-        from.newYorkCity !== to.newYorkCity)
+        from.newYorkCity !== to.newYorkCity ||
+        JSON.stringify(from.home) !== JSON.stringify(to.home))
     );
   });
 }
@@ -338,12 +350,12 @@ function mostIn({ choices }: Person, { hsa }: PayInput): Year["most"] {
 /** The same job, with every guess about New York City turned the other way. */
 const outsideTheCity = (job: Job): Job => ({
   ...job,
-  places: job.places.map((p) =>
-    p.livesInNewYorkCity && p.livesInNewYorkCity.source !== "assumed"
-      ? p
-      : { ...p, livesInNewYorkCity: { value: false, source: "assumed" } },
-  ),
+  places: job.places.map((p) => ({ ...outside(p), home: p.home && outside(p.home) })),
 });
+const outside = <T extends Place | Home>(at: T): T =>
+  at.livesInNewYorkCity && at.livesInNewYorkCity.source !== "assumed"
+    ? at
+    : { ...at, livesInNewYorkCity: { value: false, source: "assumed" } };
 
 /** How the math's warnings name the savings a limit can cut. */
 const LIMITED: [string, PartId][] = [
