@@ -45,11 +45,18 @@ export function billText(bill: Bill, year: Year): string {
     : id === "federal"
       ? `the standard deduction of ${dollars(deduction)}`
       : `${dollars(deduction)} in deductions`;
-  const pretax = hasPretax ? " and money taken out before tax" : "";
-  const isPart = bill.lines.some((l) => l.kind === "part");
+  const whose = bill.lines.some((l) => l.kind === "part") ? "the whole year’s " : "";
+  if (!hasPretax) return withEstimate(`On ${dollars(taxable)} of ${whose}income, after ${less}.`);
+  // Each amount on its own, or the deduction looks like it should hold the 401(k) too.
   return withEstimate(
-    `On ${dollars(taxable)} of ${isPart ? "the whole year’s " : ""}income, after ${less}${pretax}.`,
+    `On ${dollars(taxable)} of ${whose}${dollars(bill.pay)} in income, after ${dollars(takenOut(bill, taxable))} taken out before tax and ${less}.`,
   );
+}
+
+/** To the dollar, so the amounts beside it add up. Rounding each one could leave them a dollar apart. */
+function takenOut({ pay, deduction, pretax }: Bill, taxable: number): number {
+  const rest = Math.round(pay) - Math.round(deduction) - Math.round(taxable);
+  return Math.abs(rest - pretax) < 2 ? rest : pretax;
 }
 
 function estimateText({ id, state, lines }: Bill, { assumptions, taxYear }: Year): string | null {

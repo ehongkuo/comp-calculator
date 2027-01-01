@@ -86,7 +86,7 @@ test("says what each rate applies to, and when figures aren't final", () => {
   // $180,000, 10% bonus and $80,000 of stock, less 10% of salary into a 401(k).
   expect(federal?.[0]).toBe("Federal income tax");
   expect(federal?.[1]).toMatch(
-    /^On \$[\d,]+ of income, after .+ and money taken out before tax\.$/,
+    /^On \$[\d,]+ of \$278,000 in income, after \$18,000 taken out before tax and .+\.$/,
   );
   expect(federal?.[2]).toBe("10% of $12,800");
   const [state] = said(year, "state");
@@ -101,6 +101,28 @@ test("says what each rate applies to, and when figures aren't final", () => {
     expect.stringMatching(/^Additional Medicare, 0\.9% of \$[\d,]+, the part past \$200,000$/),
     expect.stringMatching(/^California disability insurance, 1\.4% of \$/),
   ]);
+});
+
+test("a 401(k) is beside the deduction, and the amounts add up", () => {
+  const who = { ...person, choices: { ...person.choices, percent401k: typed(10) } };
+  // $210,000 and a 10% bonus is $231,000, and 10% of the salary is $21,000.
+  const [year] = yearsOf(who, job(210000, 0, place("CA"))) as [Year];
+  const text = said(year, "federal")[0]?.[1] ?? "";
+  expect(text).toMatch(
+    /^On \$[\d,]+ of \$231,000 in income, after \$21,000 taken out before tax and \$[\d,]+ deducted for state and local tax\.$/,
+  );
+  // Odd salaries round differently, and still add up.
+  for (const state of ["CA", "NY", "MA"])
+    for (let salary = 90000; salary < 400000; salary += 7777)
+      for (const bill of yearsOf(who, job(salary, 0, place(state)))[0]?.bills ?? []) {
+        if (bill.id === "payroll") continue;
+        const said = billText(bill, year).split(/ (?:These|Its) /)[0] ?? "";
+        const [taxable, pay, ...less] = (said.match(/\$[\d,]+/g) ?? []).map((a) =>
+          Number(a.replace(/[$,]/g, "")),
+        );
+        expect(less, said).toHaveLength(2);
+        expect((taxable ?? 0) + less.reduce((n, v) => n + v, 0), said).toBe(pay);
+      }
 });
 
 test("a move shows each state's part, and a typed rate says it's theirs", () => {
@@ -137,7 +159,7 @@ test("only says money was taken out before a tax that leaves it out", () => {
     const of = (id: Bill["id"]) => said(year, id)[0]?.[1];
     return { federal: of("federal"), state: of("state"), city: of("city") };
   };
-  const taken = "money taken out before tax";
+  const taken = "taken out before tax";
   const hsa = saving({ hsaYearly: typed(3000) });
   const k401 = saving({ percent401k: typed(10) });
   const roth = saving({ percent401k: typed(10), type401k: typed("roth") });
@@ -200,7 +222,7 @@ test("a place left before this job has none of this job's savings taken off its 
   expect(from("NY")("city")).toBe("On $86,667 of income, after $3,333 in deductions.");
   // New York State works its tax out on the whole year first, which does have the savings in it.
   expect(from("NY")("state")).toMatch(
-    /whole year’s income, after .* and money taken out before tax/,
+    /whole year’s \$[\d,]+ in income, after \$[\d,]+ taken out before tax and /,
   );
-  expect(from("NY")("federal")).toContain("and money taken out before tax");
+  expect(from("NY")("federal")).toContain(" taken out before tax and ");
 });

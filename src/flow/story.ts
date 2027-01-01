@@ -149,8 +149,15 @@ export function tellTyped(
 /** The two amounts add up to `kept`, so neither "Stock you keep" nor take-home seems to disagree with it. */
 function keptMore(now: Amounts, was: Amounts) {
   const [stock, cash] = [now.stock - was.stock, takeHome(now) - takeHome(was)];
-  const parts = [stock && `${less(stock)} in stock`, cash && `${less(cash)} in cash`];
-  return { kept: stock + cash, parts: parts.filter(Boolean).join(" and ") };
+  /** The tax on stock that cash pays: all of it, less what the shares that were sold brought in. */
+  const fromCash = now.taxes - was.taxes - (now.vesting - was.vesting - stock);
+  // Cash moving the other way from stock looks like a mistake on its own. Shares sold for tax rarely cover all of it.
+  const isTax = stock * cash < 0 && stock * fromCash > 0;
+  const inCash = `${less(cash)} in cash`;
+  const parts = isTax
+    ? `${less(stock)} in stock, but ${stock < 0 ? "lower" : "higher"} tax leaves ${inCash}`
+    : [stock && `${less(stock)} in stock`, cash && inCash].filter(Boolean).join(" and ");
+  return { kept: stock + cash, parts };
 }
 
 /** Null when it isn't in this year, such as sign-on cash in year 2. */
