@@ -86,7 +86,7 @@ test("a salary it can't use says how to fix it, and waits until they go on", asy
   ] as const) {
     await salaryQuestion(page).fill(typed);
     await expect(say, "not while typing").toHaveText(
-      "Stock and bonus come next. What you type stays in this browser.",
+      "You can add stock and bonus after. What you type stays in this browser.",
     );
     await button(page, "Continue").click();
     await expect(say).toContainText(error);

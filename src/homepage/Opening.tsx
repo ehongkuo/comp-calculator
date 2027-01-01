@@ -95,7 +95,7 @@ function SalaryQuestion(props: { saved: number | null; onDone: (salary: number) 
       text={`$${text}`}
       rest={rest}
       isReady={!error}
-      hint="Stock and bonus come next. What you type stays in this browser."
+      hint="You can add stock and bonus after. What you type stays in this browser."
       error={hasTried ? error : null}
       onSubmit={() => {
         setHasTried(true);
