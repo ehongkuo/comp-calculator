@@ -27,7 +27,7 @@ export function NextQuestion(props: {
   const ask = next && askFor(next, answers);
   const { shown, rest } = alsoOffered(answers, tried, next, props.room);
   const adding = (form: Form & Next) => ({
-    name: form === "signOn" ? "Sign-on" : NAMES[form].name,
+    name: form === "signOn" ? "Sign-on" : NAMES[form],
     label: askFor(form, answers).button,
     mark: { "data-add": form },
     open: () => onAdd(form),

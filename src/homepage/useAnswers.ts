@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { payStore, usePay } from "../storage/usePay";
 import {
   type Answers,
+  chooseHome,
   chooseState,
   chooseVesting,
   chooseYears,
@@ -76,6 +77,11 @@ export function useAnswers(
       let all = withUnit({ ...waiting, ...changes }, answers.matchUnit);
       if (changes.state) {
         const [chosen, known] = chooseState(answers, changes.state, byState);
+        setByState(known);
+        all = { ...all, ...chosen };
+      }
+      if (changes.home) {
+        const [chosen, known] = chooseHome(answers, changes.home, byState);
         setByState(known);
         all = { ...all, ...chosen };
       }

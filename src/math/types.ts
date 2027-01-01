@@ -47,6 +47,19 @@ export type WorkPlace = Pick<TaxSettings, "state" | "customStateRate"> & {
   customTaxes?: TaxSettings["customTaxes"] | undefined;
   /** They live in New York City. */
   newYorkCity?: boolean | undefined;
+  /** The two-letter code of a state with a typed rate. Only in a year when someone works outside their home state. */
+  code?: string | undefined;
+  /** Where they live, when it's another state. */
+  home?: HomePlace | undefined;
+};
+/** Another state they live in, and how it and the state they work in share the tax. Rules are in twoStates.ts. */
+export type HomePlace = Omit<WorkPlace, "from" | "home"> & {
+  /** Only the home state taxes their pay. */
+  taxesAlone: boolean;
+  /** Which state takes the other's tax off its own. */
+  credit: "home" | "work" | "none";
+  /** They do the work at home, for an office in the other state. */
+  worksAtHome: boolean;
 };
 
 /** A yearly salary, and the months after the tax year starts when it begins and ends. */

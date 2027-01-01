@@ -55,15 +55,15 @@ const DEDUCTIONS: Partial<Record<keyof typeof STATES, ByYear>> = {
 };
 const PART_YEAR: typeof STATES = {
   CA: both(
-    "California: tax for part of a year",
+    "California: tax for part-year residents and people living elsewhere",
     "https://www.ftb.ca.gov/forms/2025/2025-540nr-booklet.html",
   ),
   NY: both(
-    "New York: tax for part of a year",
+    "New York: tax for part-year residents and people living elsewhere",
     "https://www.tax.ny.gov/pdf/current_forms/it/it203i.pdf",
   ),
   MA: both(
-    "Massachusetts: tax for part of a year",
+    "Massachusetts: tax for part-year residents and people living elsewhere",
     "https://www.mass.gov/info-details/massachusetts-personal-income-tax-guide-for-part-year-and-nonresidents",
   ),
 };

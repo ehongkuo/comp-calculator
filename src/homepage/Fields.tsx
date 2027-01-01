@@ -44,7 +44,7 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
         <StateField
           key={q.id}
           q={q}
-          value={answers.state}
+          value={answers[q.id]}
           isNext={form === "basics" && saved.salary != null}
           onChange={change}
         />
@@ -66,7 +66,12 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
         </ChoiceField>
       );
     // A tax rate's field starts over with each state, along with anything half typed in it.
-    const key = q.id === "rate" ? `rate ${answers.state}` : q.id;
+    const key =
+      q.id === "rate"
+        ? `rate ${answers.state}`
+        : q.id === "homeRate"
+          ? `rate ${answers.home}`
+          : q.id;
     const answer = answers[q.id];
     const value = answer === "max" ? (q.max?.fills ?? null) : answer;
     return (
@@ -380,25 +385,26 @@ function StateField(props: {
 }) {
   const id = useId();
   const isNext = props.isNext && !props.value;
+  const hint = isNext ? "Next: see what your state takes." : props.q.hint;
   return (
     <Field
       id={id}
       label={props.q.label}
       isNext={isNext}
       below={
-        isNext && (
+        hint && (
           <p className="field-hint" id={`${id}-hint`}>
-            Next: see what your state takes.
+            {hint}
           </p>
         )
       }
     >
       <select
         id={id}
-        aria-describedby={isNext ? `${id}-hint` : undefined}
+        aria-describedby={hint ? `${id}-hint` : undefined}
         autoComplete="off"
         value={props.value ?? ""}
-        onChange={(e) => props.onChange({ state: e.target.value })}
+        onChange={(e) => props.onChange({ [props.q.id]: e.target.value })}
       >
         <option value="" disabled>
           Choose a state

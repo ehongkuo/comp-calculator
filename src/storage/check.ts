@@ -1,5 +1,6 @@
 import type {
   DollarsOrShares,
+  Home,
   OrMax,
   PayRecord,
   PercentOrDollars,
@@ -142,6 +143,14 @@ export const isPayRecord: Check<PayRecord> = shape<PayRecord>({
           taxRatePercent: maybe(amount),
           livesInNewYorkCity: maybe(value(flag)),
           start: date,
+          home: maybe(
+            shape<Home>({
+              state: value(text),
+              taxRatePercent: maybe(amount),
+              livesInNewYorkCity: maybe(value(flag)),
+              worksAtHome: maybe(value(flag)),
+            }),
+          ),
         }),
       ),
       sharePrice: maybe(amount),

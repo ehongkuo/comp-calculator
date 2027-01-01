@@ -182,6 +182,7 @@ export function entryOf(
           livesInNewYorkCity:
             asksCity(state) && city ? keep(city === "yes", old?.livesInNewYorkCity) : null,
           start: keep(from, old?.start),
+          home: old?.home ?? null,
         }
       : null,
     amount: form.kind === "earlier" ? numbers.amount : null,

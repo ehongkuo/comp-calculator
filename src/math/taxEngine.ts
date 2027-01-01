@@ -103,7 +103,9 @@ export type StatePart = Pick<TaxSettings, "state" | "customStateRate"> & {
   /** Pay for work there, for the contributions New York and Massachusetts take. */
   work: Work;
   /** Income another state taxes too, by that state's place in the list. This state gives a credit for it. */
-  taxedTwice: { by: number; income: number }[];
+  taxedTwice: { by: number; income: Partial<Omit<Income, "states">> }[];
+  /** The two-letter code of a state with a typed rate, when two could have the same rate. */
+  code?: string | undefined;
 };
 
 /** A year of pay before anything comes out, and the months it was earned in. */
@@ -494,11 +496,19 @@ function contributions(state: TaxSettings["state"], work: Work, year: number, wa
  * on that income (Schedule S, Form IT-112-R, Schedule OJC).
  */
 function withCredits(rows: ReturnType<typeof stateYear>[], parts: StatePart[]) {
-  const part = (row: (typeof rows)[number] | undefined, income: number) =>
-    row && row.agi > 0 ? row.tax * Math.min(1, income / row.agi) : 0;
+  /** One state's tax on some of its income, as that state counts it. */
+  const taxOn = (i: number, income: StatePart["income"]) => {
+    const row = rows[i];
+    const state = parts[i];
+    if (!row || !state || !(row.agi > 0)) return 0;
+    const counted = afterPretax(
+      stateIncome({ ...state, customTaxes: state.customTaxes ?? null }, income),
+    );
+    return row.tax * clamp(counted / row.agi, 0, 1);
+  };
   return rows.map((row, i) => {
     const credit = (parts[i]?.taxedTwice ?? []).reduce(
-      (n, twice) => n + Math.min(part(rows[twice.by], twice.income), part(row, twice.income)),
+      (n, twice) => n + Math.min(taxOn(twice.by, twice.income), taxOn(i, twice.income)),
       0,
     );
     return { ...row, credit, tax: credit ? Math.max(0, row.tax - credit) : row.tax };
@@ -654,10 +664,11 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
         { kind: "investmentTax" as const, rate: 0.038, on: niit / 0.038, tax: niit },
       ],
     },
-    ...byState.map((s) => ({
+    ...byState.map((s, i) => ({
       ...s.bill,
       id: "state" as const,
       state: s.state,
+      code: income.states?.[i]?.code,
       isItemized: false,
       lines: [
         ...s.bill.lines,

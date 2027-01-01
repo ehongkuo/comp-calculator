@@ -35,7 +35,15 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   id: "job",
   type: typed("offer"),
   start: null,
-  places: [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
+  places: [
+    {
+      state: typed(state),
+      taxRatePercent: null,
+      home: null,
+      livesInNewYorkCity: null,
+      start: null,
+    },
+  ],
   sharePrice: typed(50),
   pay,
   ...changes,
@@ -64,7 +72,7 @@ describe("2027 taxes, by hand (sources in README.md)", () => {
     expect(input.taxYear).toBe(2027);
     expect(result.taxes.federal).toBeCloseTo(5987 + 0.22 * 51375, 2);
     expect(result.taxes.total).toBeCloseTo(texasTax, 2);
-    expect(assumptions).toEqual(["age30"]);
+    expect(assumptions).toEqual(["livesWhereTheyWork", "age30"]);
   });
   test("$180,000 in California", () => {
     const { taxes } = translate(person(), job("CA", [salary(180000)])).result;
@@ -192,6 +200,7 @@ describe("packages from the data model", () => {
           {
             state: typed(state),
             taxRatePercent: typed(rate),
+            home: null,
             livesInNewYorkCity: null,
             start: null,
           },

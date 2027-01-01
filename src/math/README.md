@@ -32,6 +32,7 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `newYork.ts`, `massachusetts.ts`            | Those states' and New York City's own rules                            |
 | `brackets.ts`                               | Tax from a list of brackets                                            |
 | `places.ts`                                 | Which state taxes which pay, in a year with a move or after one        |
+| `twoStates.ts`                              | Living in one state and working in another: who taxes it, who credits  |
 | `payrollCalendar.ts`                        | Paychecks and the tax withheld from each                               |
 | `equity.ts`, `equitySchedule.ts`, `espp.ts` | Stock grants and stock purchase plans                                  |
 | `withholding.test.ts`                       | What's withheld each month against what's owed, by hand                |
@@ -41,7 +42,8 @@ Massachusetts' 2027 figures are a draft, so its income tax is listed as an estim
 | `paystub.ts`                                | What confirmed paystubs say about later paychecks. Doesn't read files  |
 
 Each test sits beside its file, as `name.test.ts`. `jobYears.test.ts` has the data model's eight packages, by hand.
-`stateMoves.test.ts` has moves between California, New York and Massachusetts.
+`stateMoves.test.ts` has moves between California, New York and Massachusetts, and `twoStates.test.ts` has homes in
+another state.
 
 ## Rules and sources
 
@@ -246,6 +248,64 @@ In a **real tax year**:
 leaves in `places.ts`. Payroll contributions go in `contributions`, credits in `withCredits` (`taxEngine.ts`), and the
 state joins `withRules` in `fromPay.ts`.
 
+## Living in one state and working in another
+
+Usually the state they work in taxes that work as a nonresident's, the way it taxes part of a year. The state they live
+in taxes everything, and gives a credit: the other state's tax on that pay or its own, whichever is less. So the two
+together come to the higher of the two taxes. The exceptions, with pages opened January 1, 2027:
+
+| Rule                                                                                                                                        | Tax year                           | Source                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| California taxes nonresidents on work done there                                                                                            | 2025, the latest                   | [FTB: part-year and nonresident](https://ftb.ca.gov/file/personal/residency-status/part-year-and-nonresident.html), [Form 540NR booklet](https://www.ftb.ca.gov/forms/2025/2025-540nr-booklet.html)                                                                            |
+| New York taxes nonresidents on work for a New York office, even on days worked at home, unless the home counts as the employer's own office | Current, updated October 27, 2026  | [Nonresident FAQ](https://www.tax.ny.gov/pit/file/nonresident-faqs.htm), [TSB-M-06(5)I](https://tax.ny.gov/pdf/memos/income/m06_5i.pdf)                                                                                                                                        |
+| Massachusetts taxes nonresidents on work done there                                                                                         | Current, updated September 4, 2026 | [Guide for nonresidents](https://www.mass.gov/info-details/massachusetts-personal-income-tax-guide-for-part-year-and-nonresidents), [830 CMR 62.5A.1](https://www.mass.gov/regulations/830-CMR-625a1-non-resident-income-tax)                                                  |
+| DC can't tax people who live somewhere else                                                                                                 | Current law                        | [D.C. Code 1-206.02(a)(5)](https://code.dccouncil.gov/us/dc/council/code/sections/1-206.02)                                                                                                                                                                                    |
+| California's credit is only for work done somewhere else, so there's none for New York's tax on work done at home in California             | 2025                               | [Schedule S instructions](https://www.ftb.ca.gov/forms/2025/2025-540-s-instructions.html)                                                                                                                                                                                      |
+| People living in Arizona, Oregon or Virginia take the credit on California's return, not at home                                            | 2025                               | The same Schedule S instructions                                                                                                                                                                                                                                               |
+| New York's credit, which the city's tax doesn't get                                                                                         | 2025                               | [IT-112-R-I](https://www.tax.ny.gov/pdf/current_forms/it/it112ri.pdf)                                                                                                                                                                                                          |
+| Massachusetts' credit, for any tax another state is owed                                                                                    | Current law                        | [M.G.L. c. 62, section 6(a)](https://malegislature.gov/Laws/GeneralLaws/PartI/TitleIX/Chapter62/Section6), [credit page](https://www.mass.gov/info-details/learn-about-the-income-tax-paid-to-another-jurisdiction-credit)                                                     |
+| New Jersey's credit                                                                                                                         | 2025                               | [GIT-3W](https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git3w.pdf), January 2026                                                                                                                                                                                         |
+| New Jersey gives it for New York's tax on work done at home                                                                                 | Since 2020                         | [Refundable credit](https://www.nj.gov/treasury/taxation/individuals/refundablegitcredit.shtml): winning that tax back from New York means owing more to New Jersey                                                                                                            |
+| Connecticut gives it for the same tax                                                                                                       | Since 2019                         | [Connecticut legislature's research office, 2025-R-0067](https://prdext3.cga.ct.gov/2025/rpt/pdf/2025-R-0067.pdf)                                                                                                                                                              |
+| Payroll contributions go by where the work is done                                                                                          | Current                            | California: [DE 231D](https://edd.ca.gov/pdf_pub_ctr/de231d.pdf). Massachusetts: [who's covered](https://www.mass.gov/info-details/who-in-your-workforce-does-the-pfml-law-cover). New York: [employers outside the state](https://paidfamilyleave.ny.gov/out-state-employers) |
+| An employer withholds for the state of the work, and then what the home state would take beyond that                                        | Current                            | California: [DE 231D](https://edd.ca.gov/pdf_pub_ctr/de231d.pdf). Massachusetts: [Directive 91-4](https://www.mass.gov/directive/directive-91-4-multiple-state-withholding-requirements)                                                                                       |
+
+**Agreements to tax only at home.** Each state lists its own. A pair counts when either state lists it, and every pair is
+in `twoStates.test.ts`.
+
+| State        | With                                                                  | Tax year   | Source                                                                                                                                                                                        |
+| ------------ | --------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Illinois     | Iowa, Kentucky, Michigan, Wisconsin                                   | Current    | [Illinois](https://tax.illinois.gov/questionsandanswers/answer.806.html)                                                                                                                      |
+| Indiana      | Kentucky, Michigan, Ohio, Pennsylvania, Wisconsin                     | 2025       | [IT-40RNR](https://forms.in.gov/Download.aspx?id=16925)                                                                                                                                       |
+| Kentucky     | Illinois, Indiana, Michigan, Ohio, Virginia, West Virginia, Wisconsin | 2025       | [740-NP-R](https://revenue.ky.gov/Forms/740-NP-R%20(2025).pdf)                                                                                                                                |
+| Maryland     | DC, Pennsylvania, Virginia, West Virginia                             | Since 2011 | [Release 3](https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/legal-publications/administrative-releases/income-and-estate-tax/ar_it3.pdf)                                           |
+| Michigan     | Illinois, Indiana, Kentucky, Minnesota, Ohio, Wisconsin               | Current    | [Michigan](https://michigan.gov/en/taxes/questions/iit/accordion/residency/are-my-wages-earned-in-another-state-taxable-in-michigan-if-i-am-a-michigan-resident-1)                            |
+| Minnesota    | Michigan, North Dakota                                                | Current    | [Minnesota](https://www.revenue.state.mn.us/mndor-pp/6596?type=html)                                                                                                                          |
+| Montana      | North Dakota                                                          | Current    | [Montana](https://mtrevenue.gov/taxes/wage-withholding/north-dakota-reciprocity-agreement)                                                                                                    |
+| New Jersey   | Pennsylvania                                                          | 2025       | [GIT-3W](https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git3w.pdf)                                                                                                                      |
+| Ohio         | Indiana, Kentucky, Michigan, Pennsylvania, West Virginia              | Current    | [IT 4NR](https://dam.assets.ohio.gov/image/upload/tax.ohio.gov/forms/employer_withholding/generic/wth_it4nr.pdf)                                                                              |
+| Pennsylvania | Indiana, Maryland, New Jersey, Ohio, Virginia, West Virginia          | Current    | [Income tax guide](https://pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/income-subject-withholding-estimated-payments-penalties-interest-other-additions.html) |
+| Virginia     | DC, Kentucky, Maryland, Pennsylvania, West Virginia                   | Current    | [Virginia](https://www.tax.virginia.gov/reciprocity)                                                                                                                                          |
+| Wisconsin    | Illinois, Indiana, Kentucky, Michigan                                 | 2026       | [Publication 121](https://www.revenue.wi.gov/DOR%20Publications/pb121.pdf), January 2026                                                                                                      |
+
+We use the latest pages published for both 2026 and 2027.
+
+What we assumed:
+
+- **Someone lives in the state they work in** until they say. It's a marked guess, and one tap opens it.
+- **All the work is done in one place.** Someone who works some days in each state owes the work state less.
+- **Agreements have conditions** we don't ask about. Virginia's needs no home there and at most 183 days, Kentucky's with
+  Virginia needs a daily commute, and Minnesota's needs going home at least once a month. The page says there are some.
+- **States whose rules we don't have give a credit** for tax on work done somewhere else. For New York's tax on work done
+  at home, only Connecticut, Massachusetts and New Jersey do, and the rest give none. We found no official page that says
+  so for each of the others. Both are marked guesses.
+- **A typed rate** stands for that state's whole tax before any credit, and the same rate applies to nonresidents.
+- **Other household income** is earned at home, and only the home state taxes it. Stock sold right away is the same,
+  apart from the discount on plan shares, which is pay.
+- **A home in another state can only be entered for the first state,** not for one after a move.
+- **When New York and a home state both tax work done at home with no credit,** the employer still withholds only the
+  higher of the two, so the rest is due at tax time.
+
 ## Corrections to the earlier version
 
 | Rule                                                  | Before                                                                                            | Now                                             |
@@ -262,7 +322,8 @@ state joins `withRules` in `fromPay.ts`.
 ## Not covered
 
 Head of household and married filing separately, California's AMT, tax on interest and dividends beyond regular rates,
-credits for children, rent and low incomes, Yonkers' tax, living in one state while working in another, states other than
+credits for children, rent and low incomes, Yonkers' tax, city and county taxes on pay other than New York City's (such as Philadelphia's, and Indiana's counties'),
+states other than
 California, New York, Massachusetts and those with no tax on pay (a typed rate applies to all taxable pay, with no
 deduction or brackets), and small employee payroll taxes in Alaska
 and Washington.

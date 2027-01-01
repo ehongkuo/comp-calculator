@@ -48,6 +48,8 @@ export type Bill = {
   state: "CA" | "NY" | "MA" | "none" | "custom" | null;
   /** Savings a state with a typed rate taxes, which tells apart two states with the same rate. */
   customTaxes?: "hsa" | "traditional401k" | null;
+  /** The two-letter code of a state with a typed rate, when two could have the same rate. */
+  code?: string | undefined;
   /** Everything this tax counts, before anything comes off. That can be only what arrived while they lived there. */
   pay: number;
   /** The income taxed, after the deduction. Null for payroll taxes, which have none. */

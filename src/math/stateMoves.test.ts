@@ -14,6 +14,7 @@ const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
 const place = (state: string, start: string | null = null, city: boolean | null = false) => ({
   state: typed(state),
   taxRatePercent: null,
+  home: null,
   livesInNewYorkCity: city == null ? null : typed(city),
   start: start ? typed(start) : null,
 });

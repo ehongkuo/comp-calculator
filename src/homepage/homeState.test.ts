@@ -1,0 +1,143 @@
+import { expect, test } from "vitest";
+import { flowYears } from "../flow/flow";
+import { notes } from "../flow/notes";
+import { guesses } from "../flow/words";
+import type { PayRecord } from "../model/pay";
+import { emptyRecord } from "../model/start";
+import { isPayRecord } from "../storage/check";
+import { type Answers, chooseHome, type Form, read, write } from "./answers";
+import { basicsIn } from "./basics";
+import { questionsIn } from "./questions";
+import { answerText } from "./words";
+
+// Living in one state and working in another: what's asked, saved and said. Every number here is made up.
+
+type Owner = Parameters<typeof write>[1];
+const change = (record: PayRecord, form: Owner, changes: Partial<Answers>) =>
+  write(record, form, { ...read(record), ...changes });
+const build = (...steps: [Owner, Partial<Answers>][]) =>
+  steps.reduce((record, [form, changes]) => change(record, form, changes), emptyRecord());
+const working = (state: string, ...steps: [Owner, Partial<Answers>][]) =>
+  build(["salary", { salary: 180000 }], ["state", { state }], ...steps);
+const asked = (form: Form, record: PayRecord, changes: Partial<Answers> = {}) => {
+  const a = { ...read(record), ...changes };
+  return questionsIn(form, a, read(record)).map((q) => q.id);
+};
+const see = (record: PayRecord) => {
+  const [job] = record.jobs;
+  const result = job && flowYears(record.person, job);
+  const year = result?.ok && result.years[0];
+  if (!job || !year) throw new Error("Needs an answer");
+  return {
+    year,
+    guesses: guesses(record.person, job, year),
+    texts: guesses(record.person, job, year).map((g) => g.text),
+    notes: notes(job, year).join(" "),
+  };
+};
+
+test("the first questions don't mention it, whatever the state", () => {
+  for (const state of ["CA", "NY", "NJ", "TX", "DC"]) {
+    const ids = basicsIn(read(working(state))).map((q) => q.id);
+    for (const id of ["home", "homeRate", "homeCity", "worksAtHome"]) expect(ids).not.toContain(id);
+  }
+});
+
+test("that they live where they work is a guess they can change, until they say", () => {
+  const unsaid = see(working("CA")).guesses.find((g) => g.asks?.topic === "home");
+  expect(unsaid).toEqual({
+    text: "you live in the state you work in",
+    marks: ["state", "taxes"],
+    asks: { topic: "home", name: "Home state", value: "California" },
+  });
+  for (const home of ["CA", "NY"])
+    expect(see(working("CA", ["home", { home }])).texts).not.toContain(unsaid?.text);
+});
+
+test("asks only what the two states need", () => {
+  const record = working("NY");
+  expect(asked("home", record)).toEqual(["home"]);
+  expect(asked("home", record, { home: "NY" })).toEqual(["home"]);
+  expect(asked("home", record, { home: "CA" })).toEqual(["home", "worksAtHome"]);
+  expect(asked("home", record, { home: "NJ" })).toEqual(["home", "homeRate", "worksAtHome"]);
+  expect(asked("home", working("CA"), { home: "NY" })).toEqual(["home", "homeCity"]);
+  // Living outside New York answers whether it's in the city.
+  expect(asked("state", record)).toContain("city");
+  expect(asked("state", change(record, "home", { home: "CA" }))).toEqual(["state"]);
+  // Only Pennsylvania taxes them, so New Jersey's rate doesn't matter.
+  const agreed = { home: "PA", homeRate: 3 };
+  const near = working("NJ", ["state", { state: "NJ", rate: 5 }], ["home", agreed]);
+  expect(asked("state", near)).toEqual(["state"]);
+  expect(asked("state", working("NJ"))).toEqual(["state", "rate"]);
+});
+
+test("every answer about it reads back, and a rate is needed first", () => {
+  const given = { home: "NJ", homeRate: 5, homeCity: null, worksAtHome: "yes" } as const;
+  const record = working("NY", ["home", given]);
+  expect(isPayRecord(record)).toBe(true);
+  expect(read(record)).toMatchObject(given);
+  expect(answerText("home", read(record))).toBe("New Jersey, 5%");
+  // Without one, what was there before stays.
+  expect(read(working("NY", ["home", { home: "NJ" }])).home).toBeNull();
+  const city = working("CA", ["home", { home: "NY", homeCity: "yes" }]);
+  expect(read(city).homeCity).toBe("yes");
+  expect(answerText("home", read(city))).toBe("New York City");
+});
+
+test("their home stays when the state they work in changes, with what they said about it", () => {
+  const rated = build(
+    ["salary", { salary: 180000 }],
+    ["state", { state: "NJ", rate: 5 }],
+    ["home", { home: "NJ" }],
+    ["state", { state: "NY", rate: null }],
+  );
+  expect(read(rated)).toMatchObject({ state: "NY", rate: null, home: "NJ", homeRate: 5 });
+  const city = working(
+    "NY",
+    ["state", { city: "yes" }],
+    ["home", { home: "NY" }],
+    ["state", { state: "CA", city: null }],
+  );
+  expect(read(city)).toMatchObject({ state: "CA", home: "NY", homeCity: "yes" });
+});
+
+test("a rate belongs to its state, and comes back with it", () => {
+  const first = { ...read(working("NY")), home: "NJ", homeRate: 5 };
+  const [other, known] = chooseHome(first, "CT", {});
+  expect(other).toEqual({ home: "CT", homeRate: null, homeCity: null });
+  const [back] = chooseHome({ ...first, ...other }, "NJ", known);
+  expect(back).toEqual({ home: "NJ", homeRate: 5, homeCity: null });
+});
+
+test("says how the two states share the tax", () => {
+  const office = see(working("NY", ["home", { home: "CA" }]));
+  expect(office.texts).toContain("the work is done at the New York office");
+  expect(office.notes).toContain(
+    "New York taxes pay for a New York office, even on days worked at home. California taxes everything its residents earn, wherever they work.",
+  );
+  expect(office.notes).toContain("California takes New York’s tax off its own");
+  const remote = see(working("NY", ["home", { home: "CA", worksAtHome: "yes" }]));
+  expect(remote.notes).toContain(
+    "California gives no credit for New York’s tax on work done at home",
+  );
+  expect(remote.texts).not.toContain("the work is done at the New York office");
+
+  const west = see(working("CA", ["home", { home: "AZ", homeRate: 2.5 }]));
+  expect(west.texts).toContain("all the work is done in California");
+  expect(west.notes).toContain("California takes Arizona’s tax off its own");
+
+  const agreed = see(working("NJ", ["home", { home: "PA", homeRate: 3 }]));
+  expect(agreed.notes).toContain(
+    "Only Pennsylvania taxes this pay, by an agreement with New Jersey.",
+  );
+  expect(see(working("DC", ["home", { home: "CA" }])).notes).toContain(
+    "DC can’t tax people who live somewhere else.",
+  );
+  const none = see(working("TX", ["home", { home: "CA" }]));
+  expect(none.notes).toContain("Texas doesn’t tax pay, so it adds nothing. California taxes");
+});
+
+test("a home in another state isn't called a move", () => {
+  const { notes: said, texts } = see(working("NY", ["home", { home: "MA" }]));
+  expect(`${said} ${texts.join()}`).not.toMatch(/\bmove|moving|someone lives there/);
+});

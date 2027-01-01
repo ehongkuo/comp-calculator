@@ -15,10 +15,11 @@ const job: Job = {
   type: typed("offer"),
   start: typed("2026-09-01"),
   places: [
-    { state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+    { state: typed("CA"), taxRatePercent: null, home: null, livesInNewYorkCity: null, start: null },
     {
       state: typed("OR"),
       taxRatePercent: typed(8),
+      home: null,
       livesInNewYorkCity: null,
       start: typed("2027-07-01"),
     },
@@ -392,6 +393,39 @@ test("version 6 said only whether the first year waits, and its schedules stay a
     expect(now.jobs[0]?.pay).toEqual([{ ...older, cliffMonths }]);
   }
   for (const damaged of ["yes", typed("yes"), {}, undefined])
+    expect(open(damaged).problem).toBe("damaged");
+});
+
+test("a complete version 7 record gains room for a home in another state and keeps everything else", () => {
+  const places = job.places.map(({ home: _, ...place }) => place);
+  const older = saved(7, { ...record, jobs: [{ ...job, places }], extra: "kept" });
+  expect(older).not.toContain("home");
+  const b = browser(older);
+  expect(b.open().get()).toEqual({
+    record: { ...record, extra: "kept" },
+    hasData: true,
+    problem: null,
+  });
+  // Opening it changes nothing that's saved.
+  expect(b.text()).toBe(older);
+});
+
+test("a home in another state is saved with everything said about it, and a damaged one isn't guessed at", () => {
+  const home = {
+    state: typed("NJ"),
+    taxRatePercent: typed(5),
+    livesInNewYorkCity: null,
+    worksAtHome: typed(true),
+  };
+  const open = (own: unknown) => {
+    const places = job.places.map((place, i) => (i ? place : { ...place, home: own }));
+    return browser(saved(VERSION, { ...record, jobs: [{ ...job, places }] }))
+      .open()
+      .get();
+  };
+  expect(open(home)).toMatchObject({ problem: null });
+  expect(open(home).record.jobs[0]?.places[0]?.home).toEqual(home);
+  for (const damaged of ["NJ", {}, { ...home, state: null }, { ...home, worksAtHome: "yes" }])
     expect(open(damaged).problem).toBe("damaged");
 });
 

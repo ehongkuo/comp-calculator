@@ -3,72 +3,36 @@ import { dollars, MONTHS, stateName } from "../flow/words";
 import {
   type Answers,
   asksCity,
+  asksHomeRate,
+  asksRate,
+  asksWorkCity,
   cliffIn,
   type Form,
-  needsRate,
   type StockEvery,
   USUAL_YEARS,
 } from "./answers";
 import { hasNextMatch } from "./matchAndPlan";
 import { showNumber } from "./typed";
 
-/** Each group's name in the list of answers, and as a heading. */
-export const NAMES: Record<Form, { name: string; title?: string; intro?: string }> = {
-  salary: { name: "Salary" },
-  state: { name: "State" },
-  bonus: { name: "Bonus", intro: "Cash paid once a year, on top of salary." },
-  stock: { name: "Stock", intro: "Shares your employer gives you over time, also called RSUs." },
-  stockDates: {
-    name: "Stock arrives",
-    title: "When stock arrives",
-    intro: "A grant arrives a part at a time, and each part is taxed when it does.",
-  },
-  signOn: { name: "Sign-on cash", intro: "One-time cash for joining or moving." },
-  k401: { name: "401(k)", intro: "Retirement savings that come out of your paycheck." },
-  match: {
-    name: "401(k) match",
-    intro: "Money your employer adds to your 401(k) when you put in your own.",
-  },
-  stockPlan: {
-    name: "Stock purchase plan",
-    intro: "Company stock bought from your paycheck at a discount, also called an ESPP.",
-  },
-  hsa: {
-    name: "HSA",
-    title: "Health savings account (HSA)",
-    intro: "Money set aside for health costs before income tax.",
-  },
-  prices: { name: "Share price", intro: "What your stock is worth depends on both prices." },
-  sales: { name: "New shares", title: "When shares arrive" },
-  spending: { name: "Monthly spending" },
-  filing: { name: "Taxes filed", title: "How you file taxes" },
-  age: { name: "Age", title: "Your age" },
-  shortfall: { name: "From savings" },
-};
-
-/** What "Remove" takes away. */
-export const removeText = (form: Form) =>
-  `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", stockPlan: "stock plan", spending: "spending" }[form as string] ?? NAMES[form].name}`;
-
-/** Finishes one group of questions, and says which, so it doesn't sound like the end of everything. */
-export const doneText = (form: Form | null) => (form ? `Done with ${DONE_WITH[form]}` : "Close");
-const DONE_WITH: Record<Form, string> = {
-  salary: "salary",
-  state: "state",
-  bonus: "bonus",
-  stock: "stock",
-  stockDates: "stock dates",
-  signOn: "sign-on",
+/** Each group's name in the list of answers. */
+export const NAMES: Record<Form, string> = {
+  salary: "Salary",
+  state: "State",
+  home: "Home state",
+  bonus: "Bonus",
+  stock: "Stock",
+  stockDates: "Stock arrives",
+  signOn: "Sign-on cash",
   k401: "401(k)",
-  match: "match",
-  stockPlan: "stock plan",
+  match: "401(k) match",
+  stockPlan: "Stock purchase plan",
   hsa: "HSA",
-  prices: "share price",
-  sales: "new shares",
-  spending: "spending",
-  filing: "filing",
-  age: "age",
-  shortfall: "savings",
+  prices: "Share price",
+  sales: "New shares",
+  spending: "Monthly spending",
+  filing: "Taxes filed",
+  age: "Age",
+  shortfall: "From savings",
 };
 
 /** The questions behind each part of the flow. Null when nothing there can be changed. */
@@ -105,6 +69,7 @@ export const BEHIND: Record<PartId, Form | null> = {
 export const PART_OF: Record<Form, PartId | null> = {
   salary: "salary",
   state: "state",
+  home: "state",
   bonus: "bonus",
   stock: "vesting",
   stockDates: "vesting",
@@ -142,12 +107,18 @@ export function answerText(form: Form, a: Answers): string {
     case "salary":
       return dollars(a.salary ?? 0);
     case "state":
-      if (asksCity(a.state) && a.city)
+      if (asksWorkCity(a) && a.city)
         return a.city === "yes" ? "New York City" : "New York, outside the city";
       // A rate typed before we had the state's rules isn't used any more.
       return (
         stateName(a.state ?? "") +
-        (a.rate != null && needsRate(a.state) ? `, ${showNumber(a.rate, 3)}%` : "")
+        (a.rate != null && asksRate(a) ? `, ${showNumber(a.rate, 3)}%` : "")
+      );
+    case "home":
+      if (asksCity(a.home) && a.home !== a.state && a.homeCity === "yes") return "New York City";
+      return (
+        stateName(a.home ?? "") +
+        (a.homeRate != null && asksHomeRate(a) ? `, ${showNumber(a.homeRate, 3)}%` : "")
       );
     case "bonus":
       return `${a.bonusUnit === "percent" ? `${showNumber(a.bonus, 3)}%` : dollars(a.bonus ?? 0)}${a.bonusMonth ? ` in ${MONTHS[Number(a.bonusMonth) - 1]}` : ""}`;

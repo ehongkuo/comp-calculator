@@ -47,6 +47,7 @@ const grant = (amount: number, vesting: Step[], start: string | null = null): Pi
 const place = (state: string, start: string | null = null, rate: number | null = null) => ({
   state: typed(state),
   taxRatePercent: rate == null ? null : typed(rate),
+  home: null,
   livesInNewYorkCity: null,
   start: start ? typed(start) : null,
 });
@@ -207,6 +208,7 @@ describe("the eight packages, by hand", () => {
     });
     expect(first.assumptions).toEqual([
       "bonusForMonthsWorked",
+      "livesWhereTheyWork",
       "payElsewhereSameState",
       "noSavingsElsewhere",
       "age30",

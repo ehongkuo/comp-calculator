@@ -47,6 +47,18 @@ export type Place = {
   livesInNewYorkCity: Value<boolean> | null;
   /** null means from the start of the job. */
   start: Value<IsoDate> | null;
+  /** Where they live. null means they haven't said, so we assume it's the state they work in. */
+  home: Home | null;
+};
+
+/** Where someone lives, which can be the state they work in or another one. */
+export type Home = {
+  state: Value<string>;
+  /** Their own rate, the same as a place's. */
+  taxRatePercent: Value<number> | null;
+  livesInNewYorkCity: Value<boolean> | null;
+  /** Whether they do the work at home, for an office in New York. null means they haven't said, or it's another state. */
+  worksAtHome: Value<boolean> | null;
 };
 
 export type Piece =

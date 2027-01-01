@@ -1,13 +1,16 @@
 import { fromPay } from "../math/fromPay";
+import { isTaxedOnlyAtHome } from "../math/twoStates";
 import type {
   Choices,
   DollarsOrShares,
+  Home,
   Job,
   OrMax,
   PayRecord,
   PercentOrDollars,
   Person,
   Piece,
+  Place,
   Step,
   StockGrant,
   Value,
@@ -53,6 +56,13 @@ export type Answers = MatchAndPlanAnswers & {
   rate: number | null;
   /** Whether they live in New York City. Only asked in New York. */
   city: "yes" | "no" | null;
+  /** The state they live in. Null until they say, and then it's the one they work in. */
+  home: string | null;
+  /** The same as `rate` and `city`, for a home in another state. */
+  homeRate: number | null;
+  homeCity: "yes" | "no" | null;
+  /** Whether they do the work at home. Only asked about a job in New York with a home in another state. */
+  worksAtHome: "yes" | "no" | null;
   bonus: number | null;
   bonusUnit: PercentOrDollars["unit"];
   /** The month it's paid, "1" to "12". */
@@ -88,6 +98,7 @@ export type Answers = MatchAndPlanAnswers & {
 export type Form =
   | "salary"
   | "state"
+  | "home"
   | "bonus"
   | "stock"
   | "stockDates"
@@ -269,18 +280,28 @@ export const newJob = (): Job => ({
 const find = <K extends Piece["kind"]>(job: Job | undefined, kind: K) =>
   job?.pay.find((p): p is Extract<Piece, { kind: K }> => p.kind === kind);
 
+const yesOrNo = (value: Value<boolean> | null | undefined) => {
+  const said = given(value);
+  return said == null ? null : said ? "yes" : "no";
+};
+
 export function read({ person, jobs: [job] }: PayRecord): Answers {
   const { choices } = person;
   const bonusPiece = find(job, "bonus");
   const bonus = bonusPiece?.amount.value;
   const grant = find(job, "stockGrant");
   const signOn = find(job, "oneTimeCash");
-  const lives = given(job?.places[0]?.livesInNewYorkCity);
+  const place = job?.places[0];
+  const home = place?.home;
   return {
     salary: find(job, "salary")?.yearly.value ?? null,
     state: job?.places[0]?.state.value ?? null,
     rate: job?.places[0]?.taxRatePercent?.value ?? null,
-    city: lives == null ? null : lives ? "yes" : "no",
+    city: yesOrNo(place?.livesInNewYorkCity),
+    home: home?.state.value ?? null,
+    homeRate: home?.taxRatePercent?.value ?? null,
+    homeCity: yesOrNo(home?.livesInNewYorkCity),
+    worksAtHome: yesOrNo(home?.worksAtHome),
     bonus: bonus?.amount ?? null,
     bonusUnit: bonus?.unit ?? "percent",
     bonusMonth: given(bonusPiece?.paidInMonth)?.toString() ?? null,
@@ -306,6 +327,20 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
   };
 }
 
+/**
+ * Where they live stays the same when the state they work in changes. What they said about a state they lived and worked
+ * in goes with it, since it's now only their home.
+ */
+function homeAfter(place: Place | undefined, state: string): Home | null {
+  const home = place?.home ?? null;
+  if (!home || home.state.value !== place?.state.value || home.state.value === state) return home;
+  return {
+    ...home,
+    taxRatePercent: place.taxRatePercent,
+    livesInNewYorkCity: place.livesInNewYorkCity,
+  };
+}
+
 type Owner = Exclude<Form, "prices" | "stockDates" | "shortfall">;
 /** The group that saves each answer. */
 export const OWNER: Record<keyof Answers, Owner> = {
@@ -313,6 +348,10 @@ export const OWNER: Record<keyof Answers, Owner> = {
   state: "state",
   rate: "state",
   city: "state",
+  home: "home",
+  homeRate: "home",
+  homeCity: "home",
+  worksAtHome: "home",
   bonus: "bonus",
   bonusUnit: "bonus",
   bonusMonth: "bonus",
@@ -392,11 +431,31 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           ? answerOrNull(a.city && a.city === "yes", job.places[0]?.livesInNewYorkCity)
           : null,
         start: job.places[0]?.start ?? null,
+        home: homeAfter(job.places[0], a.state),
       };
       // Moves and the earlier job's state are their own answers, so they stay.
       const isNewState = job.places[0]?.state.value !== a.state;
       const places = isNewState ? placesWithEarlierJob(record, job) : job.places;
       return withJob({ places: [place, ...places.slice(1)] });
+    }
+    case "home": {
+      const [place, ...others] = job.places;
+      // A state that needs their rate can't be counted until there's one, so what was there before stays.
+      if (!place || !a.home || (asksHomeRate(a) && a.homeRate == null)) return record;
+      const old = place.home;
+      const isElsewhere = livesElsewhere(a);
+      const home: Home = {
+        state: answer(a.home, old?.state, typed(a.home)),
+        taxRatePercent: isElsewhere ? answerOrNull(a.homeRate, old?.taxRatePercent) : null,
+        livesInNewYorkCity:
+          isElsewhere && asksCity(a.home)
+            ? answerOrNull(a.homeCity && a.homeCity === "yes", old?.livesInNewYorkCity)
+            : null,
+        worksAtHome: asksWhereWorkIs(a)
+          ? answerOrNull(a.worksAtHome && a.worksAtHome === "yes", old?.worksAtHome)
+          : null,
+      };
+      return withJob({ places: [{ ...place, home }, ...others] });
     }
     case "bonus": {
       if (!a.bonus) return record;
@@ -584,6 +643,19 @@ type ByState = Pick<Answers, "rate" | "city">;
  * same way, under its number of years.
  */
 export type StateAnswers = Record<string, Partial<ByState & Arrives>>;
+/** The same for the state they live in. */
+export function chooseHome(
+  a: Answers,
+  home: string,
+  before: StateAnswers,
+): [Pick<Answers, "home" | "homeRate" | "homeCity">, StateAnswers] {
+  const key = (state: string) => `home ${state}`;
+  const known = a.home
+    ? { ...before, [key(a.home)]: { rate: a.homeRate, city: a.homeCity } }
+    : before;
+  const { rate = null, city = null } = known[key(home)] ?? {};
+  return [{ home, homeRate: rate, homeCity: city }, known];
+}
 /** A tax rate or a city belongs to its state, so choosing another state doesn't carry it over. */
 export function chooseState(
   a: Answers,
@@ -597,11 +669,31 @@ export function chooseState(
 /** Only New York City has its own tax on pay that we count. */
 export const asksCity = (state: string | null) => state === "NY";
 
+type Lives = Pick<Answers, "state" | "home">;
+/** Whether they've said they live in another state than the one they work in. */
+export const livesElsewhere = ({ state, home }: Lives) => home != null && home !== state;
+/** Where the work is done matters for a New York office: see src/math/twoStates.ts. */
+export const asksWhereWorkIs = (a: Lives) => a.state === "NY" && livesElsewhere(a);
+/** Whether we need their own rate for the state they live in. */
+export const asksHomeRate = (a: Lives) => livesElsewhere(a) && needsRate(a.home);
+/** The same for the state they work in, which doesn't tax them if only their home state does. */
+export const asksRate = (a: Lives) =>
+  needsRate(a.state) &&
+  !(a.state && a.home && livesElsewhere(a) && isTaxedOnlyAtHome(a.state, a.home));
+/** Whether to ask if they live in New York City, with the state they work in. */
+export const asksWorkCity = (a: Lives) => asksCity(a.state) && !livesElsewhere(a);
+
 /** Whether we need the person's own tax rate for this state, because we don't have its rules. */
 export function needsRate(state: string | null): boolean {
   if (!state) return false;
   const places = [
-    { state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+    {
+      state: typed(state),
+      taxRatePercent: null,
+      livesInNewYorkCity: null,
+      start: null,
+      home: null,
+    },
   ];
   const result = fromPay(emptyRecord().person, { ...newJob(), places });
   return !result.ok && result.problems.some((p) => p.kind === "unsupportedState");
