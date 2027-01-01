@@ -49,7 +49,10 @@ const MAY_LOSE = new RegExp(
     "\\b(?:not|n't|never|no|nothing|none)\\b[^.;]{0,30}\\b(?:guarant\\w*|promis\\w*|final\\w*|certain|settled|assured|fixed|firm|confirmed|set in stone|count on)\\b",
     "\\b(?:sole|absolute|our|company's|complete|full|management's|board's|its|the) (?:\\w+ )?discretion\\b",
     "\\b(?:estimat\\w*|rough\\w*|ballpark|tentative\\w*|provisional\\w*|placeholder|preliminary|proposal|proposed|guess\\w*|approximate\\w*)\\b",
-    "\\b(?:some years|may not|might not)\\b",
+    "\\b(?:some years|may not|might not|(?:may|might|could) (?:be (?:zero|nothing|none)|go down|come down))\\b",
+    "\\bdiscretionary\\b",
+    "(?:\\bnot|n't|\\byet to)\\b[^.;]{0,20}\\b(?:approved?|ok(?:ay)?(?:ed)?|agreed?|signed|cleared)\\b",
+    "\\bwaiting (?:to hear|on|for)\\b|\\b(?:still being|being|be) worked out\\b",
     "\\bto be (?:confirmed|decided|determined|finali[sz]ed)\\b",
     "\\bdepend(?:s|ing|ent)? on\\b",
   ].join("|"),
@@ -78,13 +81,21 @@ const SHARED =
   /\b(?:for|among|amongst|across|between|by|with) (?:(?:the|your|our|both|all) )?(?:(?:whole|entire|full) )?(?:team|group|department|staff|both of you|all of you|of you)\b/i;
 /** "Actually, make that $112,000", "Yours will be $110,000" and "We have since lowered this to $70,000". */
 const CORRECTS =
-  /^\W*(?:actually|sorry|oops|correction|rather|instead|no,|yours|scratch)\b|\bmake (?:that|it)\b|\b(?:lowered|raised|reduced|increased|changed|cut|bumped|moved|revised|updated|dropped) (?:\w+ ){0,3}?to \W?\d|\bshould (?:be|have been|read)\b|\b(?:is|it's) (?:now|really|actually)\b|\bmeant\b/i;
+  /^\W*(?:actually|sorry|oops|correction|rather|instead|no,|yours|scratch|wait)\b|\bmake (?:that|it)\b|\b(?:lowered|raised|reduced|increased|changed|cut|bumped|moved|revised|updated|dropped) (?:\w+ ){0,3}?to \W?\d|\bshould (?:be|have been|read)\b|\b(?:is|it's) (?:now|really|actually)\b|\bmeant\b/i;
+
+/** The other figure, whatever leads up to it: "The right number is $112,000" and "We've trimmed it to $7,500". */
+const SETS =
+  /\b(?:final|right|correct|actual|real|new|true) (?:figure|amount|number|salary|base|bonus|total)\b|\b(?:it|this|that|it's|that's)\b[^.;]{0,25}(?:\bto|\bis|\bbe|'s) \$/i;
+const PAY_PERIODS = [12, 24, 26, 52];
+/** "Here are the numbers we hope to get:", which covers all that follows. */
+const HOPED =
+  /\b(?:hop\w*|want\w*|aim\w*|try\w*|propos\w*|rough\w*|discuss\w*|thinking|ask\w*)\b[^.;]*:\W*$/i;
 
 const POINTS =
   /^\W*(?:(?:and|but|also|so|however|though|note(?: that)?|please note(?: that)?),? )?(?:it|it's|its|this|that|that's|these|those|they|they're|both|either|the (?:figure|amount|number))\b(?! (?:offer|letter|role|position|job|agreement|team|week|email|document|summary|package|company)\b)/i;
 /** What can be said of pay just given: how and when it's paid, and what it's made of. */
 const KNOWN = new Set(
-  "a an the this that these those it it's its they both is are be will shall has been was you you'll your yours we we'll our us i i'm of in on at by for from with to and or as per plus also each every all which amount figure number rate total sum paid payable pay payment payments made regular normal standard usual customary payroll paycheck paychecks payday schedule schedules practice practices accordance policy twice once month monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly year yearly annual annually annum quarter quarterly day days period periods equal equally installments instalments first second next one two three four twelve twenty-four twenty-six before after less gross applicable required tax taxes taxed taxable income withholding withholdings deductions subject salary base bonus sign-on signing cash grant rsus shares units stock award vest vests vesting over years months anniversary start date starting hire join joining comes works out equals about-to represents covers includes including full-time full time exempt non-exempt salaried position role hourly repay repaid returned return back must if leave resign within employed still when fully great strong solid generous competitive fair reviewed reflects experience level based target performance goals individual company addition on-target everything else same direct deposit end beginning calendar fiscal lump single early late march february january april recognition welcome help moving".split(
+  "a an the this that these those it it's its they both is are be will shall has been was you you'll your yours we we'll our us i i'm of in on at by for from with to and or as per plus also each every all which amount figure number rate total sum paid payable pay payment payments made regular normal standard usual customary payroll paycheck paychecks payday schedule schedules practice practices accordance policy twice once month monthly week weeks weekly biweekly bi-weekly semi-monthly semimonthly year yearly annual annually annum quarter quarterly day days period periods equal equally installments instalments first second next one two three four twelve twenty-four twenty-six before after less gross applicable required tax taxes taxed taxable income withholding withholdings deductions subject salary base bonus sign-on signing cash grant rsus shares units stock award vest vests vesting over years months anniversary start date starting hire join joining comes works out equals about-to represents covers includes including full-time full time exempt non-exempt salaried position role hourly repay repaid returned return back must if leave resign within employed still when fully great strong solid generous competitive fair reviewed reflects experience level based target performance goals individual company addition on-target everything else same direct deposit end beginning calendar fiscal lump single early late march february january april recognition welcome help moving through part parts other like raise last job two five ten".split(
     " ",
   ),
 );
@@ -119,6 +130,7 @@ export function laterOf(
     }
     const near = isNear;
     isNear = Math.max(0, isNear - 1);
+    if (HOPED.test(s) && !/\d/.test(s) && !ELSE.test(s)) first ??= { kind: "check", line: raw };
     const isAll = ALL_PAY.test(s) && !ELSE.test(s) && !IF_THEY.test(s);
     if (isAside(s) && !(isAll && isDoubt(s))) {
       // "This is a full-time position." is passed over.
@@ -132,7 +144,9 @@ export function laterOf(
       (m) => Number((m[1] ?? m[3] ?? "").replaceAll(",", "")) * (m[2] ? 1000 : 1),
     );
     const isAbout = isNamed || (near > 0 && !isOther && !ELSE.test(s));
-    if (isAbout && CORRECTS.test(s) && numbers.some((n) => !amounts.includes(n)))
+    const isNew = (n: number) =>
+      !amounts.some((a) => a === n || PAY_PERIODS.some((p) => Math.abs(n * p - a) <= p));
+    if (isAbout && (CORRECTS.test(s) || SETS.test(s)) && numbers.some(isNew))
       return { kind: "another" };
     if (isAbout && !numbers.length && SHARED.test(s) && (isNamed || POINTS.test(s)))
       return { kind: "another" };

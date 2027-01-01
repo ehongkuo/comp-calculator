@@ -35,8 +35,9 @@ const POINTS_ANYWHERE =
   /\b(?:it|its|this|that|these|those|they|them|both|either|neither|above|below|everything|anything|nothing|none|all|any|amounts?|figures?|numbers?|values?)\b/i;
 /** Whether what a sentence points at is all something else. "Either party may cancel this" still points at the grant. */
 const isOfTheLetter = (said: string) => {
-  const rest = said.replace(/\bat any time\b/gi, " ").replace(POINTS_ELSEWHERE, " ");
-  return rest !== said && !POINTS_ANYWHERE.test(rest);
+  const timeless = said.replace(/\bat any time\b/gi, " ");
+  const rest = timeless.replace(POINTS_ELSEWHERE, " ");
+  return rest !== timeless && !POINTS_ANYWHERE.test(rest);
 };
 
 /** Whether a sentence only talks about one of those, so it changes nothing said before it. */

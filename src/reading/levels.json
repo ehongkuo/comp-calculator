@@ -2483,5 +2483,165 @@
     "clear": {},
     "doubt": {},
     "blank": ["salary"]
+  },
+  {
+    "what": "salary, then doubt: We may change your salary at any time.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year.\nWe may change your salary at any time.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary, then doubt: Your pay might go down.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year.\nYour pay might go down.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary, then doubt: Finance hasn't okayed it.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year.\nFinance hasn't okayed it.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary, then doubt: We're still waiting to hear from the board.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year.\nWe're still waiting to hear from the board.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "bonus, then doubt: The company may end the bonus plan at any time.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour annual bonus target is 10% of your base salary.\nThe company may end the bonus plan at any time.",
+    "clear": {},
+    "doubt": {
+      "bonus": "10% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "bonus, then doubt: The bonus is discretionary and may be zero.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour annual bonus target is 10% of your base salary.\nThe bonus is discretionary and may be zero.",
+    "clear": {},
+    "doubt": {
+      "bonus": "10% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "signOn, then doubt: We may withdraw the sign-on bonus at any time.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will receive a sign-on bonus of $10,000.\nWe may withdraw the sign-on bonus at any time.",
+    "clear": {},
+    "doubt": {
+      "signOn": "$10,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "signOn, then doubt: Your signing bonus hasn't been approved.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will receive a sign-on bonus of $10,000.\nYour signing bonus hasn't been approved.",
+    "clear": {},
+    "doubt": {
+      "signOn": "$10,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "a list they hope for",
+    "text": "Here are the numbers we hope to get:\nYour base salary will be $120,000 per year.\nYour annual bonus target is 10% of your base salary.\nYou will receive a sign-on bonus of $10,000.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000",
+      "bonus": "10% of salary",
+      "signOn": "$10,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "another amount: e $120,000 per year. The final figure is $109,000.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year. The final figure is $109,000.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount: e $120,000 per year. The right number is $112,000.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year. The right number is $112,000.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount:  per year. We've had to bring it down to $111,000.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $120,000 per year. We've had to bring it down to $111,000.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount: n-on bonus of $10,000. We've trimmed it to $7,500.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will receive a sign-on bonus of $10,000. We've trimmed it to $7,500.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["signOn"]
+  },
+  {
+    "what": "another amount: ive a sign-on bonus of $10,000. Wait, it's $8,000.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will receive a sign-on bonus of $10,000. Wait, it's $8,000.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["signOn"]
+  },
+  {
+    "what": "another amount: our salary will be $120,000, including your bonus.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour salary will be $120,000, including your bonus.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount: ry will be $120,000 with bonus and stock included.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour salary will be $120,000 with bonus and stock included.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount: Your base salary will be $40,000 (four months).",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour base salary will be $40,000 (four months).",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "another amount:  sign-on bonus of $10,000, paid to your recruiter.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will receive a sign-on bonus of $10,000, paid to your recruiter.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["signOn"]
+  },
+  {
+    "what": "another amount:  bonus will be 10%, divided among the sales group.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYour annual bonus will be 10%, divided among the sales group.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["bonus"]
+  },
+  {
+    "what": "another amount: granted RSUs worth $90,000, shared with your team.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst.\nYou will be granted RSUs worth $90,000, shared with your team.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["stock"]
   }
 ]

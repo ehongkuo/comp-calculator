@@ -378,10 +378,18 @@ const THEN =
 /** Said of pay that isn't one person's for one year. */
 const NOT_ONE_PERSONS =
   /\b(?:in total|for the (?:period|term)|shared?|split|combined|(?:two|three|four|\d+) (?:years|people|employees)|both of you|team|for (?:\w+ )?(?:directors|managers|executives|applicants|candidates)|(?:\w+'s))\b/i;
+/** Paid to someone else, or between several people. */
+const SHARED_OUT =
+  /\b(?:divided|shared|split) (?:among|amongst|between|with|by|across|out)\b|\bpaid to (?!you\b|employees\b)/i;
+/** "$120,000, including your bonus" is more than the salary. */
+const WITH_OTHER_PAY =
+  /\bincluding [^.;$%\d]{0,30}\b(?:bonus(?:es)?|stock|rsus?|equity|commissions?)\b(?! of)|\b(?:bonus(?:es)?|stock|rsus?|equity|commissions?) (?:is |are )?included\b/i;
 const isAnotherAmount = (text: string, { from, to }: Amount, id: Id) =>
   NOT_THIS_MUCH.test(text.slice(0, from)) ||
   OF_TAX.test(text) ||
   /\?\W*$|\bloans?\b/i.test(text) ||
+  SHARED_OUT.test(text.slice(to)) ||
+  (id === "salary" && /\b(?:\w+|\d+) months\b/i.test(text.slice(to))) ||
   !THEN.test(text.slice(to).replace(COUNTED_AS, "")) ||
   (id !== "stock" && NOT_ONE_PERSONS.test(text.slice(to))) ||
   ((id === "salary" || id === "bonus") &&
@@ -554,7 +562,10 @@ export function readOffer(lines: Line[]): Reading {
       yearly[i] === first ||
       (yearly[i] == null &&
         [12, 24, 26, 52, 2080].some((times) => Math.abs(a.n * times - first) <= times * 0.51));
-    if (salaries.length && !/\b(?:salary|base)\b/i.test(text) && COULD_BE_ALL.test(text))
+    if (
+      (salaries.length && !/\b(?:salary|base)\b/i.test(text) && COULD_BE_ALL.test(text)) ||
+      (salaries[0] && WITH_OTHER_PAY.test(text.slice(salaries[0].to)))
+    )
       doubt("salary", "It may be more than salary.");
     else if (salaries.length) {
       if (pay == null || first == null) {
