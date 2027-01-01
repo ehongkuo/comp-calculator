@@ -83,7 +83,7 @@ test.each([
 
 test.each([
   "RSUs: 6,000 shares, vesting annually over five years",
-  "Subject to Board approval, you will be granted 6,000 RSUs, vesting over three years.",
+  "You will be granted 6,000 RSUs, vesting over three years.",
   "Equity: 6,000 restricted stock units, half vesting six months after your start date and half vesting twelve months after your start date.",
   "You will be granted 6,000 RSUs, and the full amount vests three years after you start.",
   "Alder Vane Foods will award you 6,000 restricted stock units, vesting over three years.",

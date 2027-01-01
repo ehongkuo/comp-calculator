@@ -2,6 +2,7 @@ import { DATE_RANGE } from "../homepage/dates";
 import type { IsoDate } from "../model/pay";
 import { isAside } from "./aside";
 import { excerpt, type Finding, isFound } from "./found";
+import { isBareDoubt } from "./later";
 
 // The start date, the employer's 401(k) match and the stock purchase plan in an offer letter. Each is read only from a
 // wording known here, with nothing left over, and any other sentence about it that could change it leaves it blank.
@@ -126,7 +127,7 @@ function startIn(statements: string[], own: Own): Finding[] {
       else if (!first.date) doubt("The date doesn’t look right.");
       else if (dates.length > 1) doubt("It may not be the final date.");
       else {
-        if (COULD_MOVE.test(rest))
+        if (COULD_MOVE.test(rest) || /\bwe (?:anticipate|expect)\b/i.test(rest))
           found.push({ id: "start", check: "It may not be the final date." });
         found.push({
           id: "start",
@@ -488,6 +489,8 @@ const AROUND_LETTER = new Set(
     "a an the this that these those our your you you'll we we're we'd we'll i i'm i'd me my us it is are be been being was will would can to of in on at by for from with and or as if until after upon please sign signed signing signature return returning copy below letter offer offers offered terms accept accepted accepting acceptance agree agreed agreeing formally formal confirm confirms confirming indicate by enclosed attached contingent conditional conditioned subject background check checks reference references drug screen screening test verification verify verifying eligibility eligible legal right proof identity employment work united states u.s form i-9 required law federal successful successfully satisfactory satisfactorily complete completing completion passing results standard usual routine customary confidentiality proprietary information inventions agreement expires expire expiring valid open good stands remains deadline date days day week weeks business end close five seven ten three two questions question call email write contact reach know let any happy glad pleased delighted thrilled excited hope hopes look forward hearing extend extending make making at-will at will means either party you time reason notice cause without not contract guarantee summarizes summary sets outlines describes reflects contains covers position role job title join joining team company welcome details full here entire supersedes replaces prior previous discussions conversations understanding written oral intend intended create term period any specific response reply have hear back soon sincerely regards best thank thanks congratulations behalf writing writing put together outlined discussed spoke conversation interview interviews interviewing great everyone meeting main key part office happy these electronically link sent send sending desk front mail address hand separately courier follows along review reviewed comfortable meets one two both copies governed laws state delaware generous location depends physical pre-employment motor vehicle driving clean record records exam numbers lead sets annual salary each per our call spoken as countersign kindly initial page pages original receipt received noon p.m a.m midnight decide decision made has had there here's following pleasure gives good firm rewards payroll people recruiter recruiting department",
   ),
 );
+const ONLY_HOPED =
+  /\b(?:hop\w*|want\w*|aim\w*|expect\w*|try\w*|plan(?:ned|ning)?|think\w*|could|would|if|propos\w*|target\w*|rough\w*|discuss\w*)\b/i;
 /** "Here's the package:" and "As promised, here is a recap of the offer from Bellwether Maps:". */
 const INTRODUCES =
   /^\W*(?:[\w ]{1,20}, )?(?:here(?:'s| is| are)|below (?:is|are)|these are) [^.;:$%\d]{1,80}:\W*$/i;
@@ -517,7 +520,13 @@ function elsewhere(statements: string[], own: Own): Finding[] {
   );
   for (const [i, raw] of statements.entries()) {
     const s = raw.replace(/’/g, "'").trim();
-    if (INTRODUCES.test(s) && !SAYS_A_CHANGE.test(s) && !HEADS_A_WAIT.test(s)) continue;
+    if (
+      INTRODUCES.test(s) &&
+      !SAYS_A_CHANGE.test(s) &&
+      !ONLY_HOPED.test(s) &&
+      !HEADS_A_WAIT.test(s)
+    )
+      continue;
     const check = (id: keyof Own) =>
       found.push({ id, check: "This could change it.", line: excerpt(raw) });
     const isNote = /^\*+(?=[\w(])/.test(s);
@@ -527,9 +536,10 @@ function elsewhere(statements: string[], own: Own): Finding[] {
       own[id].has(i - 1) &&
       !isAside(s) &&
       !OF_LETTER.test(s) &&
-      (/^\W*(?:it|they|this|that|these|those|both|which|subject to|pending|contingent|conditional|provided|only|unless|but)\b/i.test(
-        s,
-      ) ||
+      (isBareDoubt(s) ||
+        /^\W*(?:it|they|this|that|these|those|both|which|subject to|pending|contingent|conditional|provided|only|unless|but)\b/i.test(
+          s,
+        ) ||
         (/\b(?:it|them|this|these|those|both)\b/i.test(s) &&
           MAY_NOT_LAST.test(s) &&
           !/\bat[- ]will\b|\bend (?:it|this) at any time\b/i.test(s)));

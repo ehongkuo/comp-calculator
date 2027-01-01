@@ -4,7 +4,7 @@ import { fromPay, TAX_YEAR } from "../math/fromPay";
 import { baselineFrom } from "../math/paystub";
 import { emptyRecord } from "../model/start";
 import { STATES } from "../model/states";
-import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
+import { excerpt, type Finding, type Id, isFound, type Reading, settle, unusable } from "./found";
 import { cellsOf, type Line } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly } from "./only";
@@ -168,6 +168,11 @@ const saysFull = (lines: Line[]) =>
   lines.some(({ text }) => FULL.test(text) && !NOT_FULL.test(text));
 const saysNotFull = (lines: Line[]) =>
   lines.some(({ text }) => /\b(?:full|whole|complete)\b/i.test(text) && NOT_FULL.test(text));
+const IN_PLACE =
+  /\b(?:parental|maternity|paternity|family|medical|jury|bereave\w*|sick|leave|disab\w*|military|absence|strike|lay-?off|standby)\b/i;
+/** A paycheck that hasn't happened yet: "Pay preview - estimated, not yet processed". */
+const NOT_PAID_YET =
+  /\b(?:pay(?:check|stub)?|statement|check) (?:preview|estimate|simulation|projection)\b|\b(?:estimated|projected|preview|pro forma) (?:pay(?:check|stub)?|statement|check|earnings)\b|\bnot (?:yet )?(?:been )?(?:processed|final(?:ized)?|paid)\b/i;
 /** A sentence or a list of choices about the year, not a deduction. */
 const YEARLY_CHOICE = /\b(?:elections|for the (?:plan )?year|per (?:calendar |plan )?year)\b/i;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
@@ -297,6 +302,12 @@ export function readPaystub(lines: Line[]): Reading {
       // More regular pay under another name.
       if (other && /\b(?:regular|salary|base)\b/i.test(other.label))
         doubt("salary", "It shows more than one line of regular pay.");
+      // Pay in place of salary means this paycheck's salary isn't a whole one.
+      else if (
+        !isAllKnown &&
+        (!isWhole || rows.some((r) => !isKnownPay(r) && IN_PLACE.test(r.label)))
+      )
+        doubt("salary", "It shows a kind of pay we don’t know.");
       if (!isAllKnown) check("salary", "It shows a kind of pay we don’t know.", other?.words);
       else if (!isWhole)
         check("salary", "We can’t tell that this paycheck covers a full pay period.");
@@ -433,10 +444,13 @@ export function readPaystub(lines: Line[]): Reading {
         return;
       }
       // And as many as there have been of salary, when we know. One that began later may not be settled yet.
-      if (
-        !isRepeating(sum(now, "ytd") / amount) ||
-        (isRepeated && Math.abs(sum(now, "ytd") / amount - soFar) > 0.1)
-      )
+      const times = sum(now, "ytd") / amount;
+      // More than once, but not the same each time. One paycheck so far is the year's first, or the only one.
+      if (times > 1.03 && !isRepeating(times)) {
+        doubt(id, UNUSUAL);
+        return;
+      }
+      if (!isRepeating(times) || (isRepeated && Math.abs(times - soFar) > 0.1))
         check(id, "The year so far doesn’t show the same amount each paycheck.");
       findings.push({
         id,
@@ -482,6 +496,10 @@ export function readPaystub(lines: Line[]): Reading {
   if (isForeignStub(lines.map((l) => l.text)))
     for (const id of ["salary", "k401", "afterTax", "hsa"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);
+  const preview = lines.find((l) => NOT_PAID_YET.test(l.text));
+  if (preview)
+    for (const id of new Set(findings.filter(isFound).map((f) => f.id)))
+      check(id, "This paycheck may not be final.", preview.text.replaceAll("\t", " "));
   return settle(findings, ["salary", "state"]);
 }
 

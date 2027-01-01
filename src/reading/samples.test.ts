@@ -954,28 +954,13 @@ const SAMPLES: [string, Truth][] = [
 
 /** In letters whose truth is blank: the amount the document gives, with a condition or words we don't know after it. */
 const TO_CHECK = [
-  "bonus $1,000",
   "bonus $10,000",
   "bonus 10% of salary",
-  "bonus 10% of salary",
-  "bonus 12% of salary",
   "hsa $1,950",
   "hsa $2,080",
-  "salary $107,000",
-  "salary $107,000",
-  "salary $113,000",
-  "salary $113,000",
-  "salary $120,000",
   "salary $130,000",
   "salary $85,800",
   "signOn $20,000",
-  "signOn $20,000",
-  "signOn $24,000",
-  "stock $120,000",
-  "stock $200,000",
-  "stock $75,000",
-  "stock $90,000",
-  "stock 640 shares",
 ];
 
 test("nothing wrong is ever offered as clear, and only these doubtful ones are offered to check", () => {

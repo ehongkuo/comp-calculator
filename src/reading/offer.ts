@@ -4,6 +4,7 @@ import { STATES } from "../model/states";
 import { extrasIn, planOnlyIn } from "./extras";
 import { excerpt, type Finding, type Id, isFound, type Reading, settle, unusable } from "./found";
 import { GIVER, GRANT_REASON, timingOf } from "./grant";
+import { laterOf, type Pay } from "./later";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
 import { isOnly, startOfEnd } from "./only";
@@ -368,14 +369,21 @@ const OF_TAX = /\b(?:net of|net\b|after[- ]tax|take-home|grossed[- ]up)\b/i;
 /** For pay that comes every year, a later start means something else is paid until then. */
 const STARTS_LATER =
   /\b(?:after|once|upon|until|beginning|starting|from|second|third|next|later|while|during|replac\w*)\b/i;
-/** Said of a salary that isn't one person's for one year. */
-const NOT_A_YEARS_PAY =
-  /\b(?:in total|for the (?:period|term)|shared?|split|(?:two|three|four|\d+) (?:years|people|employees))\b/i;
+/** How often or how it's counted, which can sit between an amount and the rest of the sentence. */
+const COUNTED_AS =
+  /^(?:[)\]"']*\s*(?:(?:gross|usd|us|dollars|annual(?:ly|ized)?|yearly|(?:per|a|an|each) (?:year|annum)|\/ ?(?:yr|year)|p\.a\.?|of (?:(?:your|annual|base|eligible|gross|the) )*(?:salary|pay|earnings)|rsus?|shares|units|restricted stock(?: units)?|(?:in|of) (?:(?:company|common|restricted) )*(?:rsus?|stock|equity|shares|cash)(?: units)?|(?:(?:annual|target|one-time|yearly) )*(?:sign-on|signing|salary|base|bonus|target|grant|award))\b)?)*/i;
+/** After that, only a pause, a condition or what else they get. Any other word could say it's another amount. */
+const THEN =
+  /^\s*(?:$|[.,;:()*-]|(?:if|unless|provided|assuming|subject|pending|contingent|conditional|depending|depends|once|when|upon|after|until|and|plus|with|but|though|which|that|based|vest\w*|over|payable|paid|may|might|could|effective|(?:less|before)(?= (?:\w+ ){0,2}?(?:tax\w*|deductions?|withh\w+)))\b(?! (?:than|about)\b))/i;
+/** Said of pay that isn't one person's for one year. */
+const NOT_ONE_PERSONS =
+  /\b(?:in total|for the (?:period|term)|shared?|split|combined|(?:two|three|four|\d+) (?:years|people|employees)|both of you|team|for (?:\w+ )?(?:directors|managers|executives|applicants|candidates)|(?:\w+'s))\b/i;
 const isAnotherAmount = (text: string, { from, to }: Amount, id: Id) =>
   NOT_THIS_MUCH.test(text.slice(0, from)) ||
   OF_TAX.test(text) ||
   /\?\W*$|\bloans?\b/i.test(text) ||
-  (id === "salary" && NOT_A_YEARS_PAY.test(text)) ||
+  !THEN.test(text.slice(to).replace(COUNTED_AS, "")) ||
+  (id !== "stock" && NOT_ONE_PERSONS.test(text.slice(to))) ||
   ((id === "salary" || id === "bonus") &&
     STARTS_LATER.test(`${text.slice(0, from)} ${text.slice(to)}`));
 const NOT_PLAIN = "It isn’t one exact amount.";
@@ -455,6 +463,22 @@ export function readOffer(lines: Line[]): Reading {
   const isRemote = REMOTE.test(whole);
   let isOtherJob = false;
   const planOnly = planOnlyIn(statements);
+  /** Which sentences gave each kind of pay, and how much, so the rest can be checked against it. */
+  const own: Record<Pay, { at: Set<number>; amounts: number[] }> = {
+    salary: { at: new Set(), amounts: [] },
+    bonus: { at: new Set(), amounts: [] },
+    signOn: { at: new Set(), amounts: [] },
+    stock: { at: new Set(), amounts: [] },
+  };
+  let seen = 0;
+  const keep = (i: number, amounts: Amount[]) => {
+    for (const f of findings.slice(seen))
+      if (isFound(f) && f.id in own) {
+        own[f.id as Pay].at.add(i);
+        own[f.id as Pay].amounts.push(...amounts.map((a) => a.n));
+      }
+    seen = findings.length;
+  };
 
   for (const [i, text] of statements.entries()) {
     const isPlanOnly = planOnly.has(i);
@@ -641,6 +665,8 @@ export function readOffer(lines: Line[]): Reading {
         });
     }
 
+    keep(i, all);
+
     // The person says how many years, and starts from the same amount each year.
     if (isFourYears && /\bvest/i.test(text)) {
       const vesting = vestingIn(text, isFourYears);
@@ -682,6 +708,15 @@ export function readOffer(lines: Line[]): Reading {
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
   if (grant && grantDoubt) check("stock", "This could change how much it is.", grantDoubt);
+  const isPay = (i: number) => Object.values(own).some(({ at }) => at.has(i));
+  for (const id of ["salary", "bonus", "signOn", "stock"] as const) {
+    const later = own[id].at.size
+      ? laterOf(statements, id, own[id].at, own[id].amounts, isPay)
+      : null;
+    if (later?.kind === "another")
+      doubt(id, "The letter gives another amount, or shares this one.");
+    else if (later) check(id, "This could change it.", later.line);
+  }
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))

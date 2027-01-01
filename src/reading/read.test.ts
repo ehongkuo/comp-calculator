@@ -169,12 +169,18 @@ const FULL_OFFER = {
   salary: "$168,000",
   state: "California",
   bonus: "12% of salary",
-  stock: "$240,000",
   vesting: "Same amount each year",
   signOn: "$25,000",
   match: "50% up to 6% of salary",
   blank: [],
 };
+
+test("a grant that needs the board's approval is offered to check", () => {
+  const { found } = readPay(linesOf(LETTER));
+  expect(found.filter((f) => f.check).map((f) => [f.id, f.value, f.check?.line])).toEqual([
+    ["stock", "$240,000", expect.stringMatching(/^Subject to approval by the Board/)],
+  ]);
+});
 
 test("an offer letter in sentences", () => {
   expect(get(LETTER)).toEqual(FULL_OFFER);

@@ -62,6 +62,7 @@ const BLANK: Record<string, string[]> = {
     "Target bonus (12.5%) $16,000 or $20,000",
     "Sign-on bonus (one time) $12,000 or more",
     "Equity - $60K in RSUs, vests over 3 yrs",
+    "Sign-on bonus: $9,000 in exchange for your bonus",
     "Your bonus target under the old plan will be 14%.",
     "Weekly payroll\nPaid every two weeks\nPay date 05/22/2026\nDescription  HRS  Amount  YTD Amount\nRegular  40.00  1,450.00  30,450.00\nNet pay  1,130.53  23,741.13",
   ],
@@ -200,7 +201,6 @@ for (const [what, texts] of Object.entries(BLANK))
 
 test.each([
   ["You'd get a salary of $158,500 if you passed the exam.", "salary", "$158,500"],
-  ["Sign-on bonus: $9,000 in exchange for your bonus", "signOn", "$9,000"],
   [
     "You will be granted RSUs worth $80,000, vesting over four years for each year of service.",
     "stock",

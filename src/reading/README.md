@@ -15,6 +15,7 @@ are saved, marked as from a `document`.
 | `grant.ts`    | Whether a grant is plainly four years, needs its years asked, or has a doubtful amount |
 | `extras.ts`   | A letter's start date, 401(k) match and stock purchase plan discount                   |
 | `aside.ts`    | Sentences about the letter, the job or places, which change nothing said before them   |
+| `later.ts`    | Later sentences that put a salary, bonus, sign-on or grant in doubt, or correct it     |
 | `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person     |
 | `places.ts`   | Which states some words name                                                           |
 | `money.ts`    | Signs of money that isn't US dollars                                                   |
@@ -33,9 +34,12 @@ are saved, marked as from a `document`.
 - **Every value is clear, to check or blank.** It's clear when every word around it is one we know. One likely amount
   with a condition, a rough figure or unknown wording after it is marked "Check this", with the line that caused the
   doubt. Two answers, "up to", an unclear column or an amount that may not be theirs leaves it blank and says why.
-- **A wrong or doubtful value is never offered as clear.** `levels.test.ts` holds that on a fixed set of made-up documents
-  in `levels.json`, and that at least 90% of plainly stated values are clear. A miss blocks a merge.
-- **A grant that isn't plainly four years is asked about.** That includes one with no length given. Its label ends in the same box for the years as the stock section has, and nothing is filled in for them.
+- **The aim is that no wrong or doubtful value is offered as clear.** `levels.test.ts` holds that on a fixed set of
+  made-up documents in `levels.json`, and that at least 90% of plainly stated values are clear. A miss blocks a merge. A
+  letter worded in a new way can still slip through, so add it to the set when it does.
+- **A condition counts wherever it's said.** "Subject to board approval" marks a grant in the same sentence or another.
+- **A grant that isn't plainly four years is asked about.** That includes one with no length given. Its label ends in the
+  same box for the years as the stock section has, and nothing is filled in for them.
   Typing the years ticks it. It starts even, and they can change that later. When something puts the
   amount in doubt, it's also marked "Check this".
 - **A stock purchase plan isn't a grant.** A sentence made only of words we know about a plan, where any stock is stock

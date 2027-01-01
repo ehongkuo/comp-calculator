@@ -520,7 +520,7 @@ const MATTERS = new RegExp(
   "i",
 );
 const WARM =
-  "(?:welcom\\w+|pleas(?:ure|ed)|thrill\\w*|excit\\w+|delight\\w*|glad|happy|happiest|hop(?:e|ing)|thanks?|grateful|gratitude|congrat\\w*|proud|enjoy\\w*|love|great|good|best|wonderful|fantastic|amazing|special|official|joy|fun|honou?r|lucky?|sure|confident|believe|think|know)";
+  "(?:welcom\\w+|pleas(?:ure|ed)|thrill\\w*|excit\\w+|delight\\w*|glad|happy|happiest|hop(?:e|ing)|thanks?|grateful|gratitude|congrat\\w*|proud|enjoy\\w*|love|great|good|best|wonderful|fantastic|amazing|special|official|joy|fun|honou?r|lucky?|sure|confident|believe|think|know|strong|fair|competitive|generous)";
 /** "It was a joy" and "you'll love it" point at nothing in the letter. "It was trimmed" does. */
 const WARM_POINTERS = new RegExp(
   [

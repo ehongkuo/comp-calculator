@@ -45,3 +45,29 @@ test("a value to check comes with the line that caused the doubt", () => {
     line: "It may be cancelled.",
   });
 });
+
+test.each([
+  "This is a full-time position.",
+  "This is a full-time, exempt position, paid twice a month.",
+  "You will report to Ana Ruiz.",
+  "We offer 20 days of vacation.",
+  "Parking is not guaranteed.",
+  "This offer is contingent on a background check.",
+  "This position is not eligible for overtime.",
+  "It's a great team.",
+  "We may change our policies at any time.",
+])("an ordinary sentence leaves every value clear: %s", (said) => {
+  for (const [id, pay] of [
+    ["salary", "Your base salary will be $120,000 per year."],
+    ["bonus", "Your annual bonus target is 10% of your base salary."],
+    ["signOn", "You will receive a sign-on bonus of $10,000."],
+    ["stock", "You will be granted RSUs worth $90,000, vesting over four years."],
+    ["match", "We match 100% of your 401(k) contributions up to 4% of your salary."],
+    ["stockPlan", "You can buy company stock at a 15% discount through our ESPP."],
+    ["start", "Your start date is June 7, 2027."],
+  ]) {
+    const value = readPay(linesOf(`${pay}\n${said}`)).found.find((f) => f.id === id);
+    expect(value, id).toBeDefined();
+    expect(value?.check, id).toBeUndefined();
+  }
+});
