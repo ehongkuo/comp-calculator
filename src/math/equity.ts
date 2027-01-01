@@ -120,7 +120,7 @@ export function equityYear(
     const grantPrice = positive(grant.grantPrice) || 100;
     const vestPrice = positive(grant.vestPrice) || grantPrice;
     const mode = grant.saleMode ?? "cover";
-    for (const { elapsed, fraction } of vestSteps(grant)) {
+    for (const { elapsed, fraction, vestsAt } of vestSteps(grant)) {
       const date = addMonths(grant.start, elapsed);
       const y = yearOf(date);
       if (y < c.taxYear || y > year || !worked(y)) continue;
@@ -141,6 +141,7 @@ export function equityYear(
         value,
         mode,
         earnedFrom: grant.earnedFrom,
+        vestsAt,
       });
     }
   }

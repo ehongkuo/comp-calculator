@@ -215,8 +215,12 @@ York's tax on it is $1,479 and Massachusetts' is $1,212.50, so Massachusetts tak
 What we assumed, where the rules leave room or we don't ask:
 
 - **Time is counted in months, not workdays.** The month of a move is split by its days.
+- **Which side of a move stock is on** goes by the day it vests, even when a year of the job counts it at the end of that
+  month. On the day of the move itself, it comes first.
 - **Stock** is earned evenly from its grant to its vest, and a **stock plan discount** over the offering.
 - **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
+- **Dates we assumed** for stock and bonuses are listed as guesses in the year of a move, and after leaving California, New
+  York or Massachusetts for as long as they change how much of it was earned there.
 - **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who
   leaves early. California treats one that never has to be paid back differently.
 - **Moving cash** is treated like sign-on cash, because one-time cash doesn't say which it is. California doesn't tax

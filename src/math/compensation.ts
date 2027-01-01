@@ -16,6 +16,7 @@ import {
   salaryShares,
   statesAmong,
   taxesPayEarnedThere,
+  vestedAt,
   vestShares,
 } from "./places";
 import {
@@ -397,7 +398,7 @@ export function calculatePay(
     const vests = eq.rsuVests.map((v) => ({
       amount: v.value,
       shares: vestShares(places, v, year),
-      paidAt: at(v.date),
+      paidAt: vestedAt(v, year),
     }));
     const payments = calendar.cash.map(({ payment }) => ({
       amount: payment.amount,
