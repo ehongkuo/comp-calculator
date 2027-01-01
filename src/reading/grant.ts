@@ -1,3 +1,5 @@
+import { planOnlyIn } from "./extras";
+
 // Whether a letter's stock plainly arrives bit by bit over four years. A list of wordings to refuse always misses some,
 // so this works the other way round: every sentence about the grant has to be made only of words known here, and any
 // other sentence with a time or a condition in it has to be clearly about something else.
@@ -534,6 +536,27 @@ const WARM_POINTERS = new RegExp(
   "gi",
 );
 const POINTS_NEAR = /\b(?:it|its|it's|this|that|that's|these|those|both|each|everything|such)\b/i;
+/** Could be about a grant and a purchase plan together, or either one. */
+const POINTS_TO_TWO =
+  /^\W*(?:both|either|neither|each of|the two|(?:all|each|everything|such benefits)(?: of (?:this|it|them|these|the above))? (?:is|are|may|might|will|can|depends?))\b|\b(?:in both\b(?! (?:[\w-]+,? ){1,6}(?:offices|locations|sites|cities|states|countries)\W*$)|(?:of|cancel|change|end|stop) both\b)/i;
+/** "Either party may end this at any time" is about people, and "Either way" about nothing. */
+const TWO_PEOPLE =
+  /^\W*(?:both|either|neither)(?: of)? (?:you|us|party|parties|side|sides|the company|we|way|this (?:letter|offer|agreement))\b/i;
+/** These still count in a sentence about something else, as in "Both are subject to the policy." */
+const CONDITION =
+  /\b(?:subject to|contingent|discretion\w*|depend\w*|approv\w*|requir\w*|cancel\w*|withdr\w*|reduc\w*|chang\w*|guarante\w*|paid)\b/i;
+/** "Either the company or the board may cancel this" is about people, but also about the grant. */
+const PEOPLE_DECIDE = /\b(?:approv|cancel)\w*\b(?!.*\b(?:employment|relationship)\b)/i;
+/** "This is a full-time position, paid twice a month" and "If your start date changes, please let us know." */
+const ABOUT_THE_JOB =
+  /^\W*(?:this is (?:not )?an? (?:[\w-]+,? ){0,4}(?:position|role|job|(?:guarantee|contract|promise) of (?:continued )?employment)\b|if your? [^,]*, please\b)/i;
+/** What makes one of those say something of the grant too. */
+const ALSO_OF_GRANT =
+  /\b(?:subject to|contingent|discretion\w*|depend\w*|approv\w*|cancel\w*|withdr\w*|reduc\w*|both|either|neither|it|they|them|these|those)\b|\bthis (?!is (?:not )?an? |role|position|job)/i;
+const POINTS_TO_ONE = /\b(?:it|it's|this|that|that's|these|those|they|them)\b/i;
+/** "It is paid each year" or "Subject to approval", where nothing says which one it's about. */
+const OPENS_ON_ONE =
+  /^\W*(?:(?:it|this|that|these|those|they) (?:is|are|was|were|will|may|might|can|could|has|have|does|do|gets?|comes?|depends?)|it's|that's|they're|subject to|but|only|if|unless|provided|pending|contingent|conditional)\b/i;
 /** Openings, closings and good wishes. They say nothing that could be about the grant, however they're worded. */
 const isSmallTalk = (said: string) => {
   if (/^\W*\d{1,2}\W*$/.test(said)) return true;
@@ -565,7 +588,10 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
   let isListUnclear = false;
   let wasGrant = false;
   let hasGrant = false;
-  for (const s of statements) {
+  const planOnly = planOnlyIn(statements);
+  for (const [i, s] of statements.entries()) {
+    // What comes next can still be about the grant before it, as in "Both depend on results."
+    if (planOnly.has(i)) continue;
     const isTalk = isSmallTalk(s);
     const plain = s.replace(NOT_STOCK, " ");
     const isRetirement =
@@ -588,8 +614,19 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     }
     if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
-    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk)
+    const isBesidePlan =
+      planOnly.size > 0 && !isTalk && (!TWO_PEOPLE.test(s) || PEOPLE_DECIDE.test(s));
+    const isOfJob = ABOUT_THE_JOB.test(straight) && !ALSO_OF_GRANT.test(straight);
+    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk) {
       isAmountUnclear = true;
+      if (isBesidePlan && POINTS_TO_ONE.test(straight)) isUnclear = true;
+    }
+    const isEither =
+      POINTS_TO_TWO.test(s) || (wasGrant && !isGrant && !isOfJob && OPENS_ON_ONE.test(straight));
+    if (hasGrant && isBesidePlan && isEither && (!ELSE.test(s) || CONDITION.test(s))) {
+      isUnclear = true;
+      isAmountUnclear = true;
+    }
     if (
       isGrant ||
       (wasGrant &&
