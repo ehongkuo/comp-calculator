@@ -21,7 +21,7 @@ const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), sta
 const grant = (id: string, price: number | null, year = 1): Piece => ({
   kind: "stockGrant",
   everyMonths: null,
-  firstYearWaits: null,
+  cliffMonths: null,
   id,
   total: typed({ unit: "dollars", amount: 60000 }),
   grantPrice: price == null ? null : typed(price),
@@ -607,7 +607,7 @@ describe("when a move makes the day something is paid matter", () => {
   const stock = (months: number[], amount = 250000): Piece => ({
     kind: "stockGrant",
     everyMonths: null,
-    firstYearWaits: null,
+    cliffMonths: null,
     id: "stock",
     total: typed({ unit: "dollars", amount }),
     grantPrice: null,
@@ -730,7 +730,7 @@ describe("when a move makes the day something is paid matter", () => {
     expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
   });
   test("once they say the first year's stock all waits, how often it arrives isn't a guess that year", () => {
-    const grant = { ...stock([12, 15, 18, 21, 24]), firstYearWaits: typed(true) } as Piece;
+    const grant = { ...stock([12, 15, 18, 21, 24]), cliffMonths: typed(12) } as Piece;
     const what = moving(
       [grant],
       [place("TX", null, null), city("2026-12-02"), place("TX", null, "2027-06-10")],

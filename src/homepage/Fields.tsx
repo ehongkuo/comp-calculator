@@ -34,7 +34,11 @@ type Props = {
 export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
   const [opened] = useState(saved);
-  const fields = ask(answers, saved, opened).map((q) => {
+  const questions = ask(answers, saved, opened);
+  const [turn, setTurn] = useState<Question["id"] | null>(null);
+  const turns = questions.filter((q) => q.kind === "choice" && q.turn);
+  const waiting = turns.filter((q, i) => (turn ? q.id !== turn : i > 0));
+  const fields = questions.map((q) => {
     if (q.kind === "state")
       return (
         <StateField
@@ -45,6 +49,8 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
           onChange={change}
         />
       );
+    if (q.kind === "choice" && waiting.includes(q))
+      return <Waits key={q.id} q={q} value={answers[q.id]} onAsk={() => setTurn(q.id)} />;
     if (q.kind === "choice")
       return (
         <ChoiceField key={q.id} q={q} value={answers[q.id]} onChange={change}>
@@ -92,6 +98,34 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
     </>
   ) : (
     fields
+  );
+}
+
+/** A question waiting its turn: what it's set to, and a button that asks it in place of the other. */
+function Waits(props: { q: ChoiceQuestion; value: string | null; onAsk: () => void }) {
+  const { q, value, onAsk } = props;
+  const field = useRef<HTMLDivElement>(null);
+  const chosen = value != null && q.options.find((o) => o.value === value)?.name;
+  return (
+    <div className="field-waits" ref={field}>
+      <button
+        type="button"
+        className="home-link"
+        onClick={() => {
+          const before = field.current?.previousElementSibling;
+          const after = field.current?.nextElementSibling;
+          flushSync(onAsk);
+          // The button is gone, so go to the question that took its place.
+          const asked = before?.isConnected
+            ? before.nextElementSibling
+            : after?.previousElementSibling;
+          asked?.querySelector<HTMLInputElement>(":checked")?.focus();
+        }}
+      >
+        {q.turn}
+      </button>
+      <p className="field-hint">{chosen || q.hint}</p>
+    </div>
   );
 }
 
@@ -300,7 +334,7 @@ export function ChoiceField(props: {
   return (
     <fieldset className="field field-choice" aria-describedby={q.hint && `${name}-hint`}>
       <legend>{q.label}</legend>
-      <div data-row={q.isRow || undefined}>
+      <div data-row={q.isRow || undefined} data-paired={q.isPaired || undefined}>
         {q.options.map((o) => (
           <label key={o.name}>
             <input

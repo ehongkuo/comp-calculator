@@ -41,7 +41,7 @@ const job: Job = {
     {
       kind: "stockGrant",
       everyMonths: null,
-      firstYearWaits: null,
+      cliffMonths: null,
       id: "d",
       total: typed({ unit: "dollars", amount: 200000 }),
       grantPrice: null,
@@ -358,7 +358,7 @@ test("a complete version 4 record gains when stock arrives, with nothing said ab
     ...j,
     pay: j.pay.map((p) => {
       if (p.kind !== "stockGrant") return p;
-      const { everyMonths: _, firstYearWaits: __, ...older } = p;
+      const { everyMonths: _, cliffMonths: __, ...older } = p;
       return older;
     }),
   }));
@@ -371,6 +371,28 @@ test("a complete version 4 record gains when stock arrives, with nothing said ab
     problem: null,
   });
   expect(b.text()).toBe(older);
+});
+
+test("version 6 said only whether the first year waits, and its schedules stay as they were", () => {
+  const grant = job.pay.find((p) => p.kind === "stockGrant");
+  if (!grant) throw new Error("There's a grant");
+  const { cliffMonths: _, ...older } = grant;
+  const open = (firstYearWaits: unknown) =>
+    browser(saved(6, { ...record, jobs: [{ ...job, pay: [{ ...older, firstYearWaits }] }] }))
+      .open()
+      .get();
+  for (const [waits, cliffMonths] of [
+    [typed(true), typed(12)],
+    [typed(false), typed(0)],
+    [null, null],
+  ]) {
+    const { record: now, problem } = open(waits);
+    expect(problem).toBeNull();
+    // Only the one detail changes, with none of the old one left.
+    expect(now.jobs[0]?.pay).toEqual([{ ...older, cliffMonths }]);
+  }
+  for (const damaged of ["yes", typed("yes"), {}, undefined])
+    expect(open(damaged).problem).toBe("damaged");
 });
 
 /** Records before version 3 didn't say what happens to stock plan shares. */

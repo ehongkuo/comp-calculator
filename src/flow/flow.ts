@@ -299,14 +299,14 @@ function bonusPaid({ start, pay }: Job, from: IsoDate | null, jobYear: number): 
 }
 
 /**
- * The first year's stock can wait until that year ends, so it's a question of its own. If it all waits, how often stock
- * arrives only matters after that year.
+ * The first year's stock can wait, so its cliff is a question of its own. If it waits all year, how often stock arrives only
+ * matters after that year.
  */
 const isStockGuessed = (job: Job, isFirstYear: boolean) =>
   job.pay.some((p) => {
     if (p.kind !== "stockGrant") return false;
-    if (isFirstYear && !p.start && p.firstYearWaits?.value) return false;
-    return !p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.firstYearWaits);
+    if (isFirstYear && !p.start && p.cliffMonths?.value === 12) return false;
+    return !p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.cliffMonths);
   });
 /** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
 function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {

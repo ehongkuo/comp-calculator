@@ -3,6 +3,7 @@ import { dollars, MONTHS, stateName } from "../flow/words";
 import {
   type Answers,
   asksCity,
+  cliffIn,
   type Form,
   needsRate,
   type StockEvery,
@@ -157,8 +158,9 @@ export function answerText(form: Form, a: Answers): string {
     }
     case "stockDates": {
       const often = a.stockEvery && OFTEN[a.stockEvery];
-      if (a.stockEvery === "12" || !a.stockWaits) return often ?? "";
-      const waits = a.stockWaits === "yes" ? "first year waits" : "from the start";
+      const cliff = cliffIn(a);
+      if (a.stockEvery === "12" || !cliff) return often ?? "";
+      const waits = { 0: "no cliff", 6: "6-month cliff", 12: "1-year cliff" }[cliff];
       return often ? `${often}, ${waits}` : `${waits[0]?.toUpperCase()}${waits.slice(1)}`;
     }
     case "signOn":

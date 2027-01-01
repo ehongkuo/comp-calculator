@@ -81,8 +81,8 @@ people want to keep their picture for longer, that's the reason to add a file do
 | Level | Details | If they don't say |
 |---|---|---|
 | **Quick picture** | Salary, state, bonus, stock amount. In New York, whether they live in the city | No bonus and no stock. In New York, that they live in the city. Salary and state are required |
-| **When they add stock** | Years it covers, how much arrives each year, dollars or shares | Same amount each year for 4 years, every 3 months, first vest after 1 year. A 1-year grant has no wait |
-| **Month by month** | The month a bonus is paid, how often stock arrives, whether the first year's waits | March, every 3 months, and it waits until the first year ends |
+| **When they add stock** | Years it covers, how much arrives each year, how often, how long the first waits (the cliff), dollars or shares | Same amount each year for 4 years, every 3 months, first vest after 1 year. A 1-year grant, or one with more up front, has no wait |
+| **Month by month** | The month a bonus is paid. The stock guesses ask again here | March |
 | **More detail** | One-time cash, 401(k), HSA, filing status, purchase plan, spending, more grants | Single, no savings, some shares sold to cover tax |
 | **Exact dates** | Start date, move dates, grant prices, pay earned elsewhere | A full year in one state, with today's share price |
 

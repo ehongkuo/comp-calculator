@@ -65,6 +65,10 @@ Dates and moves have their own files, since their answers depend on each other:
 - **The number of years is typed inside the grant's label.** Each length they can use saves as they type it, and one they
   can't goes back to the last one they meant. A saved schedule longer than six years leaves the box blank, and stays until
   they type another and leave the box.
+- **A cliff holds stock back, then pays what built up at once.** One no longer than the time between arrivals changes
+  nothing, so it isn't offered, but one they chose is kept in case they change how often stock arrives.
+- **How often stock arrives and its cliff are the same questions** in the stock group and behind the guess under "Each month".
+- **A grant in shares has one question too many,** so those two take turns. The one waiting shows its answer and a button.
 - **Only "Remove" takes a piece of pay away.** A blank or unusable amount goes back to what it was before typing.
 - **Text that can be read two ways is never guessed at.** "180.000,50" gets an error. A typed $ or % picks the unit.
 - **Nothing sits behind the open questions on phones** when it's tapped or reached with Tab.

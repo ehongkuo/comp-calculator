@@ -40,7 +40,7 @@ export const sampleJob: Job = {
     {
       kind: "stockGrant",
       everyMonths: null,
-      firstYearWaits: null,
+      cliffMonths: null,
       id: "sample-grant",
       total: set({ unit: "dollars", amount: 200000 }),
       grantPrice: set(50),

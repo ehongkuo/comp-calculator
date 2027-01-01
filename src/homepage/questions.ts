@@ -1,8 +1,9 @@
 import { MONTHS } from "../flow/words";
-import { evenly, MOST_YEARS } from "../model/schedule";
+import { evenly, guessedCliff, MOST_YEARS } from "../model/schedule";
 import {
   type Answers,
   bonusIn,
+  cliffIn,
   type Form,
   has,
   NAMED,
@@ -103,7 +104,8 @@ const QUESTIONS: Record<
   stockEvery: (a) => ({
     kind: "choice",
     id: "stockEvery",
-    label: "How often stock arrives",
+    label: "How often it arrives (vests)",
+    isPaired: true,
     options: [
       { value: "1", name: "Every month" },
       { value: "3", name: "Every 3 months" },
@@ -113,21 +115,31 @@ const QUESTIONS: Record<
     ],
     hint: a.stockEvery ? undefined : "We’ll assume every 3 months.",
   }),
-  stockWaits: (a) => ({
-    kind: "choice",
-    id: "stockWaits",
-    label: "Does the first year’s stock wait until that year ends?",
-    options: [
-      { value: "yes", name: "Yes, it all waits" },
-      { value: "no", name: "No, it arrives along the way" },
-      NOT_SURE,
-    ],
-    hint: a.stockWaits
-      ? undefined
-      : a.grantYears === "1" || a.vesting === "front"
-        ? "We’ll assume it doesn’t."
-        : "We’ll assume it does, as most grants do.",
-  }),
+  stockCliff: (a) => {
+    const cliff = cliffIn(a);
+    const isHalfYearly = a.stockEvery === "6";
+    const months =
+      cliff ?? guessedCliff(yearlyFor(a) ?? evenly(Number(a.grantYears ?? USUAL_YEARS)));
+    const hints = [
+      cliff == null && `We’ll assume ${Number(months) ? "1 year" : "none"}.`,
+      Number(months) > 0 && "What builds up by then arrives all at once.",
+      cliff === "0" && isHalfYearly && "Every 6 months already means a 6-month wait.",
+    ];
+    return {
+      kind: "choice",
+      id: "stockCliff",
+      label: "Wait before the first stock (cliff)",
+      isPaired: true,
+      options: [
+        // A cliff that changes nothing is still kept, in case they change how often stock arrives.
+        { value: cliff === "0" ? a.stockCliff : "0", name: "None" },
+        ...(isHalfYearly ? [] : [{ value: "6", name: "6 months" }]),
+        { value: "12", name: "1 year" },
+        NOT_SURE,
+      ],
+      hint: hints.filter(Boolean).join(" ") || undefined,
+    };
+  },
   stock: (a, saved) => ({
     kind: "number",
     id: "stock",
@@ -336,21 +348,24 @@ const QUESTIONS: Record<
   }),
 };
 
+/** Once a year already means waiting a year, so then there's no cliff to ask about. */
+const whenStock = (a: Answers) => [
+  "stockEvery" as const,
+  ...(a.stockEvery === "12" ? [] : ["stockCliff" as const]),
+];
+
 const ids = (form: Form, a: Answers): (keyof typeof QUESTIONS)[] =>
   ({
     salary: ["salary" as const],
     state: ["state" as const, ...aboutState(a.state)],
     bonus: ["bonus" as const, "bonusMonth" as const],
-    stockDates: [
-      "stockEvery" as const,
-      // Once a year is always as a year ends.
-      ...(a.stockEvery === "12" ? [] : ["stockWaits" as const]),
-    ],
+    stockDates: whenStock(a),
     stock: [
       "stock" as const,
       ...(a.stockUnit === "shares" ? ["price" as const] : []),
       // All of a one-year grant arrives in that year.
       ...(a.grantYears === "1" ? [] : ["vesting" as const]),
+      ...whenStock(a),
     ],
     signOn: ["signOn" as const, "paid" as const],
     k401: ["k401" as const, "k401Type" as const, "afterTax" as const],
@@ -390,11 +405,18 @@ const LABELS_ALONE: Partial<Record<keyof Answers, string>> = {
  * shortfall is settled then, so a question doesn't leave while they're answering it.
  */
 export const questionsIn = (form: Form, a: Answers, saved: Answers, opened = a) =>
-  ids(form, form === "shortfall" ? opened : a).map((id): Question => {
+  ids(form, form === "shortfall" ? opened : a).map((id, _, all): Question => {
     const question = QUESTIONS[id](a, saved);
     const label = form === "shortfall" && LABELS_ALONE[id];
-    return label ? { ...question, label } : question;
+    const turn = all.length > MOST_ASKED && question.kind === "choice" && TURNS[id];
+    return { ...question, ...(label && { label }), ...(turn && { turn }) };
   });
+const MOST_ASKED = 4;
+/** With one question too many, these two take turns. Each waits behind a button while the other is asked. */
+const TURNS: Partial<Record<keyof Answers, string>> = {
+  stockEvery: "Change how often it arrives",
+  stockCliff: "Change the first wait (cliff)",
+};
 
 /** As far off as rounding takes three thirds written as 33.3%. The last year takes the difference. */
 const ROUNDING = 0.1;

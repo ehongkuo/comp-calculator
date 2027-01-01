@@ -92,8 +92,8 @@ export type StockGrant = {
   vesting: Value<Step[]>;
   /** How many months apart shares arrive: 1, 3, 6 or 12. `vesting` follows it. null means `vesting` guesses it. */
   everyMonths: Value<number> | null;
-  /** Whether the first year's shares all wait until that year ends. The same goes for null. */
-  firstYearWaits: Value<boolean> | null;
+  /** How many months the first shares wait: 0, 6 or 12. What builds up arrives at once. The same goes for null. */
+  cliffMonths: Value<number> | null;
 };
 
 export type MatchStep = { ratePercent: Value<number>; limit: Value<PercentOrDollars> };

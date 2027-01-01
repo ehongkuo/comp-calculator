@@ -24,24 +24,29 @@ export const evenly = (years: number): Yearly => Array.from({ length: years }, (
 export const isWhole = (yearly: Yearly) =>
   Math.abs(yearly.reduce((n, percent) => n + percent, 0) - 100) < 0.01;
 
-/** How often stock arrives, in months, and whether the first year's all waits until that year ends. Null is a guess. */
-export type Timing = { every: number | null; waits: boolean | null };
+/** How often stock arrives, and how long the first of it waits (the cliff), both in months. Null is a guess. */
+export type Timing = { every: number | null; cliff: number | null };
+
+/** A year, unless the grant is for one year or gives clearly more than an even share up front. Then none. */
+export const guessedCliff = (yearly: Yearly) =>
+  yearly.length > 1 && (yearly[0] ?? 0) <= 100 / yearly.length + 1 ? 12 : 0;
 
 /**
- * Every 3 months unless they say. Then year 1's waits until the end of that year, unless the grant is for one year or
- * gives clearly more than an even share up front.
+ * Every 3 months unless they say. A cliff, a year at most, holds back what would have arrived by then and pays it all
+ * at once. One no longer than the time between arrivals changes nothing.
  */
-export function stepsFor(yearly: Yearly, { every, waits }: Timing = NOT_SAID): Step[] {
-  const isWaiting = waits ?? (yearly.length > 1 && (yearly[0] ?? 0) <= 100 / yearly.length + 1);
+export function stepsFor(yearly: Yearly, { every, cliff }: Timing = NOT_SAID): Step[] {
+  const wait = cliff ?? guessedCliff(yearly);
   const apart = every ?? 3;
   const times = 12 / apart;
-  return yearly.flatMap((percent, year) =>
-    year === 0 && isWaiting
-      ? [{ monthsAfterStart: 12, percent }]
-      : Array.from({ length: times }, (_, i) => ({
-          monthsAfterStart: 12 * year + apart * (i + 1),
-          percent: percent / times,
-        })),
-  );
+  return yearly.flatMap((percent, year) => {
+    const steps = Array.from({ length: times }, (_, i) => ({
+      monthsAfterStart: 12 * year + apart * (i + 1),
+      percent: percent / times,
+    }));
+    if (year > 0 || wait <= apart) return steps;
+    const first = { monthsAfterStart: wait, percent: percent * (wait / 12) };
+    return [first, ...steps.filter((s) => s.monthsAfterStart > wait)];
+  });
 }
-const NOT_SAID: Timing = { every: null, waits: null };
+const NOT_SAID: Timing = { every: null, cliff: null };

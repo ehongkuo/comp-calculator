@@ -43,6 +43,8 @@ export type Vesting = "even" | "later" | "front" | "own";
 export type GrantYears = "1" | "2" | "3" | "4" | "5" | "6";
 /** Months between one arrival and the next. */
 export type StockEvery = "1" | "3" | "6" | "12";
+/** Months before the first stock arrives. */
+export type StockCliff = "0" | "6" | "12";
 export type Paid = "first" | "split";
 
 export type Answers = MatchAndPlanAnswers & {
@@ -64,8 +66,8 @@ export type Answers = MatchAndPlanAnswers & {
   yearly: Yearly | null;
   /** How many months apart stock arrives. */
   stockEvery: StockEvery | null;
-  /** Whether the first year's stock all waits until that year ends. */
-  stockWaits: "yes" | "no" | null;
+  /** How many months the first stock waits, with all that built up arriving at once. */
+  stockCliff: StockCliff | null;
   price: number | null;
   grantPrice: number | null;
   sales: Choices["whenSharesVest"]["value"] | null;
@@ -118,12 +120,19 @@ export const offered = (a: Answers) =>
 
 /** Whether two answers say the same thing. */
 export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * The cliff that makes a difference. Stock that arrives every 6 months already waits 6, and once a year already waits
+ * a year, so one that long is the same as none.
+ */
+export const cliffIn = ({ stockEvery, stockCliff }: Pick<Answers, "stockEvery" | "stockCliff">) =>
+  stockCliff && Number(stockCliff) <= Number(stockEvery ?? 0) ? "0" : stockCliff;
 const numberIn = (chosen: string | null) => (chosen == null ? null : Number(chosen));
 const answerOrNull = <T>(given: T | null, old: Value<T> | null | undefined) =>
   given == null ? null : answer(given, old, typed(given));
 
 export const USUAL_YEARS = "4" satisfies GrantYears;
 export const STOCK_EVERY = ["1", "3", "6", "12"] as const satisfies StockEvery[];
+export const STOCK_CLIFF = ["0", "6", "12"] as const satisfies StockCliff[];
 export const GRANT_YEARS = ["1", "2", "3", "4", "5", "6"] as const satisfies GrantYears[];
 /** Splits with a name. They're only for grants of the usual length. */
 export const NAMED = {
@@ -162,26 +171,28 @@ function readSchedule(grant: StockGrant | undefined): Arrives {
 }
 const timingOf = (grant: StockGrant | undefined): Timing => ({
   every: grant?.everyMonths?.value ?? null,
-  waits: grant?.firstYearWaits?.value ?? null,
+  cliff: grant?.cliffMonths?.value ?? null,
 });
 /** Leaves a schedule alone unless its answers changed, so dates of their own aren't lost. */
 function writeSchedule(grant: StockGrant | undefined, a: Answers): Value<Step[]> {
   const { grantYears, vesting, yearly } = a;
   const timing: Timing = {
     every: numberIn(a.stockEvery),
-    waits: a.stockWaits && a.stockWaits === "yes",
+    cliff: numberIn(a.stockCliff),
   };
   const old = grant?.vesting;
   const before = readSchedule(grant);
   const isSameTiming = isSame(timing, timingOf(grant));
   if (old && isSameTiming && isSame(before, { grantYears, vesting, yearly })) return old;
-  // Longer than we ask about, so only its dates change.
-  if (old && !grantYears)
-    return isSameTiming ? old : { ...old, value: stepsFor(yearlyIn(old.value), timing) };
   const split = yearlyFor(a);
   if (split) return typed(stepsFor(split, timing));
-  // Half a split isn't an answer yet, so the last whole one for as many years stays.
-  if (old && vesting === "own" && before.grantYears === grantYears) return old;
+  // Longer than we ask about, or half a split, which isn't an answer yet. The last whole one stays, and only its dates
+  // can change.
+  if (old && (!grantYears || (vesting === "own" && before.grantYears === grantYears))) {
+    if (isSameTiming) return old;
+    const was = yearlyFor({ ...before, vesting: before.vesting ?? "even" });
+    return { ...old, value: stepsFor(was ?? yearlyIn(old.value), timing) };
+  }
   return assumed(stepsFor(evenly(Number(grantYears ?? USUAL_YEARS)), timing));
 }
 /** Notes how the grant arrives over this many years, along with the last split of their own. */
@@ -265,7 +276,6 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
   const grant = find(job, "stockGrant");
   const signOn = find(job, "oneTimeCash");
   const lives = given(job?.places[0]?.livesInNewYorkCity);
-  const waits = given(grant?.firstYearWaits);
   return {
     salary: find(job, "salary")?.yearly.value ?? null,
     state: job?.places[0]?.state.value ?? null,
@@ -278,7 +288,7 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
     stockUnit: grant?.total.value.unit ?? "dollars",
     ...readSchedule(grant),
     stockEvery: STOCK_EVERY.find((n) => n === given(grant?.everyMonths)?.toString()) ?? null,
-    stockWaits: waits == null ? null : waits ? "yes" : "no",
+    stockCliff: STOCK_CLIFF.find((n) => n === given(grant?.cliffMonths)?.toString()) ?? null,
     price: job?.sharePrice?.value ?? null,
     grantPrice: grant?.grantPrice?.value ?? null,
     sales: given(choices.whenSharesVest),
@@ -312,7 +322,7 @@ export const OWNER: Record<keyof Answers, Owner> = {
   vesting: "stock",
   yearly: "stock",
   stockEvery: "stock",
-  stockWaits: "stock",
+  stockCliff: "stock",
   price: "stock",
   grantPrice: "stock",
   sales: "sales",
@@ -411,7 +421,7 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
           grantPrice: answerOrNull(a.grantPrice, old?.grantPrice),
           vesting: writeSchedule(old, a),
           everyMonths: answerOrNull(numberIn(a.stockEvery), old?.everyMonths),
-          firstYearWaits: answerOrNull(a.stockWaits && a.stockWaits === "yes", old?.firstYearWaits),
+          cliffMonths: answerOrNull(numberIn(a.stockCliff), old?.cliffMonths),
         },
         { sharePrice: answerOrNull(a.price, job.sharePrice) },
       );
@@ -541,7 +551,7 @@ export function has(form: Form, a: Answers): boolean {
   if (form === "stockPlan") return !!a.plan;
   if (form === "stock") return !!a.stock;
   if (form === "prices") return !!a.stock && a.stockUnit === "dollars" && a.price != null;
-  if (form === "stockDates") return !!a.stock && (a.stockEvery != null || a.stockWaits != null);
+  if (form === "stockDates") return !!a.stock && (a.stockEvery != null || a.stockCliff != null);
   if (form === "shortfall") return false;
   if (form === "sales") return !!a.stock && a.sales != null;
   return !!a[form];

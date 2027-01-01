@@ -105,7 +105,7 @@ test("the month of the bonus and when stock arrives are guesses until they answe
   await topic("stockDates").click();
   await page.getByRole("radio", { name: "Every 6 months" }).check();
   await expect(topic("stockDates")).toHaveCount(1);
-  await page.getByRole("radio", { name: "No, it arrives along the way" }).check();
+  await page.getByRole("radio", { name: "None" }).check();
   await expectSound(page);
   await doneButton(page).click();
   await expect(topic("stockDates")).toHaveCount(0);
@@ -115,6 +115,60 @@ test("the month of the bonus and when stock arrives are guesses until they answe
   await expect(page.locator(".answers")).toContainText("10% in June");
   await page.locator('[data-edit="stockDates"]').click();
   await expect(page.getByRole("radio", { name: "Every 6 months" })).toBeChecked();
+});
+
+test("the stock questions set the cliff, and the 12 months follow", async ({ page }) => {
+  await enter(page);
+  await page.locator('[data-add="stock"]').first().click();
+  await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("200000");
+  const often = page.getByRole("group", { name: "How often it arrives (vests)" });
+  const wait = page.getByRole("group", { name: "Wait before the first stock (cliff)" });
+  await expect(wait).toContainText("We’ll assume 1 year.");
+  await often.getByRole("radio", { name: "Every 3 months" }).check();
+  await wait.getByRole("radio", { name: "6 months" }).check();
+  await expectSound(page);
+  await page.locator(".editor .field-hint").last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `screenshots/cliff-${page.viewportSize()?.width}px.png` });
+  await doneButton(page).click();
+  await button(page, "Each month").click();
+  const story = page.locator(".flow-story p");
+  await expect(story).toContainText("Stock arrives in June, September, and December.");
+  await pick(page, "June");
+  await expect(page.locator('[data-part="vesting"]').first()).toContainText("$25,000");
+  // Once a year has no cliff to ask about, and the answer is still there after.
+  await page.locator('[data-edit="stock"]').click();
+  await often.getByRole("radio", { name: "Once a year" }).check();
+  await expect(wait).toHaveCount(0);
+  await often.getByRole("radio", { name: "Every 6 months" }).check();
+  await expect(wait.getByRole("radio", { name: "None" })).toBeChecked();
+  await often.getByRole("radio", { name: "Every month" }).check();
+  await expect(wait.getByRole("radio", { name: "6 months" })).toBeChecked();
+});
+
+test("with shares, how often and the cliff take turns, so four questions show at once", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.locator('[data-add="stock"]').first().click();
+  await page.getByRole("radio", { name: "Shares", exact: true }).check();
+  await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("4000");
+  await page.getByLabel("Share price today").fill("50");
+  const often = page.getByRole("group", { name: "How often it arrives (vests)" });
+  const wait = page.getByRole("group", { name: "Wait before the first stock (cliff)" });
+  await often.getByRole("radio", { name: "Every month" }).check();
+  await expect(wait).toHaveCount(0);
+  await button(page, "Change the first wait (cliff)").press("Enter");
+  await expect(often).toHaveCount(0);
+  await expect(wait.getByRole("radio", { name: "Not sure" })).toBeFocused();
+  await wait.getByRole("radio", { name: "6 months" }).check();
+  await expectSound(page);
+  await page.screenshot({ path: `screenshots/cliff-shares-${page.viewportSize()?.width}px.png` });
+  await button(page, "Change how often it arrives").press("Enter");
+  await expect(often.getByRole("radio", { name: "Every month" })).toBeFocused();
+  await expect(wait).toHaveCount(0);
+  await doneButton(page).click();
+  await button(page, "Each month").click();
+  await expect(page.locator(".flow-story p")).toContainText("Stock arrives in 7 months.");
 });
 
 test("a view that can't load says so, and one that loads slowly never replaces a later choice", async ({
