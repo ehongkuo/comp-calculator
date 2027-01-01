@@ -3,6 +3,7 @@ import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import {
   type Assumption,
   type EarnedBefore,
+  type EarnedPay,
   fromPay,
   fromPayTaxYear,
   type Problem,
@@ -56,6 +57,26 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 const onSide = (side: Side) => PART_IDS.filter((id) => PARTS[id].side === side);
 export const INS = onSide("in");
 export const OUTS = onSide("out");
+/**
+ * The order amounts are rounded in, from what a share price can't change to what it can, so the first ones hold still when
+ * the price moves. The match goes straight through, so it's first on both sides and comes to the same amount. Spending is
+ * after savings, since it shrinks when cash runs short.
+ */
+const inOrder = (side: PartId[], ...first: PartId[][]): PartId[][] => [
+  ...first,
+  side.filter((id) => !first.flat().includes(id)),
+];
+const IN_GROUPS = inOrder(
+  INS,
+  ["match"],
+  ["salary", "bonus", "oneTimeCash", "earlierJob", "otherIncome"],
+);
+const OUT_GROUPS = inOrder(
+  OUTS,
+  ["matchSaved"],
+  ["deductions", "k401", "afterTax401k", "hsa"],
+  ["spending"],
+);
 export const TAXES = OUTS.filter((id) => PARTS[id].kind === "taxes");
 
 export type Link = { from: PartId; to: PartId; value: number };
@@ -86,6 +107,8 @@ export type Year = {
   places: Place[];
   /** What was partly earned in a state and paid after leaving it. */
   earnedBefore: EarnedBefore[];
+  /** Pay whose date decides how much of it a state they left still taxes. It can be long after the move. */
+  dateDecides: EarnedPay[];
   /** The states whose own payroll tax comes out of this year's pay. */
   payrollStates: string[];
   /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
@@ -153,6 +176,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       assumptions: translated.assumptions,
       places: translated.places,
       earnedBefore: translated.earnedBefore,
+      dateDecides: translated.dateDecides,
       datesMatter: datesMatter(translated.input),
       bonusPaid: bonusPaid(job, isCalendar ? `${calendar}-01-01` : null, year),
       stockArrives: isStockGuessed(job, year < 2)
@@ -579,15 +603,19 @@ export function amounts(flow: Flow, period: Period): Amounts {
   const total = Math.round(sum(INS.map(units)));
   const out = Object.fromEntries(PART_IDS.map((id) => [id, 0])) as Amounts;
   out.total = total * unit;
-  // The match goes straight through, so it's the same amount coming in and going out.
-  out.match = out.matchSaved = Math.round(units("match")) * unit;
-  // Round every other part down, then give what's missing to the parts that lost the most.
-  for (const side of [INS, OUTS]) {
-    const byLoss = side
-      .filter((id) => id !== "match" && id !== "matchSaved")
-      .toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
-    let missing = total - out.match / unit - sum(byLoss.map((id) => Math.floor(units(id))));
-    for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
+  // Each side is rounded a group at a time, so a group's amounts depend only on it and the ones before it.
+  for (const groups of [IN_GROUPS, OUT_GROUPS]) {
+    let soFar = 0;
+    let given = 0;
+    groups.forEach((ids, i) => {
+      soFar += sum(ids.map(units));
+      const whole = (i === groups.length - 1 ? total : Math.round(soFar)) - given;
+      given += whole;
+      // Round every part down, then give what's missing to the parts that lost the most.
+      const byLoss = ids.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
+      let missing = whole - sum(byLoss.map((id) => Math.floor(units(id))));
+      for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
+    });
   }
   out.taxes = sum(TAXES.map((id) => out[id]));
   // A part that's all cash pay counts as the amount shown for it.

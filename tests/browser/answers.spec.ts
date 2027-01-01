@@ -886,8 +886,8 @@ test("a share price they tried stays when other answers change", async ({ page }
   await field(page, "Yearly salary").fill("160000");
   await doneButton(page).click();
   await expect(slider).toHaveAttribute("aria-valuetext", "30% lower");
-  // $4,170 of stock a month, 30% lower.
-  await expect(part(page, "vesting")).toContainText("$2,920");
+  // $4,166.67 of stock a month, 30% lower, is $2,916.67. It's rounded down, since salary and bonus are rounded first.
+  await expect(part(page, "vesting")).toContainText("$2,910");
 });
 
 test("the headline and the flow agree on the stock they keep", async ({ page }) => {

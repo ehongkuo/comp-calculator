@@ -366,6 +366,41 @@ describe("a move", () => {
     );
     expect(first.assumptions).not.toContain("californiaTaxEstimated");
   });
+  // New Jersey: Technical Bulletin TB-39(R) taxes pay given up for a cafeteria plan, which is how HSA money leaves a
+  // paycheck, and leaves out 401(k) money. Pennsylvania: its Personal Income Tax Guide taxes 401(k) money and leaves out
+  // HSA money. README.md links both.
+  test("New Jersey taxes HSA money and Pennsylvania 401(k) money, at a typed rate", () => {
+    const saves = (type401k: "traditional" | "roth") =>
+      person({}, { percent401k: typed(10), type401k: typed(type401k), hsaYearly: typed(3000) });
+    const what = (...places: Job["places"]) => job("", [salary(120000)], { start, places });
+    const taxIn = (
+      state: string,
+      rate: number,
+      type401k: "traditional" | "roth" = "traditional",
+    ) => {
+      const { result } = inYear(what(place(state, null, rate)), 1, saves(type401k));
+      // What paychecks withhold comes to the same, give or take the rounding of each one.
+      const withheld = result.paychecks.reduce((n, p) => n + p.state, 0);
+      expect(Math.abs(withheld - result.taxes.state), state).toBeLessThan(1);
+      return result.taxes.state;
+    };
+    // 120,000 less only the 12,000 in a 401(k). Taking off the HSA too would make it $150 less.
+    expect(taxIn("NJ", 5)).toBeCloseTo(108000 * 0.05, 2);
+    expect(taxIn("NJ", 5, "roth")).toBeCloseTo(120000 * 0.05, 2);
+    // 120,000 less only the 3,000 in an HSA, whichever 401(k) it is. Pennsylvania's real rate is 3.07%.
+    expect(taxIn("PA", 3.07)).toBeCloseTo(117000 * 0.0307, 2);
+    expect(taxIn("PA", 3.07, "roth")).toBeCloseTo(117000 * 0.0307, 2);
+    // Others leave out both.
+    expect(taxIn("OR", 9)).toBeCloseTo(105000 * 0.09, 2);
+
+    // Half a year in each at the same rate is still two states: 60,000 less 6,000, then 60,000 less 1,500.
+    const moved = what(place("NJ", null, 5), place("PA", "2026-07-01", 5));
+    const { taxes } = inYear(moved, 1, saves("traditional")).result;
+    expect(taxes.audit.states.map((s) => s.tax)).toEqual([
+      expect.closeTo(54000 * 0.05, 2),
+      expect.closeTo(58500 * 0.05, 2),
+    ]);
+  });
   test("to a state we have no rate for says so, in the year of the move", () => {
     const places = [place("CA"), place("NJ", "2027-04-01")];
     const what = job("CA", [salary(180000)], { start, places });

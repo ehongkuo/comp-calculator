@@ -1,7 +1,7 @@
 import type { Bill, TaxLine } from "../math/bill";
-import { TAX_YEAR } from "../math/fromPay";
+import { TAX_YEAR, taxedSavings } from "../math/fromPay";
 import type { Year } from "./flow";
-import { dollars, stateName, typedRates } from "./words";
+import { dollars, stateName } from "./words";
 
 // What "Tax rates and official sources" says about each tax.
 
@@ -9,12 +9,17 @@ import { dollars, stateName, typedRates } from "./words";
 const rateText = (rate: number) => `${Number((rate * 100).toFixed(3))}%`;
 const list = (items: string[]) => new Intl.ListFormat("en-US").format(items);
 
-/** The states behind a bill. One typed rate can belong to two of them. */
+/** The states behind a bill. Two with the same typed rate share one, unless only one of them taxes some savings. */
 function namesOf(bill: Bill, year: Year): string {
   if (bill.state !== "custom") return stateName(bill.state ?? "");
   const [line] = bill.lines;
-  const same = typedRates(year).filter((r) => Math.abs(r.value / 100 - (line?.rate ?? 0)) < 1e-9);
-  return list([...new Set(same.map((r) => r.name))]) || "State";
+  const same = year.places.filter(
+    ({ state, taxRatePercent }) =>
+      taxRatePercent &&
+      Math.abs(taxRatePercent.value / 100 - (line?.rate ?? 0)) < 1e-9 &&
+      (taxedSavings[state.value] ?? null) === (bill.customTaxes ?? null),
+  );
+  return list([...new Set(same.map((p) => stateName(p.state.value)))]) || "State";
 }
 
 export function billTitle(bill: Bill, year: Year): string {
