@@ -537,7 +537,13 @@ const WARM_POINTERS = new RegExp(
 );
 const POINTS_NEAR = /\b(?:it|its|it's|this|that|that's|these|those|both|each|everything|such)\b/i;
 /** Could be about a grant and a purchase plan together, or either one. */
-const POINTS_TO_TWO = /^\W*(?:both|either|neither|each of|the two)\b/i;
+const POINTS_TO_TWO =
+  /^\W*(?:both|either|neither|each of|the two|(?:all|each|everything|such benefits)(?: of (?:this|it|them|these|the above))? (?:is|are|may|might|will|can|depends?))\b|\b(?:in|of|cancel|change|end|stop) both\b/i;
+/** "Either party may end this at any time" is about people, and "Either way" about nothing. */
+const TWO_PEOPLE =
+  /^\W*(?:both|either|neither)(?: of)? (?:you|us|party|parties|side|sides|the company|we|way|this (?:letter|offer|agreement))\b/i;
+/** These still count in a sentence about something else, as in "Both are subject to the policy." */
+const CONDITION = /\b(?:subject to|discretion\w*|approv\w*|cancel\w*|chang\w*|guarante\w*|paid)\b/i;
 const POINTS_TO_ONE = /\b(?:it|it's|this|that|that's|these|those|they|them)\b/i;
 /** "It is paid each year" or "Subject to approval", where nothing says which one it's about. */
 const OPENS_ON_ONE =
@@ -599,12 +605,13 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     }
     if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
+    const isBesidePlan = planOnly.size > 0 && !isTalk && !TWO_PEOPLE.test(s);
     if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk) {
       isAmountUnclear = true;
-      if (planOnly.size && POINTS_TO_ONE.test(straight)) isUnclear = true;
+      if (isBesidePlan && POINTS_TO_ONE.test(straight)) isUnclear = true;
     }
     const isEither = POINTS_TO_TWO.test(s) || (wasGrant && !isGrant && OPENS_ON_ONE.test(straight));
-    if (hasGrant && planOnly.size && !isTalk && isEither) {
+    if (hasGrant && isBesidePlan && isEither && (!ELSE.test(s) || CONDITION.test(s))) {
       isUnclear = true;
       isAmountUnclear = true;
     }

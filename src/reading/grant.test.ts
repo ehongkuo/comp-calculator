@@ -67,6 +67,8 @@ test.each([
   "Our ESPP has a 15% discount.\nIt includes a six-month lookback.",
   "Our ESPP has a 15% discount.\nIt is open to all employees.",
   "Our ESPP has a 15% discount.\nThe purchase price is set twice a year.",
+  "Our ESPP has a 15% discount.\nIt is available to all employees.",
+  "Our ESPP has a 15% discount.\nPurchases happen every six months.",
 ])("a grant beside a stock purchase plan: %s", (plan) => {
   for (const text of [`${FOUR}\n${plan}`, `${plan}\n${FOUR}`]) {
     const { stock, plan: off } = bothIn(text);
@@ -85,9 +87,26 @@ test.each([
 
 test.each([
   "Larkspur offers an ESPP with a 15% discount.",
+  "Larkspur Kite Works has an ESPP with a 15% discount.",
+  "ESPP: up to $25,000 of company stock a year at a 15% discount.",
   "Our ESPP has a 15% discount.\nThe next purchase date is June 1.",
 ])("a grant beside a plan whose discount is left out: %s", (plan) => {
   expect(bothIn(`${FOUR}\n${plan}`).stock).toMatchObject({ value: "$90,000" });
+});
+
+test.each([
+  "Either you or the company may end your employment at any time.",
+  "Either party may end this relationship at any time, with or without cause.",
+  "Neither this letter nor any policy is a contract of employment.",
+  "Either way, we hope you will join us.",
+  "If you accept this offer, please sign below.",
+  "This is a full-time position.",
+  "If you have questions, email Robin Vale.",
+])("how a letter with both ends leaves the grant alone: %s", (end) => {
+  for (const plan of ["Our ESPP has a 15% discount.", "We offer an ESPP with a 15% discount."]) {
+    expect(bothIn(`${FOUR}\n${plan}\n${end}`).stock).toMatchObject({ value: "$90,000" });
+    expect(bothIn(`${plan}\n${FOUR}\n${end}`).stock).toMatchObject({ value: "$90,000" });
+  }
 });
 
 test("a purchase plan that doesn't give its discount leaves the grant alone", () => {
@@ -127,6 +146,9 @@ test.each([
   "Our ESPP has a 15% discount.\nIt may be cancelled.",
   "Our ESPP has a 15% discount.\nThis is not guaranteed.",
   "Our ESPP has a 15% discount.\nIt is paid each year.",
+  "Our ESPP has a 15% discount.\nThe company may cancel both.",
+  "Our ESPP has a 15% discount.\nEverything is subject to approval.",
+  "Our ESPP has a 15% discount.\nBoth are subject to company policy.",
   "Our ESPP has a 15% discount.\nSubject to board approval.",
   "Subject To Results Larkspur offers an ESPP with a 15% discount.",
   "Our ESPP has a 15% discount.\nWe value curiosity.\nBoth are at our discretion.",

@@ -294,12 +294,12 @@ const OF_A_GRANT = /\b(?:rsus?|restricted|grant\w*|award\w*|equity|units?|vest\w
 /** Stock someone buys. "The shares" or "your shares" could be the grant's, so they aren't here. */
 const STOCK_BOUGHT =
   /\b(?:buy|purchase) (?:(?:our|its|the company's|company|employer|common) )*(?:stock|shares?)\b/gi;
-/** "Buy up to $25,000 of company stock a year". Without "buy", the stock could be given to them. */
+/** "Buy up to $25,000 of company stock a year", or "ESPP: up to". On its own, the stock could be given to them. */
 const LIMIT_BOUGHT =
-  /\b(buy|purchase) up to \$ ?\d[\d,]* (?:worth )?(?:of|in) (?:(?:our|company|common) )*(?:stock|shares)\b(?: (?:a|per|each|every|in any|in a) (?:calendar )?year\b)?/gi;
+  /\b(?:buy|purchase|(?:espp|plan|program):) up to \$ ?\d[\d,]* (?:worth )?(?:of|in) (?:(?:our|company|common) )*(?:stock|shares)\b(?: (?:a|per|each|every|in any|in a) (?:calendar )?year\b)?/gi;
 /** "Larkspur Kite Works offers". "Half has" isn't a name, so only what a company does counts. */
 const OPENING_NAME =
-  /^\W*(?:(?!(?:Subject|To|Upon|On|With|Without|Before|During|While|Pending|Provided|Depending|Assuming|Half|All|Any|Some|Most|None|Nothing|Everything|Neither|Either|Both|Each)\b)[A-Z][\w&'-]* ){1,5}(?=(?:also )?(?:offers|provides|lets)\b)/;
+  /^\W*(?:(?!(?:Subject|To|Upon|On|With|Without|Before|During|While|Pending|Provided|Depending|Assuming|Half|All|Any|Some|Most|None|Nothing|Everything|Neither|Either|Both|Each|Rest|Remainder|Part|Instead|Otherwise|Permitting|Approved|Approval)\b)[A-Z][\w&'-]* ){1,5}(?=(?:also )?(?:offers|provides|has|includes|lets)\b)/;
 /** "The Larkspur Kite Works Employee Stock Purchase Plan". */
 const NAME_OF_PLAN =
   /\b([Tt]he|[Oo]ur) (?:(?!(?:And|Or|Plus|With)\b)[A-Z][\w&'-]* ){1,5}(?=(?:Employee )?(?:Stock|Share) Purchase (?:Plan|Program)\b|ESPP\b)/g;
@@ -309,12 +309,14 @@ const PLAN_THAT = /\b(espp|plan|program),? (?:that|which)\b/gi;
 const POINTS = /\b(?:it|its|this|that|which)\b/i;
 /** What only a purchase plan has, straight after a sentence about one: "It includes a six-month lookback." */
 const MORE_OF_PLAN =
-  /^\W*(?:(?:it|this)\b.*\b(?:lookback|look-back|offering periods?|payroll deductions|open to)\b|(?:the )?(?:next )?purchase (?:price|dates?|periods?)\b|purchases\b)/i;
+  /^\W*(?:(?:it|this)\b.*\b(?:lookback|look-back|offering periods?|payroll deductions|(?:open|available) to|perks?)\b|(?:the )?offering periods?\b|(?:the )?(?:next )?purchase (?:price|dates?|periods?)\b|purchases\b)/i;
 const DAY =
   /\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}\b/gi;
 const IN_MORE_OF_PLAN = new Set([
   ...AROUND_PLAN,
-  ..."all price date dates next set happen happens made months".split(" "),
+  ..."all every available popular perk full-time two six twelve price date dates next set happen happens made months".split(
+    " ",
+  ),
 ]);
 /**
  * Which sentences are only about a stock purchase plan, so they say nothing of a grant. Every word has to be one we
@@ -329,7 +331,7 @@ export function planOnlyIn(statements: string[]): Set<number> {
     const left = s
       .replace(DISCOUNT, " ")
       .replace(AT_PRICE, " ")
-      .replace(LIMIT_BOUGHT, "$1 stock")
+      .replace(LIMIT_BOUGHT, "buy stock")
       .replace(PAY_LIMIT, " ")
       .replace(/\bdiscount\b/gi, " ")
       .replace(PLAN_THAT, "$1");
