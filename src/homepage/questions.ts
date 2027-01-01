@@ -1,21 +1,26 @@
-import { MONTHS } from "../flow/words";
+import { MONTHS, stateName } from "../flow/words";
 import { evenly, guessedCliff, MOST_YEARS } from "../model/schedule";
 import {
   type Answers,
+  asksCity,
+  asksHomeRate,
+  asksWhereWorkIs,
   bonusIn,
   cliffIn,
   type Form,
   has,
+  livesElsewhere,
   NAMED,
   stockIn,
   USUAL_YEARS,
   yearlyFor,
 } from "./answers";
 import { aboutState, BASICS, NOT_SURE } from "./basics";
+import { removeText } from "./editorWords";
 import { MATCH_AND_PLAN } from "./matchAndPlanQuestions";
 import { type CanMax, maxOf } from "./most";
 import { PERCENT_DECIMALS, parseNumber, type Question, showNumber } from "./typed";
-import { overYears, removeText } from "./words";
+import { overYears } from "./words";
 
 // The words and limits of every question on the home page. Fields.tsx draws them. This loads with the questions they
 // open, so nothing on the first screen can import it.
@@ -240,6 +245,35 @@ const QUESTIONS: Record<
     ],
     hint: "Most employers sell some shares to cover the tax.",
   }),
+  home: (a) => ({
+    kind: "state",
+    id: "home",
+    label: "State you live in",
+    hint:
+      a.state === "NY" || livesElsewhere(a)
+        ? undefined
+        : "Work at home for a New York office? Choose New York as the state you work in, since it usually taxes that pay.",
+  }),
+  homeRate: (a) => ({
+    ...BASICS.rate({ ...a, state: a.home }),
+    id: "homeRate",
+    label: `${stateName(a.home ?? "")}’s income tax rate`,
+    hint: "Enter the share of your pay this state would take, not its top rate. Leave out any credit for another state’s tax, since we work that out.",
+  }),
+  homeCity: (a) => ({ ...BASICS.city({ ...a, city: a.homeCity }), id: "homeCity" }),
+  worksAtHome: (a) => ({
+    kind: "choice",
+    id: "worksAtHome",
+    label: "Where you do the work",
+    options: [
+      { value: "no", name: "At the New York office" },
+      { value: "yes", name: "At home" },
+      NOT_SURE,
+    ],
+    hint: a.worksAtHome
+      ? "New York usually taxes the pay either way. Your home state’s credit can differ."
+      : "We’ll assume at the office. New York usually taxes the pay either way.",
+  }),
   signOn: (a, saved) => ({
     kind: "number",
     id: "signOn",
@@ -362,7 +396,13 @@ const whenStock = (a: Answers) => [
 const ids = (form: Form, a: Answers): (keyof typeof QUESTIONS)[] =>
   ({
     salary: ["salary" as const],
-    state: ["state" as const, ...aboutState(a.state)],
+    state: ["state" as const, ...aboutState(a)],
+    home: [
+      "home" as const,
+      ...(asksHomeRate(a) ? ["homeRate" as const] : []),
+      ...(livesElsewhere(a) && asksCity(a.home) ? ["homeCity" as const] : []),
+      ...(asksWhereWorkIs(a) ? ["worksAtHome" as const] : []),
+    ],
     bonus: ["bonus" as const, "bonusMonth" as const],
     stockDates: whenStock(a),
     stock: [

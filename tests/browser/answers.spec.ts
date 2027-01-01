@@ -746,6 +746,7 @@ test("a move saved before the page asked about them is explained, and another fi
     record.jobs[0].places.push({
       state: typed("WA"),
       taxRatePercent: null,
+      home: null,
       livesInNewYorkCity: null,
       start: typed("2026-07-01"),
     });

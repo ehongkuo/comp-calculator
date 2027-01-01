@@ -12,6 +12,7 @@ const list = (items: string[]) => new Intl.ListFormat("en-US").format(items);
 /** The states behind a bill. Two with the same typed rate share one, unless only one of them taxes some savings. */
 function namesOf(bill: Bill, year: Year): string {
   if (bill.state !== "custom") return stateName(bill.state ?? "");
+  if (bill.code) return stateName(bill.code);
   const [line] = bill.lines;
   const same = year.places.filter(
     ({ state, taxRatePercent }) =>

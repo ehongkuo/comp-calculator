@@ -15,7 +15,7 @@ export function AddPay(props: {
       <div>
         {left.map((form) => (
           <button key={form} type="button" data-add={form} onClick={() => props.onAdd(form)}>
-            {NAMES[form].name}
+            {NAMES[form]}
           </button>
         ))}
       </div>

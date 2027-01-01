@@ -1,8 +1,19 @@
-import type { IsoDate, Job, MatchStep, OrMax, Person, Piece, Place, Step } from "../model/pay";
+import type {
+  Home,
+  IsoDate,
+  Job,
+  MatchStep,
+  OrMax,
+  Person,
+  Piece,
+  Place,
+  Step,
+} from "../model/pay";
 import { payDefaults } from "./compensation";
 import { savingsFor } from "./mostSaved";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
 import { isFederalEstimate, isStateEstimate, limits } from "./taxEngine";
+import { creditFrom, isTaxedOnlyAtHome } from "./twoStates";
 import type { CashPayment, Espp, Grant, PayInput, VestStep, WorkPlace } from "./types";
 import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
 
@@ -48,6 +59,18 @@ export type Assumption =
   | "earnedBeforeMove"
   /** Two states tax some of that pay, and the one they live in gives a credit for the other's tax. */
   | "taxedByTwoStates"
+  /** They haven't said where they live, so it's the state they work in. */
+  | "livesWhereTheyWork"
+  /** They live in another state, and all the work is done in the state they work in. */
+  | "worksOnlyThere"
+  /** They live in another state and work for a New York office, and haven't said that they do it at home. */
+  | "worksInTheOffice"
+  /** They live in another state, and other household income is taxed only there. */
+  | "otherIncomeTaxedAtHome"
+  /** Their home state gives a credit for the other state's tax. We haven't checked every state. */
+  | "homeStateGivesCredit"
+  /** Their home state gives no credit for New York's tax on work done at home. We haven't checked every state. */
+  | "homeStateGivesNoCredit"
   /** They live in New York and haven't said whether it's in New York City, which has its own tax. */
   | "livesInNewYorkCity"
   | "statePayrollTaxLeftOut"
@@ -79,6 +102,15 @@ export type Assumption =
 export type EarnedPay = "stock" | "stockDiscount" | "bonus" | "oneTimeCash";
 /** What was partly earned in a state and paid this year after leaving it. */
 export type EarnedBefore = { state: string; pay: EarnedPay[] };
+/** Living in one state and working in another for some of the year, and how the two share the tax. */
+export type TwoStates = {
+  work: string;
+  home: string;
+  /** Only the home state taxes their pay, by an agreement or the other state's law. */
+  taxesAlone: boolean;
+  credit: "home" | "work" | "none";
+  worksAtHome: boolean;
+};
 
 export type Translation =
   | {
@@ -88,6 +120,8 @@ export type Translation =
       places: Place[];
       /** Each state that taxes pay earned there before a move, and which pay. */
       earnedBefore: EarnedBefore[];
+      /** Where they live in one state and work in another. */
+      twoStates: TwoStates[];
       /** Pay whose date decides how much of it a state they left still taxes, whenever this year it's paid. */
       dateDecides: EarnedPay[];
       /** The math has one bonus amount. This is what's in it. */
@@ -115,6 +149,32 @@ export const taxedSavings: Record<string, WorkPlace["customTaxes"]> = {
 const noWageTax = ["AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"];
 // These take a small payroll contribution from employees that isn't in the math yet.
 const payrollTaxLeftOut = ["AK", "WA"];
+
+/** Whether a state taxes pay at all. */
+export const taxesPay = (state: string) => !noWageTax.includes(state);
+/** Where they live, if it's not the state they work in. */
+export const homeElsewhere = (place: Place | undefined): Home | null =>
+  place?.home && place.home.state.value !== place.state.value ? place.home : null;
+/** Whether we need their own rate for a state, and don't have it. */
+export const lacksRate = (at: Place | Home) => !rulesIn(at).hasRules && !at.taxRatePercent;
+/** One state's rules for the math, and the typed rate if it uses one. */
+function rulesIn({ state: { value: state }, taxRatePercent, livesInNewYorkCity }: Place | Home) {
+  const own = withRules.find((s) => s === state);
+  const hasRules = !!own || !taxesPay(state);
+  // A state whose rules we have ignores a typed rate.
+  const rate = hasRules ? null : (taxRatePercent?.value ?? null);
+  return {
+    hasRules,
+    rate,
+    math: {
+      state: own ?? (hasRules ? ("none" as const) : ("custom" as const)),
+      customStateRate: (rate ?? 0) / 100,
+      customTaxes: hasRules ? null : (taxedSavings[state] ?? null),
+      // Most people who move to New York for a job live in the city, so that's assumed until they say.
+      newYorkCity: state === "NY" && (livesInNewYorkCity?.value ?? true),
+    },
+  };
+}
 
 /**
  * Months from the start of the job to a move, counting part of a month by its days. A move on day 11 of a 30-day month
@@ -426,7 +486,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     cashPayments: [...bonuses, ...oneTimeCash],
     earnedElsewhere,
     grants,
-    places: places.work.length > 1 ? places.work : undefined,
+    places: places.work.length > 1 || home?.home ? places.work : undefined,
     tax: {
       filing: joint ? "married" : "single",
       state: home?.state ?? "none",
@@ -464,6 +524,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     input,
     places: places.taxing,
     earnedBefore: places.earnedBefore,
+    twoStates: places.twoStates,
     dateDecides: places.dateDecides,
     cash: {
       bonus: add(bonuses.map((p) => p.amount)),
@@ -492,6 +553,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
           0,
           dated.findLastIndex((p) => p.from <= start),
         );
+    /** Two states with the same typed rate are still two states once one gives a credit for the other's tax. */
+    const needsCode = dated.some(({ place }) => homeElsewhere(place));
+    const withCode = <T extends { state: WorkPlace["state"] }>(math: T, state: string) =>
+      needsCode && math.state === "custom" ? { ...math, code: state } : math;
     const all = dated
       .slice(first)
       // One that lasts no time has nothing to tax.
@@ -499,26 +564,27 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       .filter((p, i) => !i || p.from < 12)
       .map(({ place, from }) => {
         const state = place.state.value;
-        const own = withRules.find((s) => s === state);
-        const hasRules = !!own || noWageTax.includes(state);
-        // Most people who move to New York for a job live in the city, so that's assumed until they say.
-        const inCity = state === "NY" && (place.livesInNewYorkCity?.value ?? true);
-        // A state whose rules we have ignores a typed rate.
-        const rate = hasRules ? null : (place.taxRatePercent?.value ?? null);
-        const work: WorkPlace = {
-          state: own ?? (hasRules ? "none" : "custom"),
-          customStateRate: (rate ?? 0) / 100,
-          customTaxes: hasRules ? null : (taxedSavings[state] ?? null),
-          newYorkCity: inCity,
-          from,
-        };
-        return { place, hasRules, rate, work };
+        const { hasRules, rate, math } = rulesIn(place);
+        const elsewhere = homeElsewhere(place);
+        const work: WorkPlace = { ...withCode(math, state), from };
+        if (!elsewhere) return { place, hasRules, rate, work, home: null };
+        const homeState = elsewhere.state.value;
+        const at = rulesIn(elsewhere);
+        const taxesAlone = isTaxedOnlyAtHome(state, homeState);
+        const worksAtHome = state === "NY" && !!elsewhere.worksAtHome?.value;
+        const credit = creditFrom(state, homeState, worksAtHome);
+        const two: TwoStates = { work: state, home: homeState, taxesAlone, credit, worksAtHome };
+        work.newYorkCity = false;
+        work.home = { ...withCode(at.math, homeState), taxesAlone, credit, worksAtHome };
+        const home = { ...elsewhere, ...at, two };
+        return { place, hasRules, rate: taxesAlone ? null : rate, work, home };
       })
       // Two in a row in one state is no move.
       .filter(
         (p, i, list) =>
           p.place.state.value !== list[i - 1]?.place.state.value ||
           p.rate !== list[i - 1]?.rate ||
+          JSON.stringify(p.work.home) !== JSON.stringify(list[i - 1]?.work.home) ||
           p.work.newYorkCity !== list[i - 1]?.work.newYorkCity,
       );
     const work = all.map((p) => p.work);
@@ -574,20 +640,30 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       until(i) > Math.max(0, start) ||
       (until(i) > 0 && otherIncome > 0) ||
       (earnedElsewhere > 0 && i === placeAt(work, 0));
-    const taxing = all.filter(
-      (_, i) => isHere(i) || [...payments, ...offerings].some((p) => shareOf(i, p) > 0),
-    );
+    const taxing = all.flatMap((p, i) => {
+      if (isHere(i)) return [p];
+      // A state they left can still tax what they earned there, but where they lived then no longer matters.
+      return [...payments, ...offerings].some((x) => shareOf(i, x) > 0)
+        ? [{ ...p, home: null, work: { ...p.work, home: undefined } }]
+        : [];
+    });
 
     if (!all.length) need("state");
-    all.forEach(({ place, hasRules, rate }, i) => {
+    all.forEach(({ place, hasRules, rate, home }, i) => {
       const state = place.state.value;
       if (isHere(i)) {
         if (rate != null) assumptions.add("typedStateRate");
-        else if (!hasRules) problems.push({ kind: "unsupportedState", state });
-        else if (payrollTaxLeftOut.includes(state)) assumptions.add("statePayrollTaxLeftOut");
-        const city = place.livesInNewYorkCity;
-        if (state === "NY" && (!city || city.source === "assumed"))
-          assumptions.add("livesInNewYorkCity");
+        else if (!hasRules && !home?.two.taxesAlone)
+          problems.push({ kind: "unsupportedState", state });
+        if (payrollTaxLeftOut.includes(home?.two.worksAtHome ? home.two.home : state))
+          assumptions.add("statePayrollTaxLeftOut");
+        const livesIn = home ?? place;
+        const city = livesIn.livesInNewYorkCity;
+        // Whether they live in the city says which state they live in too.
+        const isCityUnsure = livesIn.state.value === "NY" && (!city || city.source === "assumed");
+        if (isCityUnsure) assumptions.add("livesInNewYorkCity");
+        if (!place.home && (isCityUnsure || !city?.value)) assumptions.add("livesWhereTheyWork");
+        if (home) livesElsewhere(home, state);
       }
       if (
         !hasRules &&
@@ -609,13 +685,13 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         if (!known) earnedBefore.push({ state, pay: [p.kind] });
         else if (!known.pay.includes(p.kind)) known.pay.push(p.kind);
         assumptions.add("earnedBeforeMove");
-        if (home && taxesPayEarnedThere(home)) assumptions.add("taxedByTwoStates");
+        if (home && taxesPayEarnedThere(home.home ?? home)) assumptions.add("taxedByTwoStates");
       });
     }
-    for (const { work: w } of taxing)
+    for (const w of taxing.flatMap((p) => [p.work, ...(p.work.home ? [p.work.home] : [])]))
       if (w.state in estimated && isStateEstimate(w.state, taxYear))
         assumptions.add(estimated[w.state as keyof typeof estimated]);
-    if (taxYear < 2027 && taxing.some((p) => p.work.state === "NY"))
+    if (taxYear < 2027 && taxing.some((p) => [p.work.state, p.work.home?.state].includes("NY")))
       assumptions.add("newYorkWithholdingFrom2027");
     const isCa = (p: (typeof all)[number]) => p.work.state === "CA";
     if (
@@ -646,10 +722,41 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     ];
     return {
       dateDecides,
-      work: taxing.length > 1 ? work : taxing.map((p) => p.work),
-      taxing: taxing.map((p) => (p.hasRules ? { ...p.place, taxRatePercent: null } : p.place)),
+      work:
+        taxing.length > 1
+          ? work.map((w, i) => (isHere(i) ? w : { ...w, home: undefined }))
+          : taxing.map((p) => p.work),
+      taxing: taxing.flatMap(({ place, hasRules, home }): Place[] => {
+        const own = hasRules ? { ...place, taxRatePercent: null } : place;
+        if (!home) return [own];
+        const livesIn: Place = {
+          state: home.state,
+          taxRatePercent: home.hasRules ? null : home.taxRatePercent,
+          livesInNewYorkCity: home.livesInNewYorkCity,
+          start: place.start,
+          home: null,
+        };
+        if (home.two.taxesAlone) return [livesIn];
+        return [{ ...own, livesInNewYorkCity: { value: false, source: "typed" } }, livesIn];
+      }),
       earnedBefore,
+      twoStates: taxing.flatMap(({ home }) => (home ? [home.two] : [])),
     };
+
+    /** What we assumed about someone who lives in another state. */
+    function livesElsewhere(home: NonNullable<(typeof all)[number]["home"]>, workState: string) {
+      const { two, rate, hasRules } = home;
+      if (rate != null) assumptions.add("typedStateRate");
+      else if (!hasRules) problems.push({ kind: "unsupportedState", state: two.home });
+      if (otherIncome > 0) assumptions.add("otherIncomeTaxedAtHome");
+      if (workState === "NY" && !home.worksAtHome) assumptions.add("worksInTheOffice");
+      if (two.taxesAlone || !taxesPay(workState)) return;
+      if (workState !== "NY") assumptions.add("worksOnlyThere");
+      if (!taxesPay(two.home)) return;
+      if (two.credit === "none" && two.home !== "CA") assumptions.add("homeStateGivesNoCredit");
+      if (two.credit === "home" && (!hasRules || two.worksAtHome))
+        assumptions.add("homeStateGivesCredit");
+    }
   }
 
   function purchasePlan(): Partial<Espp> {

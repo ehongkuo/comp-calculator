@@ -16,7 +16,7 @@ export function hasOnlyBegun({ person, jobs }: PayRecord): boolean {
     isSame(person, emptyRecord().person) &&
     isSame(rest, untouched) &&
     places.length <= 1 &&
-    places.every((place) => !place.taxRatePercent && !place.start) &&
+    places.every((place) => !place.taxRatePercent && !place.start && !place.home) &&
     pay.length <= 1 &&
     pay.every((p) => p.kind === "salary" && !p.start && p.yearly.value < LIKELY_SALARY)
   );

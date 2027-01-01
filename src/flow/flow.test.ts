@@ -100,6 +100,7 @@ function build(p: Package): [Person, Job] {
         {
           state: typed(state),
           taxRatePercent: state === "NJ" ? typed(6) : null,
+          home: null,
           livesInNewYorkCity: null,
           start: null,
         },
@@ -356,6 +357,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
       const places = [from, to].map((state, i) => ({
         state: typed(state),
         taxRatePercent: typed(6),
+        home: null,
         livesInNewYorkCity: null,
         start: i ? typed("2026-07-01") : null,
       }));
@@ -392,6 +394,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
     const at = (state: string, start: string | null) => ({
       state: typed(state),
       taxRatePercent: typed(6),
+      home: null,
       livesInNewYorkCity: null,
       start: start ? typed(start) : null,
     });
@@ -420,6 +423,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
     const at = (state: string, start: string | null) => ({
       state: typed(state),
       taxRatePercent: state === "NJ" ? typed(6) : null,
+      home: null,
       livesInNewYorkCity: typed(state === "NY"),
       start: start ? typed(start) : null,
     });
@@ -459,6 +463,7 @@ describe("every flow balances", { timeout: 30000 }, () => {
     const at = (state: string, start: string | null = null) => ({
       state: typed(state),
       taxRatePercent: typed(6),
+      home: null,
       livesInNewYorkCity: null,
       start: start ? typed(start) : null,
     });

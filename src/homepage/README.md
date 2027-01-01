@@ -28,6 +28,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `most.ts`                  | What "Max" fills in for savings, and which IRS limit that is                          |
 | `value.ts`                 | Keeps where each answer came from                                                     |
 | `words.ts`                 | Names, and which questions sit behind each part of the flow                           |
+| `editorWords.ts`           | What a group of questions says around them, loaded with the questions                 |
 
 Dates and moves have their own files, since their answers depend on each other:
 

@@ -43,7 +43,15 @@ const job = (state: string, pay: Piece[], changes: Partial<Job> = {}): Job => ({
   id: "job",
   type: typed("offer"),
   start: null,
-  places: [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }],
+  places: [
+    {
+      state: typed(state),
+      taxRatePercent: null,
+      home: null,
+      livesInNewYorkCity: null,
+      start: null,
+    },
+  ],
   sharePrice: typed(40),
   pay,
   ...changes,
@@ -85,6 +93,7 @@ const CASES: Record<string, [Person, Job]> = {
       places: ["MA", "NY"].map((state, i) => ({
         state: typed(state),
         taxRatePercent: null,
+        home: null,
         livesInNewYorkCity: null,
         start: i ? typed("2026-07-01") : null,
       })),
@@ -118,10 +127,17 @@ const CASES: Record<string, [Person, Job]> = {
     job("CA", [salary(180000), bonus, grant(200000)], {
       start: typed("2026-01-01"),
       places: [
-        { state: typed("CA"), taxRatePercent: null, livesInNewYorkCity: null, start: null },
+        {
+          state: typed("CA"),
+          taxRatePercent: null,
+          home: null,
+          livesInNewYorkCity: null,
+          start: null,
+        },
         {
           state: typed("WA"),
           taxRatePercent: null,
+          home: null,
           livesInNewYorkCity: null,
           start: typed("2026-07-01"),
         },

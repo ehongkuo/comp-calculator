@@ -13,6 +13,7 @@ const { person } = emptyRecord();
 const place = (state: string, start: string | null = null, rate: number | null = null): Place => ({
   state: typed(state),
   taxRatePercent: rate == null ? null : typed(rate),
+  home: null,
   livesInNewYorkCity: null,
   start: start ? typed(start) : null,
 });

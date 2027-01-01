@@ -3,11 +3,12 @@ import { flushSync } from "react-dom";
 import { payStore } from "../storage/usePay";
 import { AddPay } from "./AddPay";
 import { canRemove, type Form, forgetYears, has, remove, type StateAnswers } from "./answers";
+import { ABOUT, doneText, removeText } from "./editorWords";
 import { finishTyping, Questions } from "./Fields";
 import { questionsIn } from "./questions";
 import { Split } from "./Split";
 import { useAnswers } from "./useAnswers";
-import { doneText, NAMES, removeText } from "./words";
+import { NAMES } from "./words";
 import { Years } from "./Years";
 
 /** What a part of the flow is called and what it means, kept up to date as answers change. */
@@ -46,9 +47,9 @@ export function Editor(props: {
     return !wrong;
   };
 
-  const name = form && NAMES[form];
-  const title = (!isAdding && about?.title) || name?.title || name?.name;
-  const text = (!isAdding && about?.text) || name?.intro;
+  const own = form && ABOUT[form];
+  const title = (!isAdding && about?.title) || own?.title || (form && NAMES[form]);
+  const text = (!isAdding && about?.text) || own?.intro;
   return (
     <section className="editor" aria-labelledby="editor-title">
       <h2 id="editor-title" ref={props.heading} tabIndex={-1}>

@@ -1,3 +1,4 @@
+import { homeElsewhere } from "../math/fromPay";
 import type { IsoDate, Job, Place } from "../model/pay";
 import { stateName } from "./words";
 
@@ -15,7 +16,9 @@ export function movesIn({ places, start }: Job): { place: Place; name: string; d
     .flatMap(({ place, date }) => {
       const before = at;
       at = place;
-      const isSameState = place.state.value === before.state.value;
+      const isSameState =
+        place.state.value === before.state.value &&
+        homeElsewhere(place)?.state.value === homeElsewhere(before)?.state.value;
       if (!isSameState || place.taxRatePercent?.value !== before.taxRatePercent?.value)
         return [{ place, name: stateName(place.state.value), date }];
       if (isInCity(place) === isInCity(before)) return [];

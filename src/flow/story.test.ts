@@ -52,7 +52,15 @@ const job = (state: string | null, ...pay: Piece[]): Job => ({
   type: typed("offer"),
   start: null,
   places: state
-    ? [{ state: typed(state), taxRatePercent: null, livesInNewYorkCity: null, start: null }]
+    ? [
+        {
+          state: typed(state),
+          taxRatePercent: null,
+          home: null,
+          livesInNewYorkCity: null,
+          start: null,
+        },
+      ]
     : [],
   sharePrice: null,
   pay,
@@ -150,6 +158,7 @@ describe("in years with a move or an earlier job", () => {
   const place = (state: string, start: string | null = null) => ({
     state: typed(state),
     taxRatePercent: null,
+    home: null,
     livesInNewYorkCity: null,
     start: start ? typed(start) : null,
   });
@@ -191,6 +200,10 @@ describe("in years with a move or an earlier job", () => {
   test("a missing rate is asked for the state this job starts in", () => {
     const { story } = told(person, dated(place("OR"), place("TX", "2027-03-15")));
     expect(story.text).toContain("Enter Oregon’s rate");
+    // New York needs none, but the state they live in does.
+    const home = { ...place("NJ"), worksAtHome: null };
+    const elsewhere = told(person, dated({ ...place("NY"), home }));
+    expect(elsewhere.story.text).toContain("Enter New Jersey’s rate");
   });
 });
 

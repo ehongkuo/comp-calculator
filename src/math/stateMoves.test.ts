@@ -3,6 +3,7 @@ import type { Job, Person, Piece, Salary, StockGrant, Value } from "../model/pay
 import { emptyRecord } from "../model/start";
 import { calculatePay, cashFlow } from "./compensation";
 import { fromPay, fromPayTaxYear } from "./fromPay";
+import { attributeTaxes } from "./taxSources";
 import { addMonths } from "./util";
 
 // Moves between California, New York and Massachusetts, by hand. Sources are in README.md. Every number is made up.
@@ -14,6 +15,7 @@ const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
 const place = (state: string, start: string | null = null, city: boolean | null = false) => ({
   state: typed(state),
   taxRatePercent: null,
+  home: null,
   livesInNewYorkCity: city == null ? null : typed(city),
   start: start ? typed(start) : null,
 });
@@ -185,7 +187,7 @@ test("every split adds up, whatever the states", () => {
     for (const to of all)
       for (const city of [true, false]) {
         const { taxes, ...pay } = year(job([place(from, null, city), place(to, july, city)]));
-        const { sources } = cashFlow({ taxes, ...pay }).taxAttribution;
+        const { sources } = attributeTaxes({ taxes, ...pay });
         expect(sources.reduce((n, s) => n + s.total, 0)).toBeCloseTo(taxes.total, 4);
         expect(taxes.state).toBeGreaterThanOrEqual(0);
       }

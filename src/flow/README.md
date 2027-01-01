@@ -20,7 +20,8 @@ explaining it.
 | `MonthColumns.tsx`                        | The 12 months as columns, and as a table                                                      |
 | `story.ts`                                | The headline: what they'd keep of more pay, or what the last thing they added did             |
 | `layout.ts`                               | Places the parts and ribbons of the diagram                                                   |
-| `words.ts`                                | What it says: names, guesses, notes and what's missing                                        |
+| `words.ts`                                | What it says: names, guesses and what's missing                                               |
+| `notes.ts`                                | What "How we worked this out" says, loaded when it's opened                                   |
 | `explain.ts`, `useExplain.ts`             | What each part is, loaded when one is chosen or the questions load                            |
 | `MoneyFlow.tsx`                           | The whole view                                                                                |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                                |
@@ -29,7 +30,8 @@ explaining it.
 | `YearDates.tsx`                           | The real dates a year covers, any move in it, and when a stock grant ends                     |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are                    |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                          |
-| `RatesSection.tsx`                        | Loads the rates when they're opened, so the first load stays small                            |
+| `LaterSection.tsx`                        | A section whose contents load when it's opened, so the first load stays small                 |
+| `RatesSection.tsx`                        | The one with the rates                                                                        |
 | `Rates.tsx`, `rateWords.ts`               | The rates that made up each tax, with links to the official pages                             |
 | `sample.ts`                               | The made-up job shown before someone enters their own                                         |
 
@@ -46,6 +48,8 @@ explaining it.
   made-up packages.
 - **A move:** `places` on each year lists every state that taxes it. California, New York
   and Massachusetts can still tax stock after someone leaves.
+- **A home in another state** (`twoStates` on each year) isn't a move. `places` lists both states, or only the home one when
+  an agreement leaves the tax to it.
 - **When a move makes a date matter** (`datesMatter`), the bonus and stock dates we assume show with the other
   assumptions. Tapping one opens its question, and the answer decides which state taxes that pay in every year. They also
   show month by month, where they decide what a month brings.

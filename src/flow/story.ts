@@ -1,3 +1,4 @@
+import { homeElsewhere, lacksRate } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
 import {
   type Amounts,
@@ -91,9 +92,12 @@ type Said = Pick<Story, "title" | "text"> & {
 
 function tellPay({ job, year, next, missing }: Told): Said {
   const overall = `You keep ${Math.round((keptOf(year.flow) / Math.max(1, income(year.flow))) * 100)}% of your ${pool(year.flow)} overall.`;
+  const [place] = job.places;
+  const home = homeElsewhere(place);
+  const rateFor = home && lacksRate(home) ? home : place;
   const text = {
     state: "Choose your state to add its tax.",
-    rate: `Enter ${stateName(job.places[0]?.state.value ?? "")}’s rate to add its tax.`,
+    rate: `Enter ${stateName(rateFor?.state.value ?? "")}’s rate to add its tax.`,
     none: (next && nextTaxes(next)) ?? RAISE,
   }[missing ?? "none"];
   return next == null
