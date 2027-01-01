@@ -30,7 +30,7 @@
   border-bottom: 1px solid var(--color-text-quiet);
 }
 
-/* Turns solid once there's an answer to go on with. */
+/* Draws itself once there's an answer to go on with, while they're in the field. The arrow's color says so too. */
 .opening-line::after {
   position: absolute;
   inset: auto 0 -1px;
@@ -41,7 +41,7 @@
   transform-origin: 0 50%;
 }
 
-[data-ready] > .opening-line::after {
+[data-ready] > .opening-line:has(input:focus-visible)::after {
   transform: none;
 }
 
@@ -57,6 +57,12 @@
   font-weight: var(--weight-regular);
   letter-spacing: -0.02em;
   line-height: 1.2;
+}
+
+/* Their own letters look like the name, and stay as they typed them. */
+.opening [role="combobox"],
+[data-names] i {
+  text-transform: capitalize;
 }
 
 .opening-answer input {
@@ -95,7 +101,6 @@
 
 .opening-rest b {
   font-weight: inherit;
-  opacity: 0.75;
 }
 
 .opening-go {

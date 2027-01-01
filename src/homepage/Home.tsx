@@ -28,7 +28,7 @@ import {
   type StateAnswers,
 } from "./answers";
 import { aboutState, basicsIn } from "./basics";
-import { DatesRows, datesRows, MovesAfter, offers } from "./DatesAndMoves";
+import { DatesRows, datesRows, offers } from "./DatesAndMoves";
 import type { About } from "./Editor";
 import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
@@ -184,7 +184,7 @@ export function Home() {
     setIsBack(false);
     setOpen(null);
     // Some states have one more question. It waits beside the picture, with the first two.
-    setMovedOn(isOwn && !aboutState(answers.state).length);
+    setMovedOn(isOwn && !aboutState(answers).length);
   }
 
   const onView = useCallback((seen: View) => {
@@ -383,7 +383,7 @@ export function Home() {
       noValidate
       onSubmit={(e) => e.preventDefault()}
     >
-      <Questions form="basics" ask={basicsIn} asking={asking} />
+      <Questions ask={basicsIn} asking={asking} />
     </form>
   );
   const given = LISTED.filter((form) => has(form, answers));
@@ -478,7 +478,7 @@ export function Home() {
           onAdd={(form) => edit(form, "[data-add]")}
           after={
             open.form === "state" && (
-              <MovesAfter
+              <editors.MovesAfter
                 record={record}
                 onOpen={openDates}
                 onHome={answers.home ? null : () => edit("home", '[data-part="state"]')}

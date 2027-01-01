@@ -6,7 +6,7 @@ import { join } from "node:path";
 export const listControls = () => {
   const clean = (s) => (s ?? "").replace(/\s+/g, " ").trim();
   const found = [];
-  const all = "button, input, select, textarea, summary, a[href], [role=button], [role=tab], [role=switch]";
+  const all = "button, input, select, textarea, summary, a[href], [role=button], [role=tab], [role=switch], [role=option]";
   for (const e of document.querySelectorAll(all)) {
     const label = e.labels?.[0];
     const small = e.getBoundingClientRect();
@@ -21,7 +21,7 @@ export const listControls = () => {
     const isField = e.matches("input, select, textarea");
     const words = isField
       ? clean(label?.innerText) || clean(e.closest("fieldset")?.querySelector("legend")?.innerText) || e.placeholder
-      : clean(e.innerText || e.textContent);
+      : clean(e.innerText || e.textContent) || (e.querySelector("svg") ? "(a picture with no words)" : "");
     const value = e.matches("select") ? clean(e.selectedOptions[0]?.text) : e.value;
     const state = ["radio", "checkbox"].includes(e.type) ? (e.checked ? "chosen" : "not chosen") : value;
     found.push({

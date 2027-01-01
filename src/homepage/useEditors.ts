@@ -16,6 +16,8 @@ export function useEditors(isOpen: boolean) {
   const [hasFailed, setFailed] = useState(false);
   const load = useCallback(async () => {
     setFailed(false);
+    // Opening it tries again.
+    loadMonthView().catch(() => {});
     try {
       const [loaded] = await Promise.all([import("./editors"), loadExplain()]);
       ready = loaded;
@@ -26,12 +28,7 @@ export function useEditors(isOpen: boolean) {
   }, []);
   useEffect(() => {
     if (editors) return;
-    if (!isOpen)
-      return whenIdle(() => {
-        load();
-        // Opening it tries again.
-        loadMonthView().catch(() => {});
-      });
+    if (!isOpen) return whenIdle(load);
     load();
     return;
   }, [editors, isOpen, load]);

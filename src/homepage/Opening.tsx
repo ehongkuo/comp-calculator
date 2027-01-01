@@ -44,6 +44,8 @@ export function Opening({ step, salary, onSalary, onState, takesFocus }: Props) 
   );
 }
 
+/** Less than this for a year is a mistake, such as pay for an hour or a salary in thousands. */
+const LEAST = 1000;
 /** Nobody means $180 a year, so two or three digits are thousands. */
 const isShort = (text: string) => /^[2-9]\d$|^[1-9]\d\d$/.test(text);
 const withCommas = (text: string) => {
@@ -52,7 +54,7 @@ const withCommas = (text: string) => {
 };
 /** Adds the commas as they type. Anything that could be read two ways stays as they typed it. */
 function tidy(next: string, before: string): string {
-  const text = next.replace(/^\s*\$/, "");
+  const text = next.replace(/^\s*\$|\s+$/g, "");
   const k = /^(\d{1,4}(?:\.\d+)?)k$/i.exec(text.replaceAll(",", ""));
   if (k) return showNumber(Number(k[1]) * 1000);
   const count = (of: string) => of.split(",").length;
@@ -65,17 +67,27 @@ function SalaryQuestion(props: { saved: number | null; onDone: (salary: number) 
   const [hasTried, setHasTried] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   /** How many digits are before the cursor, so new commas don't move it. */
-  const cursor = useRef<number | null>(null);
+  const [cursor, setCursor] = useState<{ after: number; isPastComma: boolean } | null>(null);
+  /** What it said before a phone's keyboard began a word. Changing the text sooner would repeat it. */
+  const settled = useRef(text);
+  const settle = (typed: string, before: string) => {
+    settled.current = tidy(typed, before);
+    setText(settled.current);
+  };
   const rest = isShort(text) ? ",000" : "";
-  const error = errorIn(SALARY, text + rest);
+  const { n } = readTyped(SALARY, text + rest);
+  const error =
+    errorIn(SALARY, text + rest) ||
+    (n && n < LEAST ? "Enter the whole year, like 150,000 or 150k." : null);
   useLayoutEffect(() => {
-    if (cursor.current == null || !input.current) return;
+    const { value } = input.current ?? { value: "" };
+    if (!cursor) return;
     let at = 0;
-    for (let seen = 0; at < text.length && seen < cursor.current; at++)
-      if (text[at] !== ",") seen++;
-    cursor.current = null;
-    input.current.setSelectionRange(at, at);
-  }, [text]);
+    for (let seen = 0; at < value.length && seen < cursor.after; at++)
+      if (value[at] !== ",") seen++;
+    if (cursor.isPastComma && value[at] === ",") at++;
+    input.current?.setSelectionRange(at, at);
+  }, [cursor]);
   return (
     <BigQuestion
       label="What’s your yearly base salary?"
@@ -88,7 +100,7 @@ function SalaryQuestion(props: { saved: number | null; onDone: (salary: number) 
       onSubmit={() => {
         setHasTried(true);
         if (error) input.current?.focus();
-        else props.onDone(readTyped(SALARY, text + rest).n);
+        else props.onDone(n);
       }}
     >
       {(field) => (
@@ -104,16 +116,19 @@ function SalaryQuestion(props: { saved: number | null; onDone: (salary: number) 
             value={text}
             onChange={(e) => {
               const { value, selectionStart } = e.target;
-              const tidied = tidy(value, text);
-              cursor.current = null;
-              if (tidied !== value && tidied !== text)
-                cursor.current = /k$/i.test(value)
-                  ? tidied.length
-                  : value.slice(0, selectionStart ?? value.length).replace(/[,$\s]/g, "").length;
-              setText(tidied);
+              const { isComposing, inputType } = e.nativeEvent as InputEvent;
               setHasTried(false);
+              if (isComposing) return setText(value);
+              settle(value, inputType === "insertFromPaste" ? "" : settled.current);
+              const before = value.slice(0, selectionStart ?? value.length);
+              if (settled.current !== value)
+                setCursor({
+                  after: /k$/i.test(value) ? 99 : before.replace(/[,$\s]/g, "").length,
+                  isPastComma: inputType === "deleteContentForward",
+                });
             }}
-            onBlur={() => rest && setText(text + rest)}
+            onCompositionEnd={(e) => settle(e.currentTarget.value, settled.current)}
+            onBlur={() => rest && settle(text + rest, "")}
           />
         </>
       )}
@@ -127,7 +142,12 @@ const COMMON = ["CA", "NY", "TX", "WA", "MA"];
 
 /** The states that fit what they typed: a code, then names that start with it, then other words that do. */
 export function findStates(text: string): string[] {
-  const typed = text.trim().toLowerCase();
+  const typed = text
+    .trim()
+    .toLowerCase()
+    .replaceAll(".", "")
+    .replace(/^nyc$|^new york c.*/, "new york")
+    .replace(/^washington,? d.*/, "dc");
   if (!typed) return COMMON;
   const rank = ([code, name]: [string, string]) => {
     const words = name.toLowerCase();
@@ -150,17 +170,18 @@ function StateQuestion(props: {
   const { text, setText, onDone } = props;
   const list = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [at, setAt] = useState(0);
+  /** Nothing is chosen for them until they type, or go down the list. */
+  const [at, setAt] = useState(text.trim() ? 0 : -1);
   const [hasTried, setHasTried] = useState(false);
   const found = useMemo(() => findStates(text), [text]);
   const isTyped = text.trim() !== "";
-  const chosen = isTyped ? found[at] : undefined;
+  const chosen = found[at];
   const name = chosen ? stateName(chosen) : "";
-  const startsIt = name.toLowerCase().startsWith(text.toLowerCase());
-  const error = !isTyped
-    ? "Type a state, or pick one below."
-    : chosen
-      ? null
+  const startsIt = name.toLowerCase().startsWith(text.trim().toLowerCase());
+  const error = chosen
+    ? null
+    : !isTyped
+      ? "Type a state, or pick one below."
       : "No state matches that. Try its name or two letters, like TX.";
   return (
     <BigQuestion
@@ -186,7 +207,7 @@ function StateQuestion(props: {
                 id={`${list}-${code}`}
                 role="option"
                 tabIndex={-1}
-                aria-selected={isTyped && i === at}
+                aria-selected={i === at}
                 // The field keeps the focus.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onDone(code)}
@@ -215,20 +236,15 @@ function StateQuestion(props: {
           enterKeyHint="go"
           value={text}
           onChange={(e) => {
-            const typed = e.target.value;
-            const [first] = findStates(typed);
-            const full = first && typed.trim() ? stateName(first) : "";
-            // Their own letters take the name's capitals.
-            const fits = full.toLowerCase().startsWith(typed.toLowerCase());
-            setText(fits ? full.slice(0, typed.length) : typed);
-            setAt(0);
+            setText(e.target.value);
+            setAt(e.target.value.trim() ? 0 : -1);
             setHasTried(false);
           }}
           onKeyDown={(e) => {
             const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-            if (!move || !isTyped || !found.length) return;
+            if (!move || !found.length) return;
             e.preventDefault();
-            setAt((at + move + found.length) % found.length);
+            setAt((Math.max(at, move < 0 ? 0 : -1) + move + found.length) % found.length);
           }}
         />
       )}
@@ -275,7 +291,11 @@ function BigQuestion(props: {
           className="opening-answer"
           style={{ "--length": Math.max(4, text.length + rest.length) } as React.CSSProperties}
         >
-          <div className="opening-rest" aria-hidden="true">
+          <div
+            className="opening-rest"
+            data-names={props.below != null || undefined}
+            aria-hidden="true"
+          >
             <i>{text}</i>
             <b key={rest}>{rest}</b>
           </div>
@@ -291,10 +311,10 @@ function BigQuestion(props: {
           </svg>
         </button>
       </div>
-      {props.below}
       <p id={`${id}-say`} role="status" className={error ? "field-error" : "home-quiet"}>
         {error ?? props.hint}
       </p>
+      {props.below}
     </form>
   );
 }

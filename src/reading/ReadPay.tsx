@@ -47,10 +47,10 @@ export function ReadPay({ onAdded }: { onAdded: () => void }) {
             scrollTo({ top: 0, behavior: "instant" });
             // Without a salary and state the page still asks for them, so that's what to answer next.
             const next = isTyping || !document.querySelector("[data-own]");
-            const field = document.querySelector<HTMLElement>(
-              ".opening input, .basics input, [data-edit=salary]",
-            );
-            if (next) field?.focus();
+            const place = next
+              ? ".opening input, .basics input, [data-edit=salary]"
+              : "#money-flow-title";
+            document.querySelector<HTMLElement>(place)?.focus({ preventScroll: true });
           }}
         />
       )}

@@ -56,7 +56,20 @@ test("commas don't move the cursor while a salary is corrected", async ({ page }
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("8");
-  await expect(salaryQuestion(page)).toHaveValue(/^180,000$|^810,000$/);
+  await expect(salaryQuestion(page)).toHaveValue("180,000");
+  const cursor = () => salaryQuestion(page).evaluate((e) => (e as HTMLInputElement).selectionStart);
+  // Across the comma, which stays.
+  await page.keyboard.press("End");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect(salaryQuestion(page)).toHaveValue("180,000");
+  expect(await cursor()).toBe(3);
+  await page.keyboard.press("Delete");
+  expect(await cursor()).toBe(4);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(salaryQuestion(page)).toHaveValue("18,000");
+  expect(await cursor()).toBe(2);
 });
 
 test("a salary it can't use says how to fix it, and waits until they go on", async ({ page }) => {
@@ -67,6 +80,9 @@ test("a salary it can't use says how to fix it, and waits until they go on", asy
     ["0", "Enter a yearly salary above $0."],
     ["lots", "Enter a number, like 150,000 or 150k."],
     ["180.000,50", "Enter a number, like 150,000 or 150k."],
+    ["12", "Enter the whole year, like 150,000 or 150k."],
+    ["95.5", "Enter the whole year, like 150,000 or 150k."],
+    ["180.", "Enter the whole year, like 150,000 or 150k."],
   ] as const) {
     await salaryQuestion(page).fill(typed);
     await expect(say, "not while typing").toHaveText("What you type stays in this browser.");
@@ -88,6 +104,11 @@ test("a state is found by its code, or the start of a word in its name", async (
     ["york", "New York"],
     ["dc", "District of Columbia"],
     ["new j", "New Jersey"],
+    ["California ", "California"],
+    ["NYC", "New York"],
+    ["new york city", "New York"],
+    ["D.C.", "District of Columbia"],
+    ["Washington, DC", "District of Columbia"],
   ] as const) {
     await stateQuestion(page).fill(typed);
     await expect(page.getByRole("option").first()).toHaveText(state);
@@ -111,6 +132,83 @@ test("the arrow keys choose between states that fit", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator(".money-flow")).toBeVisible();
   expect(await page.locator(".answers, .basics").first().innerHTML()).toContain(second);
+});
+
+test("the arrow keys reach the states shown before anything is typed", async ({ page }) => {
+  await goToState(page);
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(option(page, "California")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(option(page, "Massachusetts")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(answers(page).nth(1)).toContainText("Massachusetts");
+});
+
+test("keyboards that build up a word, as on Android, don't repeat it", async ({ page }) => {
+  await page.goto("/");
+  await expect(salaryQuestion(page)).toBeFocused();
+  const keyboard = await page.context().newCDPSession(page);
+  const compose = async (word: string) => {
+    for (let i = 1; i <= word.length; i++)
+      await keyboard.send("Input.imeSetComposition", {
+        text: word.slice(0, i),
+        selectionStart: i,
+        selectionEnd: i,
+      });
+    await keyboard.send("Input.insertText", { text: word });
+  };
+  await compose("150000");
+  await expect(salaryQuestion(page)).toHaveValue("150,000");
+  await page.keyboard.press("Enter");
+  await expect(stateQuestion(page)).toBeFocused();
+  await compose("new yo");
+  await expect(stateQuestion(page)).toHaveValue("new yo");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("State you work in")).toHaveValue("NY");
+});
+
+test("the line shows the focus, with and without an answer", async ({ page }) => {
+  await page.goto("/");
+  await expect(salaryQuestion(page)).toBeFocused();
+  const look = () =>
+    page.locator(".opening-line").evaluate((line) => {
+      for (const motion of document.getAnimations()) motion.finish();
+      const after = getComputedStyle(line, "::after");
+      return `${getComputedStyle(line).borderBottomColor} ${after.transform}`;
+    });
+  for (const typed of ["", "150,000"]) {
+    await salaryQuestion(page).fill(typed);
+    const focused = await look();
+    await salaryQuestion(page).blur();
+    expect(await look(), typed).not.toBe(focused);
+  }
+});
+
+test("an error shows above a phone's keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 400 });
+  await goToState(page);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Type a state, or pick one below.")).toBeInViewport({ ratio: 1 });
+});
+
+test("half an answer saved before only leads to the other question", async ({ page }) => {
+  await page.goto("/");
+  await begin(page);
+  const both = JSON.parse((await saved(page)) ?? "");
+  for (const missing of ["pay", "places"] as const) {
+    const half = structuredClone(both);
+    half.jobs[0][missing] = [];
+    await page.evaluate(
+      (text) => localStorage.setItem("comp-calculator", text),
+      JSON.stringify(half),
+    );
+    await page.reload();
+    await expect(missing === "pay" ? salaryQuestion(page) : stateQuestion(page)).toBeFocused();
+    await page.keyboard.type(missing === "pay" ? "150" : "ca");
+    await page.keyboard.press("Enter");
+    await expect(answers(page)).toHaveText([/Salary.*150,000/, /State.*California/]);
+  }
 });
 
 test("a state it doesn't know says how to fix it", async ({ page }) => {

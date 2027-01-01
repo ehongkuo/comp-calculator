@@ -50,7 +50,7 @@ all four. The first run of each shared the same five visits to the current app, 
 | Planted problems, first run | 73 | 60 | 13 |
 | Planted problems, second run | 74 | 60 | 14 |
 
-The planted copy has a vague heading, an unlabeled sample, jargon on the buttons and the result below the first screen.
+The planted copy had a vague heading, an unlabeled sample (now unclear opening questions), jargon on the buttons and the result below the first screen.
 Its math is the same.
 
 **One small problem,** in a separate check on `b12b385` with two judges. The copy only hid the "What else do you get?"

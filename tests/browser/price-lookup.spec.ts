@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { type Answer, COMPANIES, PRICE } from "../../src/lookup/server";
+import { begin } from "./begin";
 
 // Looking up a share price, in the unbuilt app with a made-up key. These tests answer every lookup themselves, so nothing
 // reaches Twelve Data. Every company and number is made up.
@@ -36,8 +37,7 @@ const service = async (page: Page, replies: { companies?: Reply; price?: Reply }
 /** A salary, a state and 1,000 shares at $50, with the questions about the price open. */
 const withShares = async (page: Page) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await button(page, "Add stock").click();
   await page.getByRole("radio", { name: "Shares", exact: true }).check({ force: true });
   await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("1000");
@@ -231,7 +231,7 @@ test("the search takes the price's place, and Done brings back a price that's mi
 
 test("clearing their data forgets the company, even once the key is gone", async ({ page }) => {
   await page.goto("http://127.0.0.1:4318/");
-  await page.getByLabel("Yearly salary").fill("150000");
+  await begin(page);
   await page.evaluate(() => localStorage.setItem("comp-calculator-company", "{}"));
   await button(page, "Clear my data").click();
   await button(page, "Yes, clear it").click();

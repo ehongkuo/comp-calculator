@@ -18,6 +18,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `AddPay.tsx`               | Other pay to add, inside an open group of questions                                   |
 | `Fields.tsx`               | Draws a question as a number, a choice or a state                                     |
 | `Split.tsx`                | Each year's percent of a stock grant                                                  |
+| `Waits.tsx`                | Stands in for a question that waits its turn                                          |
 | `Years.tsx`                | A label that ends in a box for the number of years                                    |
 | `basics.ts`                | Salary, state, and what a state adds                                                  |
 | `questions.ts`             | Every other question's words and limits, and which ones each group asks               |
@@ -36,6 +37,7 @@ Dates and moves have their own files, since their answers depend on each other:
 | File                | Does                                                                    |
 | ------------------- | ----------------------------------------------------------------------- |
 | `DatesAndMoves.tsx` | What to list behind "More", and the rows in the list of answers         |
+| `MovesAfter.tsx`    | Any moves, and a way to add one, below the question about the state     |
 | `DatesEditor.tsx`   | The questions for a start date, one move, or pay from an earlier job    |
 | `DateFields.tsx`    | Draws a date, a typed number or a state, with its mistake beside it     |
 | `readDates.ts`      | Reads them from the saved record                                        |
@@ -49,8 +51,8 @@ Dates and moves have their own files, since their answers depend on each other:
   starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx`, `Years.tsx` or an editor, except as a type.
 - **Nothing shows before both opening questions are answered:** no made-up numbers, and no picture of half an answer.
   Each answer is saved when they go on, so a refresh brings back the question they were on.
-- **The opening fills in only what can't be read two ways.** "180" and "180k" are $180,000, and a state needs its code or
-  the start of a word in its name. What it fills in shows in gray until they go on.
+- **The opening shows what it fills in, in gray, before they go on.** "180" and "180k" are $180,000. A state needs its code
+  or the start of a word in its name, and the first that fits is filled in. Less than $1,000 a year gets an error.
 - **A state with one more question** asks it beside the picture, with the first two answers still open. Until we have its
   rate, the picture leaves state tax out and says so.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.

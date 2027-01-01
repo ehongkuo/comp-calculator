@@ -353,8 +353,8 @@ test("the whole path works by keyboard", async ({ page }) => {
           // Past the end of the page, Tab starts over from nowhere.
           e === document.body ||
             boxes.some((b) => getComputedStyle(b).outlineStyle === "solid") ||
-            // The line under an opening answer shows it instead.
-            e.closest(".opening-line") != null,
+            // The line under an opening answer shows it instead (opening.spec.ts).
+            e.matches(".opening-line input"),
         ] as const;
       });
       expect(ring, `focus shows on ${text}`).toBe(true);
