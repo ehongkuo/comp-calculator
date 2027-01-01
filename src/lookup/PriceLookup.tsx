@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Field } from "../homepage/Fields";
 import { type Remembered, recallCompany, rememberCompany } from "../storage/company";
@@ -54,17 +54,30 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
   // Closing the questions calls off a lookup that's still on its way.
   useEffect(() => () => asking.current?.abort(), []);
 
+  /** Calls off whatever was asked, and clears what was said and found. */
+  const reset = useCallback(() => {
+    asking.current?.abort();
+    setBusy(false);
+    setSaid("");
+    setCompanies([]);
+  }, []);
   // A button that checks the answers, such as Done, needs the price back in sight to point out what's wrong with it.
+  // A price on its way for a company they picked still comes.
+  const isPicked = isBusy && companies.length > 0;
   useEffect(() => {
     const editor = lookup.current?.closest(".editor");
     if (!isOpen || !editor) return;
     const onClick = ({ target }: Event) => {
       const isOther = target instanceof Element && !lookup.current?.contains(target);
-      if (isOther && target.closest("button")) flushSync(() => setOpen(false));
+      if (!isOther || !target.closest("button")) return;
+      flushSync(() => {
+        if (!isPicked) reset();
+        setOpen(false);
+      });
     };
     editor.addEventListener("click", onClick, true);
     return () => editor.removeEventListener("click", onClick, true);
-  }, [isOpen]);
+  }, [isOpen, isPicked, reset]);
 
   /** The question above, which starts over with each price filled in. */
   const question = () => lookup.current?.previousElementSibling;
@@ -132,17 +145,12 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
     if (wasInQuestion) question()?.querySelector("input")?.focus();
   };
   const open = () => {
-    asking.current?.abort();
-    setBusy(false);
-    setSaid("");
+    reset();
     flushSync(() => setOpen(true));
     input.current?.focus();
   };
   const typeInstead = () => {
-    asking.current?.abort();
-    setBusy(false);
-    setSaid("");
-    setCompanies([]);
+    reset();
     flushSync(() => setOpen(false));
     question()?.querySelector("input")?.focus();
   };

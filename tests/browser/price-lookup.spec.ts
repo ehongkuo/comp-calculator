@@ -220,9 +220,22 @@ test("the search takes the price's place, and Done brings back a price that's mi
   await price(page).fill("");
   await button(page, "Look up the price").click();
   await expect(price(page)).toBeHidden();
+  await page.keyboard.type("example");
+  await page.keyboard.press("Enter");
+  await expect(status(page)).toHaveText("2 matches. Pick one.");
   await button(page, "Done with stock").click();
+  await expect(status(page)).toHaveText("");
   await expect(price(page)).toBeFocused();
   await expect(page.getByText("Enter a share price, like 50.")).toBeVisible();
+});
+
+test("clearing their data forgets the company, even once the key is gone", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4318/");
+  await page.getByLabel("Yearly salary").fill("150000");
+  await page.evaluate(() => localStorage.setItem("comp-calculator-company", "{}"));
+  await button(page, "Clear my data").click();
+  await button(page, "Yes, clear it").click();
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
 test("the dev server answers its own page and no other site", async ({ request }) => {
