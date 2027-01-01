@@ -7,7 +7,7 @@ import { finishTyping, Questions } from "./Fields";
 import { questionsIn } from "./questions";
 import { Split } from "./Split";
 import { useAnswers } from "./useAnswers";
-import { NAMES, removeText } from "./words";
+import { doneText, NAMES, removeText } from "./words";
 import { Years } from "./Years";
 
 /** What a part of the flow is called and what it means, kept up to date as answers change. */
@@ -75,7 +75,7 @@ export function Editor(props: {
         )}
         <div className="editor-actions">
           <button type="submit" className="home-main">
-            Done
+            {doneText(form)}
           </button>
           {isAdding && form && !has(form, saved) && (
             <button

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { emptyRecord } from "../model/start";
 import { type Answers, read } from "./answers";
-import { askFor, backToGrant, type Next, nextQuestion } from "./next";
+import { alsoOffered, askFor, backToGrant, type Next, nextQuestion } from "./next";
 
 // Every number here is made up.
 const answers = (some: Partial<Answers>): Answers => ({ ...read(emptyRecord()), ...some });
@@ -56,4 +56,29 @@ test("someone whose share price moved is asked about it moving back first", () =
 test("someone without stock isn't asked again, or asked about its price", () => {
   expect(ask(paid, "stock")).toBe("bonus");
   expect(ask({ ...paid, bonus: 10 }, "stock")).toBe("k401");
+});
+
+test("the next two kinds of pay show beside the suggestion, in the same order", () => {
+  const beside = (some: Partial<Answers>, ...tried: Next[]) => {
+    const [a, all] = [answers(some), new Set(tried)];
+    return alsoOffered(a, all, nextQuestion(a, all), 2);
+  };
+  expect(beside(stock)).toEqual({
+    shown: ["bonus", "k401"],
+    rest: ["signOn", "hsa", "stockPlan"],
+  });
+  expect(beside(stock, "price").shown).toEqual(["k401", "signOn"]);
+  expect(beside({ ...stock, bonus: 10, k401: 8 })).toEqual({
+    shown: ["signOn", "hsa"],
+    rest: ["match", "stockPlan"],
+  });
+  // Stock they said they don't get goes last, behind the button.
+  expect(beside(paid, "stock")).toEqual({
+    shown: ["k401", "signOn"],
+    rest: ["hsa", "stockPlan", "stock"],
+  });
+  const all = { ...stock, bonus: 10, k401: 8, signOn: 20000, hsa: 3000, match: 50, matchLimit: 6 };
+  expect(beside({ ...all, plan: 10 }, "price")).toEqual({ shown: [], rest: [] });
+  expect(alsoOffered(answers(stock), new Set(), "price", 0).shown).toEqual([]);
+  expect(alsoOffered(answers(stock), new Set(), "price", 1).shown).toEqual(["bonus"]);
 });

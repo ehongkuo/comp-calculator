@@ -49,6 +49,27 @@ export const NAMES: Record<Form, { name: string; title?: string; intro?: string 
 export const removeText = (form: Form) =>
   `Remove ${{ bonus: "bonus", stock: "stock", signOn: "sign-on cash", stockPlan: "stock plan", spending: "spending" }[form as string] ?? NAMES[form].name}`;
 
+/** Finishes one group of questions, and says which, so it doesn't sound like the end of everything. */
+export const doneText = (form: Form | null) => (form ? `Done with ${DONE_WITH[form]}` : "Close");
+const DONE_WITH: Record<Form, string> = {
+  salary: "salary",
+  state: "state",
+  bonus: "bonus",
+  stock: "stock",
+  stockDates: "stock dates",
+  signOn: "sign-on",
+  k401: "401(k)",
+  match: "match",
+  stockPlan: "stock plan",
+  hsa: "HSA",
+  prices: "share price",
+  sales: "new shares",
+  spending: "spending",
+  filing: "filing",
+  age: "age",
+  shortfall: "savings",
+};
+
 /** The questions behind each part of the flow. Null when nothing there can be changed. */
 export const BEHIND: Record<PartId, Form | null> = {
   salary: "salary",

@@ -160,6 +160,29 @@ Massachusetts, losses on shares don't lower the tax on pay.
   leave doesn't.
 - **After the law runs out,** New York's brackets stay the same. Massachusetts' threshold grows from 2027.
 
+## States with a typed rate
+
+The typed rate applies to pay after 401(k), HSA and benefit money, except where a state taxes that money going in. Pages
+opened December 31, 2026.
+
+| State        | Taxes going in           | Leaves out   | Source                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New Jersey   | HSA money                | 401(k) money | [TB-39(R)](https://www.nj.gov/treasury/taxation/pdf/pubs/tb/tb39r.pdf): pay given up for a cafeteria plan is taxed, and 401(k) money isn't. [NJ-WT](https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf) lists what's left out, and HSAs aren't on it. A [2026 bill](https://pub.njleg.gov/Bills/2026/A3000/2634_I1.HTM) would change that, so check it each year |
+| Pennsylvania | Traditional 401(k) money | HSA money    | Income tax guide: [401(k)](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/gross-compensation.html), [HSA](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/deductions-and-credits.html)                                                                                                 |
+
+**How the others were checked:** the Federation of Tax Administrators lists
+[where each state's tax starts](https://taxadmin.org/wp-content/uploads/resources/tax_rates/stg_pts.pdf) (January 2023).
+All but five of these states start from federal income, which already leaves out both. The five are New Jersey, Pennsylvania,
+Alabama, Arkansas and Mississippi. The last three let people deduct HSA money
+([Alabama](https://law.justia.com/codes/alabama/title-40/chapter-18/article-1/section-40-18-15-6/),
+[Arkansas](https://www.dfa.arkansas.gov/wp-content/uploads/2025_AR1000F_and_AR1000NR_Instructions.pdf),
+[Mississippi](https://www.dor.ms.gov/sites/default/files/tax-forms/individual/80100241.pdf)). Alabama has left out 401(k)
+money [since 1985](https://www.revenue.alabama.gov/wp-content/uploads/2026/01/25f40bk.pdf). We found nothing official that
+says Arkansas or Mississippi tax it, and didn't read every other state's own list of additions.
+
+**Not counted:** New Jersey also taxes health insurance paid for by giving up pay. Money an employer
+puts in an HSA may be taxed there too. The page doesn't ask about either.
+
 ## What's withheld, month by month
 
 `months` has each month's pay, what the employer withholds, and `bankCash`, the money that reaches the bank.
@@ -192,8 +215,12 @@ York's tax on it is $1,479 and Massachusetts' is $1,212.50, so Massachusetts tak
 What we assumed, where the rules leave room or we don't ask:
 
 - **Time is counted in months, not workdays.** The month of a move is split by its days.
+- **Which side of a move stock is on** goes by the day it vests, even when a year of the job counts it at the end of that
+  month. On the day of the move itself, it comes first.
 - **Stock** is earned evenly from its grant to its vest, and a **stock plan discount** over the offering.
 - **A bonus** is earned over the 12 months before it's paid. With no month given, that's March.
+- **Dates we assumed** for stock and bonuses are listed as guesses in the year of a move, and after leaving California, New
+  York or Massachusetts for as long as they change how much of it was earned there.
 - **Sign-on cash** is earned from the first day to each payment, since it usually has to be paid back by someone who
   leaves early. California treats one that never has to be paid back differently.
 - **Moving cash** is treated like sign-on cash, because one-time cash doesn't say which it is. California doesn't tax

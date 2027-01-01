@@ -233,6 +233,33 @@ describe("a move partway through a month splits it by days", () => {
       }
     }
   });
+  // California taxes everything that arrives while someone lives there, and after they leave, the part of stock earned
+  // there: FTB Publication 1100 and the 540NR instructions, linked in README.md.
+  test("stock that arrives the day after a move is taxed by the new state, in later years too", () => {
+    const late = { ...stock, vesting: typed([{ monthsAfterStart: 15, percent: 100 }]) };
+    const taxIn = (move: string) =>
+      year(job([place("FL"), place("CA", move)], [salary, late]), person, 2).taxes.state;
+    // It vests on April 1, 2027. After a move on March 31, 9 months and 1 of March's 31 days of salary are paid in
+    // California, 135,483.87, and so is all of the stock.
+    near(taxIn("2027-03-31"), (california * (135483.87 + 50000)) / 230000);
+    // After a move on April 1, the stock comes first, so California has only the 9 months of salary, 135,000.
+    near(taxIn("2027-04-01"), (california * 135000) / 230000);
+  });
+  test("a grant that starts partway through a month vests on its own day", () => {
+    // From January 16, 2026, it all vests on January 16, 2027, in the second year.
+    const own = { ...stock, start: typed("2026-01-16") };
+    const taxIn = (...places: Job["places"]) =>
+      year(job(places, [salary, own]), person, 2).taxes.state;
+    // Before a move on January 21, so California has only salary: 11 months and 11 of 31 days, 170,322.58.
+    near(taxIn(place("TX"), place("CA", "2027-01-21")), (california * 170322.58) / 230000);
+    // After a move on January 11, so it has the stock too, with 11 months and 21 of 31 days of salary, 175,161.29.
+    near(
+      taxIn(place("TX"), place("CA", "2027-01-11")),
+      (california * (175161.29 + 50000)) / 230000,
+    );
+    // Leaving on July 1, 2026, 5 months and 16 of 31 days of the 12 were in California: 45.97% of it, 22,983.87.
+    near(taxIn(place("CA"), place("TX", july)), (california * 22983.87) / 230000);
+  });
   test("a job that starts on January 1 owes the same as its calendar year", () => {
     for (const [from, to] of [
       ["TX", "NY"],

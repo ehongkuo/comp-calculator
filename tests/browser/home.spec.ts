@@ -7,6 +7,11 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 const flow = (page: Page) => page.getByRole("group", { name: "Where the money goes" });
 const part = (page: Page, name: string) => flow(page).getByRole("button", { name });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Shows what else could be added. It says "Add something else" when there's no pay left above it. */
+const more = (page: Page) => page.locator("[data-more]");
+/** Finishes the open group of questions, as in "Done with stock". */
+const doneButton = (page: Page) =>
+  page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const editor = (page: Page) => page.locator(".editor");
 const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: a \$180,000 job/ });
 const title = (page: Page) =>
@@ -25,21 +30,18 @@ const start = async (page: Page, salary = "150000", state = "CA") => {
   await page.getByLabel("Yearly salary").fill(salary);
   await page.getByLabel("State you work in").selectOption(state);
 };
-/** Opens the questions for a kind of pay: the one suggested, or one from the list behind "Add something else". */
+/** The button that adds a kind of pay: one of those on screen, or one behind "More". */
 const offer = async (page: Page, name: string) => {
-  const suggested = page
-    .locator(".next")
-    .getByRole("button", { name: `Add ${name.toLowerCase()}` });
-  if (await suggested.count()) return suggested;
-  const more = button(page, "Add something else");
-  if (await more.count()) await more.click();
-  return page.locator(".next").getByRole("button", { name, exact: true });
+  const label = new RegExp(`^Add ${name.replace(/[()]/g, "\\$&")}$`, "i");
+  const wanted = page.locator(".next").getByRole("button", { name: label });
+  if (!(await wanted.count())) await more(page).click();
+  return wanted;
 };
 const open = async (page: Page, name: string) => (await offer(page, name)).click();
 const add = async (page: Page, piece: string, label: string, amount: string) => {
   await open(page, piece);
   await page.getByLabel(label, { exact: true }).fill(amount);
-  await button(page, "Done").click();
+  await doneButton(page).click();
 };
 const STOCK = "Stock grant, total over 4 years";
 
@@ -155,7 +157,7 @@ test("from arriving to a full job in 10 interactions, counting every tap", async
   await did(page.getByLabel("Share of salary you put in").fill("8"));
   await picture(page, "3-adding-401k");
   await expectSound(page);
-  await did(button(page, "Done").click());
+  await did(doneButton(page).click());
   expect(count).toBeLessThanOrEqual(10);
 
   await expect(editor(page)).toHaveCount(0);
@@ -170,6 +172,41 @@ test("from arriving to a full job in 10 interactions, counting every tap", async
   await expect(sample(page)).toHaveCount(0);
   await expect(page.locator(".answers")).toContainText("$240,000");
   await expect(page.locator(".answers")).toContainText("12%");
+});
+
+test("after finishing a section, the next kinds of pay are there without another tap", async ({
+  page,
+}) => {
+  await start(page);
+  const next = page.getByRole("region", { name: "What to look at next" });
+  await expect(next.getByRole("button")).toHaveText(["Add stock", "Add something else"]);
+  await button(page, "Add stock").click();
+  await page.getByLabel(STOCK, { exact: true }).fill("200000");
+  await button(page, "Done with stock").click();
+  await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "Bonus", "401(k)", "More"]);
+  await expectSound(page);
+
+  // Backing out goes back to the button, and "More" adds the rest after it.
+  await button(page, "Add bonus").click();
+  await button(page, "Cancel").click();
+  await expect(button(page, "Add bonus")).toBeFocused();
+  await button(page, "More to add").click();
+  await expect(button(page, "Add sign-on cash")).toBeFocused();
+  await expect(next.getByRole("button")).toHaveText([
+    "Try 30% lower",
+    "Bonus",
+    "401(k)",
+    "Sign-on",
+    "HSA",
+    "Stock purchase plan",
+    "Start date",
+    "A move to another state",
+    "Pay from an earlier job",
+  ]);
+  await picture(page, "more-to-add");
+  await expectSound(page);
+  await add(page, "Bonus", "Yearly bonus", "10");
+  await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "401(k)", "Sign-on", "More"]);
 });
 
 test("a state chosen first waits for the salary", async ({ page }) => {
@@ -217,7 +254,7 @@ test.describe("changing answers", () => {
     await page.getByLabel("Yearly bonus", { exact: true }).fill("24000");
     await expect(part(page, "Bonus")).toContainText("$2,000");
     await expect(editor(page)).toContainText("$2,000 a month");
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await expect(part(page, "Bonus")).toBeFocused();
     expect(await part(page, "Stock vesting").textContent()).toBe(stock);
   });
@@ -257,7 +294,7 @@ test.describe("changing answers", () => {
     await filing.click();
     await page.getByRole("radio", { name: "Married, filing together" }).click();
     await expect(filing).toHaveCount(0);
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await expect(page.locator(".answers")).toContainText("Married, together");
     // The tax rules can't be changed, so they open the explanation.
     await guesses.getByRole("button", { name: /2027/ }).click();
@@ -273,11 +310,11 @@ test.describe("changing answers", () => {
     await page.getByLabel(STOCK, { exact: true }).fill("4000");
     await expectSound(page);
     expect(await part(page, "Stock vesting").textContent()).toBe(before);
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await expect(page.getByLabel("Share price today")).toBeFocused();
     await expect(page.getByText("Enter a share price, like 50.")).toBeVisible();
     await page.getByLabel("Share price today").fill("90");
-    await button(page, "Done").click();
+    await doneButton(page).click();
     // 4,000 shares at $90 is $360,000, a quarter of it in year 1.
     await expect(part(page, "Stock vesting")).toContainText("$7,500");
     await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$90");
@@ -289,7 +326,7 @@ test.describe("changing answers", () => {
     await page.locator('[data-topic="prices"]').click();
     await page.getByLabel("Share price today").fill("75");
     await page.getByLabel("Share price when it was granted").fill("50");
-    await button(page, "Done").click();
+    await doneButton(page).click();
     // $60,000 a year at grant, worth half as much again.
     await expect(part(page, "Stock vesting")).toContainText("$7,500");
   });
@@ -356,7 +393,7 @@ test("the whole path works by keyboard", async ({ page }) => {
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("radio", { name: "More up front" })).toBeChecked();
-  await tabTo("Done");
+  await tabTo("Done with stock");
   await page.keyboard.press("Enter");
   await expect(editor(page)).toHaveCount(0);
   await expect(part(page, "Stock vesting")).toBeVisible();
@@ -377,7 +414,7 @@ test("mistakes are explained beside the field, once typing is finished", async (
   const bonus = page.getByLabel("Yearly bonus", { exact: true });
   await bonus.fill("abc");
   await expect(bonus).toHaveAttribute("aria-invalid", "false");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(bonus).toBeFocused();
   await expect(bonus).toHaveAttribute("aria-invalid", "true");
   await expect(bonus).toHaveAccessibleDescription("Enter a number, like 10.");
@@ -387,7 +424,7 @@ test("mistakes are explained beside the field, once typing is finished", async (
   await bonus.blur();
   await expect(page.getByText("Enter 500% or less, or switch to $ for dollars.")).toBeVisible();
   await bonus.fill("10");
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(part(page, "Bonus")).toContainText("$1,250");
 });
 
@@ -453,7 +490,7 @@ test.describe("hard cases", () => {
     await start(page);
     await part(page, "State income tax").click();
     await page.getByLabel("State you work in").selectOption("OR");
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await expect(page.getByLabel("Your state income tax rate")).toBeFocused();
     await expectSound(page);
     await page.keyboard.press("Escape");
@@ -471,20 +508,20 @@ test.describe("hard cases", () => {
     await page.getByLabel("How much your employer adds").fill("50");
     await page.getByLabel("Up to how much of your salary", { exact: true }).fill("6");
     await expectSound(page);
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await open(page, "Stock purchase plan");
     await page.getByLabel("Share of salary you put in").fill("10");
     await page.getByRole("radio", { name: "Kept" }).check();
     await expectSound(page);
-    await button(page, "Done").click();
+    await doneButton(page).click();
     await add(page, "HSA", "What you put in, per year", "4000");
     await part(page, "Take-home cash").click();
     await page.getByLabel("Monthly spending").fill("5000");
-    await button(page, "Done").click();
+    await doneButton(page).click();
     // No pay is left to add, only dates and moves.
     const next = page.getByRole("region", { name: "What to look at next" });
     await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "Add something else"]);
-    await button(page, "Add something else").click();
+    await more(page).click();
     await expect(next.getByRole("button")).toHaveText([
       "Try 30% lower",
       "Start date",

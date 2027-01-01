@@ -1,17 +1,19 @@
 import { useState } from "react";
-import { type Answers, type Form, offered } from "./answers";
+import type { Answers, Form } from "./answers";
 import type { offers } from "./DatesAndMoves";
-import { askFor, type Next, nextQuestion } from "./next";
+import { alsoOffered, askFor, type Next, nextQuestion } from "./next";
 import type { DatesForm } from "./readDates";
 import { NAMES } from "./words";
 
-/** One suggested question. Everything else they could add waits behind a button. */
+/** One suggested question, and the next few kinds of pay to add. The less common ones wait behind a button. */
 export function NextQuestion(props: {
   answers: Answers;
   tried: ReadonlySet<Next>;
   canGoBack: boolean;
   /** There's a lot on screen already, so only the question. What it's about is said once they open it. */
   isBrief: boolean;
+  /** How many other kinds of pay there's room to show. The rest wait behind the button. */
+  room: number;
   onAdd: (form: Form) => void;
   /** Dates and moves they could add. Never suggested, only listed. */
   dates: ReturnType<typeof offers>;
@@ -23,21 +25,25 @@ export function NextQuestion(props: {
   const [isOpen, setOpen] = useState(false);
   const next = nextQuestion(answers, tried, props.canGoBack);
   const ask = next && askFor(next, answers);
+  const { shown, rest } = alsoOffered(answers, tried, next, props.room);
+  const adding = (form: Form & Next) => ({
+    name: form === "signOn" ? "Sign-on" : NAMES[form].name,
+    label: askFor(form, answers).button,
+    mark: { "data-add": form },
+    open: () => onAdd(form),
+  });
+  const first = shown.map(adding);
   const others = [
-    ...offered(answers)
-      .filter((form) => form !== next)
-      .map((form) => ({
-        name: NAMES[form].name,
-        mark: { "data-add": form },
-        open: () => onAdd(form),
-      })),
+    ...rest.map(adding),
     ...dates.map(({ name, form }) => ({
       name,
+      label: undefined,
       mark: { "data-dates-add": form.kind },
       open: () => onDates(form, `[data-dates-add="${form.kind}"]`),
     })),
   ];
-  if (!next && !others.length) return null;
+  const listed = isOpen ? [...first, ...others] : first;
+  if (!next && !first.length && !others.length) return null;
   return (
     <section className="next" aria-label="What to look at next">
       {next && ask && (
@@ -56,29 +62,34 @@ export function NextQuestion(props: {
           </button>
         </>
       )}
-      {others.length > 0 && !isOpen && (
-        <button type="button" className="home-link" data-more onClick={() => setOpen(true)}>
-          Add something else
-        </button>
-      )}
-      {isOpen && others.length > 0 && (
-        <ul>
-          {others.map(({ name, mark, open }, i) => (
-            <li key={name}>
-              <button
-                type="button"
-                className="home-link"
-                {...mark}
-                // The button they pressed is gone, so focus moves to the first thing it showed.
-                ref={i === 0 ? focusOnce : undefined}
-                onClick={open}
-              >
-                {name}
-              </button>
-            </li>
+      <div className="add-pay">
+        <div>
+          {listed.map(({ name, label, mark, open }, i) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={label}
+              {...mark}
+              // The button they pressed is gone, so focus moves to the first thing it showed.
+              ref={isOpen && i === first.length ? focusOnce : undefined}
+              onClick={open}
+            >
+              {name}
+            </button>
           ))}
-        </ul>
-      )}
+          {others.length > 0 && !isOpen && (
+            <button
+              type="button"
+              className="home-link"
+              data-more
+              aria-label={first.length ? "More to add" : undefined}
+              onClick={() => setOpen(true)}
+            >
+              {first.length ? "More" : "Add something else"}
+            </button>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

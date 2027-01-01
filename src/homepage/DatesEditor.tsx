@@ -212,7 +212,13 @@ export function DatesEditor(props: {
         {ids.map(ask)}
         <div className="editor-actions">
           <button type="submit" className="home-main">
-            Done
+            {
+              {
+                start: "Done with start date",
+                move: "Done with move",
+                earlier: "Done with earlier job",
+              }[form.kind]
+            }
           </button>
           {canRemoveDates(record, form) ? (
             <button
