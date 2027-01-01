@@ -24,7 +24,7 @@ const salary = (yearly: number, start: string | null = null): Piece => ({
 const grant = (amount: number, vesting: Step[], start: string | null = null): Piece => ({
   kind: "stockGrant",
   everyMonths: null,
-  firstYearWaits: null,
+  cliffMonths: null,
   id: "grant",
   total: typed({ unit: "dollars", amount }),
   grantPrice: typed(50),
@@ -210,7 +210,7 @@ describe("packages from the data model", () => {
     const shares: Piece = {
       kind: "stockGrant",
       everyMonths: null,
-      firstYearWaits: null,
+      cliffMonths: null,
       id: "shares",
       total: typed({ unit: "shares", amount: 1800 }),
       grantPrice: null,

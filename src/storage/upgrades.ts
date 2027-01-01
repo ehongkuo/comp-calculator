@@ -1,5 +1,5 @@
 /** The version we save now. Raise it with every change to the shapes in src/model/pay.ts. */
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Turns a saved record from one version into the next. */
 export type Upgrade = (older: Record<string, unknown>) => Record<string, unknown>;
@@ -47,6 +47,22 @@ export const UPGRADES: Record<number, Upgrade> = {
       pay: each(job.pay, (piece) =>
         piece.kind === "stockGrant" ? { everyMonths: null, firstYearWaits: null, ...piece } : piece,
       ),
+    })),
+  }),
+  // Whether a grant's first year waits became how long it waits. Waiting meant until the year ended, so 12 months.
+  6: (older) => ({
+    ...older,
+    jobs: each(older.jobs, (job) => ({
+      ...job,
+      pay: each(job.pay, (piece) => {
+        if (piece.kind !== "stockGrant") return piece;
+        const { firstYearWaits, ...grant } = piece;
+        const cliffMonths = inside(firstYearWaits, (waits) => ({
+          ...waits,
+          value: waits.value === true ? 12 : waits.value === false ? 0 : waits.value,
+        }));
+        return { ...grant, cliffMonths };
+      }),
     })),
   }),
 };

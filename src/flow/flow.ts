@@ -119,7 +119,7 @@ export type Year = {
    * Our guess at when this year's stock arrives. A date is the first of it, in a year before any arrives. Null for no
    * stock, or once they've said.
    */
-  stockArrives: "yearEnd" | "along" | "every3Months" | IsoDate | null;
+  stockArrives: "yearEnd" | "along" | "after6Months" | "every3Months" | IsoDate | null;
   /** Savings the math cut because more was asked for than the rules allow. */
   limited: PartId[];
   /** In a real year, what's behind "max" there. `hsaMonths` is null without it. */
@@ -299,14 +299,14 @@ function bonusPaid({ start, pay }: Job, from: IsoDate | null, jobYear: number): 
 }
 
 /**
- * The first year's stock can wait until that year ends, so it's a question of its own. If it all waits, how often stock
- * arrives only matters after that year.
+ * The first year's stock can wait, so its cliff is a question of its own. If it waits all year, how often stock arrives only
+ * matters after that year.
  */
 const isStockGuessed = (job: Job, isFirstYear: boolean) =>
   job.pay.some((p) => {
     if (p.kind !== "stockGrant") return false;
-    if (isFirstYear && !p.start && p.firstYearWaits?.value) return false;
-    return !p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.firstYearWaits);
+    if (isFirstYear && !p.start && p.cliffMonths?.value === 12) return false;
+    return !p.everyMonths || (isFirstYear && p.everyMonths.value < 12 && !p.cliffMonths);
   });
 /** Only for the schedules our own questions give. A schedule of their own has dates we were told. */
 function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year["stockArrives"] {
@@ -315,6 +315,8 @@ function stockArrives(job: Job, { grants }: PayInput, isCalendar: boolean): Year
     if (!isCalendar && months.every((m) => m === 12)) return "yearEnd";
     // They've said how often, so what's left to guess is whether it waits.
     if (job.pay.some((p) => p.kind === "stockGrant" && p.everyMonths)) return "along";
+    const isCliff = job.pay.some((p) => p.kind === "stockGrant" && p.cliffMonths?.value === 6);
+    if (isCliff && Math.min(...months) === 6) return "after6Months";
     return months.every((m) => m % 3 === 0) ? "every3Months" : null;
   }
   const first = job.pay.flatMap((p) =>

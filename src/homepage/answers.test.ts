@@ -21,6 +21,7 @@ import {
   paidSteps,
   read,
   remove,
+  STOCK_EVERY,
   stockIn,
   write,
   yearlyFor,
@@ -43,7 +44,7 @@ const full = () =>
     ["salary", { salary: 150000 }],
     ["state", { state: "CA" }],
     ["bonus", { bonus: 12, bonusMonth: "9" }],
-    ["stock", { stock: 240000, vesting: "later", stockEvery: "1", stockWaits: "no" }],
+    ["stock", { stock: 240000, vesting: "later", stockEvery: "1", stockCliff: "0" }],
     ["stock", { price: 60, grantPrice: 40 }],
     ["sales", { sales: "sellAll" }],
     ["signOn", { signOn: 20000, paid: "split" }],
@@ -72,7 +73,7 @@ test("every answer reads back as it was given, in a record the app can save and 
     vesting: "later",
     yearly: null,
     stockEvery: "1",
-    stockWaits: "no",
+    stockCliff: "0",
     price: 60,
     grantPrice: 40,
     sales: "sellAll",
@@ -159,8 +160,8 @@ describe("when stock arrives", () => {
   test("follows how often, and whether the first year waits", () => {
     expect(months({})).toEqual([[12, 15, 18, 21], "assumed"]);
     expect(months({ stockEvery: "6" })).toEqual([[12, 18, 24, 30], "assumed"]);
-    expect(months({ stockWaits: "no" })).toEqual([[3, 6, 9, 12], "assumed"]);
-    expect(months({ stockEvery: "1", stockWaits: "no", vesting: "even" })).toEqual([
+    expect(months({ stockCliff: "0" })).toEqual([[3, 6, 9, 12], "assumed"]);
+    expect(months({ stockEvery: "1", stockCliff: "0", vesting: "even" })).toEqual([
       [1, 2, 3, 4],
       "typed",
     ]);
@@ -168,12 +169,100 @@ describe("when stock arrives", () => {
   });
   test("keeps how much arrives each year, and never says more than they did", () => {
     const front = change(start, "stock", { stock: 80000, vesting: "front" });
-    const often = change(front, "stock", { stockEvery: "6", stockWaits: "yes" });
-    expect(read(often)).toMatchObject({ vesting: "front", stockEvery: "6", stockWaits: "yes" });
-    expect(change(often, "stock", { stockEvery: null, stockWaits: null })).toEqual(front);
+    const often = change(front, "stock", { stockEvery: "6", stockCliff: "12" });
+    expect(read(often)).toMatchObject({ vesting: "front", stockEvery: "6", stockCliff: "12" });
+    expect(change(often, "stock", { stockEvery: null, stockCliff: null })).toEqual(front);
     const own = change(often, "stock", { vesting: "own", yearly: [10, 20, 30, 40] });
     expect(read(own)).toMatchObject({ yearly: [10, 20, 30, 40], stockEvery: "6" });
     expect(isPayRecord(own)).toBe(true);
+  });
+  test("a 6-month cliff is kept through every schedule, and read back", () => {
+    for (const stockEvery of STOCK_EVERY)
+      for (const grantYears of GRANT_YEARS) {
+        const after = change(start, "stock", {
+          ...{ stock: 80000, grantYears, vesting: "even" },
+          ...{ stockEvery, stockCliff: "6" },
+        });
+        expect(read(after)).toMatchObject({
+          ...{ grantYears, vesting: "even", stockEvery, stockCliff: "6" },
+        });
+        expect(isPayRecord(after)).toBe(true);
+      }
+    expect(months({ stockCliff: "6" })).toEqual([[6, 9, 12, 15], "assumed"]);
+  });
+  test("a new timing counts while a split of their own isn't finished", () => {
+    for (const vesting of ["even", null] as const) {
+      const even = change(start, "stock", { stock: 90000, grantYears: "3", vesting });
+      const half = { vesting: "own", yearly: [50, Number.NaN, Number.NaN] } as const;
+      const timed = { stockEvery: "1", stockCliff: "0" } as const;
+      const after = change(even, "stock", { ...half, yearly: [...half.yearly], ...timed });
+      // What they had before the split, on the new dates.
+      expect(after).toEqual(change(even, "stock", timed));
+    }
+  });
+  test("asks at most four questions at once, with the last two taking turns when it's shares", () => {
+    const ask = (changes: Partial<Answers>) => {
+      const a = { ...read(start), ...changes };
+      return questionsIn("stock", a, a).map((q) => [q.id, q.kind === "choice" && !!q.turn]);
+    };
+    const four = [
+      ["stock", false],
+      ["vesting", false],
+      ["stockEvery", false],
+      ["stockCliff", false],
+    ];
+    expect(ask({})).toEqual(four);
+    expect(ask({ stockEvery: "12" })).toEqual(four.slice(0, 3));
+    expect(ask({ stockUnit: "shares" })).toEqual([
+      ["stock", false],
+      ["price", false],
+      ["vesting", false],
+      ["stockEvery", true],
+      ["stockCliff", true],
+    ]);
+    expect(ask({ stockUnit: "shares", stockEvery: "12" })).toHaveLength(4);
+    expect(ask({ stockUnit: "shares", grantYears: "1" }).some(([, turn]) => turn)).toBe(false);
+  });
+  test("offers only the cliffs that make a difference, and says what it assumes", () => {
+    const cliff = (changes: Partial<Answers>) => {
+      const a = { ...read(start), ...changes };
+      const q = questionsIn("stockDates", a, a).find((one) => one.id === "stockCliff");
+      if (q?.kind !== "choice") throw new Error("There's a cliff to ask about");
+      const chosen = q.options.find((o) => o.value === a.stockCliff)?.name;
+      return { names: q.options.map((o) => o.name), chosen, hint: q.hint };
+    };
+    const AT_ONCE = "What builds up by then arrives all at once.";
+    expect(cliff({})).toEqual({
+      names: ["None", "6 months", "1 year", "Not sure"],
+      chosen: "Not sure",
+      hint: `We’ll assume 1 year. ${AT_ONCE}`,
+    });
+    expect(cliff({ vesting: "front" }).hint).toBe("We’ll assume none.");
+    const uneven = { vesting: "own", yearly: [40, 20, 20, 20] } as const;
+    expect(cliff({ ...uneven, yearly: [...uneven.yearly] }).hint).toBe("We’ll assume none.");
+    // Half a split isn't saved yet, so what they chose before it still decides.
+    const front = { ...read(start), stock: 80000, vesting: "front" } as const;
+    const half = { ...front, vesting: "own", yearly: null } as const;
+    const asked = questionsIn("stockDates", half, front).find((q) => q.id === "stockCliff");
+    expect(asked?.kind === "choice" && asked.hint).toBe("We’ll assume none.");
+    expect(cliff({ stockCliff: "6" })).toMatchObject({ chosen: "6 months", hint: AT_ONCE });
+    expect(cliff({ stockCliff: "0" }).hint).toBeUndefined();
+    // One as long as the time between arrivals is the same as none, and isn't lost.
+    for (const stockCliff of ["0", "6"] as const)
+      expect(cliff({ stockEvery: "6", stockCliff })).toEqual({
+        names: ["None", "1 year", "Not sure"],
+        chosen: "None",
+        hint: "Every 6 months already means a 6-month wait.",
+      });
+  });
+  test("the list of answers says both", () => {
+    const text = (stockEvery: Answers["stockEvery"], stockCliff: Answers["stockCliff"]) =>
+      answerText("stockDates", { ...read(start), stockEvery, stockCliff });
+    expect(text("3", "6")).toBe("Every 3 months, 6-month cliff");
+    expect(text("6", "6")).toBe("Every 6 months, no cliff");
+    expect(text("12", "6")).toBe("Once a year");
+    expect(text(null, "12")).toBe("1-year cliff");
+    expect(text("1", null)).toBe("Every month");
   });
 });
 
@@ -394,11 +483,13 @@ describe("states", () => {
 describe("questions", () => {
   test("never more than four at once", () => {
     const forms = ["salary", "state", "stock", "k401", "prices", "signOn", "hsa"] as const;
-    for (const form of forms)
-      expect(
-        questionsIn(form, { ...read(full()), state: "NY", stockUnit: "shares" }, read(full()))
-          .length,
-      ).toBeLessThanOrEqual(4);
+    for (const form of forms) {
+      const a = { ...read(full()), state: "NY", stockUnit: "shares" } as const;
+      const asked = questionsIn(form, a, read(full()));
+      // Of the ones that take turns, one shows.
+      const turns = asked.filter((q) => q.kind === "choice" && q.turn).length;
+      expect(asked.length - Math.max(0, turns - 1), form).toBeLessThanOrEqual(4);
+    }
   });
   test("the first questions are three at most", () => {
     for (const state of ["CA", "NJ", "NY"])

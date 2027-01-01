@@ -82,7 +82,7 @@
     background: var(--color-surface);
   }
 
-  .home .field + .editor-actions {
+  .home :is(.field, .field-waits) + .editor-actions {
     margin-top: var(--space-16);
   }
 
@@ -193,7 +193,9 @@
 }
 
 /* Questions */
-.field + .field {
+.field + .field,
+.field + .field-waits,
+.field-waits + .field {
   margin-top: var(--space-24);
 }
 
@@ -253,6 +255,14 @@
 
 .field-choice > div:where([data-row]) {
   grid-template-columns: repeat(auto-fit, minmax(var(--least, 44px), 1fr));
+}
+
+.field-choice > div:where([data-paired]) {
+  grid-template-columns: 1fr 1fr;
+}
+
+.field-choice > div:where([data-paired]) label > span {
+  padding: var(--space-8);
 }
 
 .field-choice > div:where([data-row]) label > span {
@@ -420,6 +430,10 @@
 
 .field-hint {
   color: var(--color-text-quiet);
+}
+
+.home-link + .field-hint {
+  margin-top: 0;
 }
 
 .field-error {
@@ -607,7 +621,7 @@
   gap: var(--space-8) var(--space-16);
 }
 
-.field + .editor-actions {
+:is(.field, .field-waits) + .editor-actions {
   margin-top: var(--space-24);
 }
 
@@ -689,7 +703,9 @@
     max-width: 30rem;
   }
 
-  .home-side .field + .field {
+  .home-side .field + .field,
+  .home-side .field + .field-waits,
+  .home-side .field-waits + .field {
     margin-top: var(--space-16);
   }
 
@@ -736,7 +752,7 @@
     background: var(--color-surface);
   }
 
-  .field + .editor-actions {
+  :is(.field, .field-waits) + .editor-actions {
     margin-top: var(--space-8);
   }
 

@@ -257,11 +257,11 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
     const stock = say(base("TX"), "stock", { stock: 1000000 });
     const record = toCity(stock, "2026-01-01", "2026-12-02");
     expect(yearsIn(record)[0]).toMatchObject({ tax: 27290, asks: ["stockDates"] });
-    const answered = say(record, "stock", { stockEvery: "3", stockWaits: "no" });
+    const answered = say(record, "stock", { stockEvery: "3", stockCliff: "0" });
     expect(yearsIn(answered)[0]).toMatchObject({ tax: 7845, asks: [] });
     expect(yearsIn(answered)[0]?.notes).not.toContain("stock arrives");
     // Saying the guess was right changes no tax, and there's nothing left to ask.
-    const agreed = say(record, "stock", { stockEvery: "3", stockWaits: "yes" });
+    const agreed = say(record, "stock", { stockEvery: "3", stockCliff: "12" });
     expect(yearsIn(agreed)[0]).toMatchObject({ tax: 27290, asks: [] });
   });
 
@@ -340,7 +340,7 @@ describe("the dates of a bonus and stock decide which state taxes them", () => {
     const [before] = yearsIn(record);
     expect(before).toMatchObject({ name: 2026, asks: ["bonus", "stockDates"] });
     const dated = say(record, "bonus", { bonusMonth: "12" });
-    const answered = say(dated, "stock", { stockEvery: "3", stockWaits: "no" });
+    const answered = say(dated, "stock", { stockEvery: "3", stockCliff: "0" });
     const [after] = yearsIn(answered);
     expect(after).toMatchObject({ name: 2026, asks: [] });
     // The bonus now comes after the move. The three parts of stock still come before it.

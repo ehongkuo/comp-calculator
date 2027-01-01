@@ -25,6 +25,11 @@ const oneOf =
   (x): x is T =>
     options.some((option) => option === x);
 
+const numberFrom =
+  (...options: number[]): Check<number> =>
+  (x): x is number =>
+    options.some((option) => option === x);
+
 const listOf =
   <T>(check: Check<T>): Check<T[]> =>
   (x): x is T[] =>
@@ -74,8 +79,8 @@ const pieces: { [K in Piece["kind"]]: Check<Extract<Piece, { kind: K }>> } = {
     grantPrice: maybe(amount),
     start: date,
     vesting: steps,
-    everyMonths: maybe(value((x): x is number => [1, 3, 6, 12].includes(x as number))),
-    firstYearWaits: maybe(value(flag)),
+    everyMonths: maybe(value(numberFrom(1, 3, 6, 12))),
+    cliffMonths: maybe(value(numberFrom(0, 6, 12))),
   }),
   employerSavings: shape({
     kind: oneOf("employerSavings"),

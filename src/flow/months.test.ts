@@ -35,7 +35,7 @@ const stock = (timing?: Timing): Piece => ({
   start: null,
   vesting: typed(stepsFor(evenly(4), timing)),
   everyMonths: timing?.every ? typed(timing.every) : null,
-  firstYearWaits: timing?.waits == null ? null : typed(timing.waits),
+  cliffMonths: timing?.cliff == null ? null : typed(timing.cliff),
 });
 const job = (pay: Piece[], start: string | null = null): Job => ({
   id: "job",
@@ -85,14 +85,38 @@ describe("which month is which", () => {
   test("stock arrives when they said", () => {
     const when = (timing: Timing) =>
       sums(job([stock(timing)])).flatMap((m) => (m.stock ? [m.name] : []));
-    expect(when({ every: 6, waits: false })).toEqual(["June", "December"]);
-    expect(when({ every: 1, waits: true })).toEqual(["December"]);
-    expect(when({ every: 1, waits: false })).toEqual(MONTHS);
+    expect(when({ every: 6, cliff: 0 })).toEqual(["June", "December"]);
+    expect(when({ every: 1, cliff: 12 })).toEqual(["December"]);
+    expect(when({ every: 1, cliff: 0 })).toEqual(MONTHS);
+    expect(when({ every: 1, cliff: 6 })).toEqual(MONTHS.slice(5));
+  });
+  test("a cliff holds stock back, then pays what built up at once, by hand", () => {
+    // $200,000 over 4 even years is $50,000 a year, or $12,500 every 3 months.
+    const quarters = (cliff: number | null) => {
+      const months = sums(job([stock({ every: 3, cliff })])).map((m) => m.stock);
+      expect(months.reduce((n, v) => n + v, 0)).toBe(50000);
+      return [2, 5, 8, 11].map((i) => months[i]);
+    };
+    expect(quarters(0)).toEqual([12500, 12500, 12500, 12500]);
+    expect(quarters(6)).toEqual([0, 25000, 12500, 12500]);
+    expect(quarters(12)).toEqual([0, 0, 0, 50000]);
+    // Our guess.
+    expect(quarters(null)).toEqual([0, 0, 0, 50000]);
+  });
+  test("a cliff no longer than the time between arrivals changes nothing", () => {
+    for (const [every, cliff] of [
+      [6, 6],
+      [12, 6],
+      [12, 12],
+    ] as const)
+      expect(stepsFor(evenly(4), { every, cliff })).toEqual(
+        stepsFor(evenly(4), { every, cliff: 0 }),
+      );
   });
 });
 
 test("the 12 months and tax time add up to the year, exactly as shown", () => {
-  for (const pay of [[], [bonus(3)], [stock()], [bonus(6), stock({ every: 3, waits: false })]]) {
+  for (const pay of [[], [bonus(3)], [stock()], [bonus(6), stock({ every: 3, cliff: 0 })]]) {
     const what = job(pay);
     const year = first(what);
     const months = monthSums(year, MONTHS);
@@ -111,7 +135,7 @@ test("a stock month brings the cash the withholding rules leave, whatever the ye
   // The year has 26 paychecks and sells more shares in September than two paychecks a month need. That's tax to settle
   // when filing, not cash.
   const grant = {
-    ...stock({ every: 3, waits: true }),
+    ...stock({ every: 3, cliff: 12 }),
     total: typed({ unit: "dollars", amount: 400000 }),
   } as Piece;
   const what = job([grant]);
@@ -138,7 +162,7 @@ test("the year is worked out from 26 paychecks, whatever the months need", () =>
   // the year's numbers from before the months were added.
   const year2 = (yearly: number, total: number, more: Piece[]) => {
     const grant = {
-      ...stock({ every: 3, waits: true }),
+      ...stock({ every: 3, cliff: 12 }),
       total: typed({ unit: "dollars", amount: total }),
     };
     const what = {
@@ -218,10 +242,10 @@ test("the months it guesses are guesses until they say", () => {
     expect.arrayContaining(["bonus", "stockDates", "start"]),
   );
   expect(topics(unsure, "month")).not.toContain("bonus");
-  const told = job([bonus(9), stock({ every: 3, waits: true })], "2026-09-01");
+  const told = job([bonus(9), stock({ every: 3, cliff: 12 })], "2026-09-01");
   for (const topic of ["bonus", "stockDates", "start"])
     expect(topics(told, "oneMonth")).not.toContain(topic);
   // How often is only half of it in the first year.
-  expect(topics(job([stock({ every: 1, waits: null })]), "oneMonth")).toContain("stockDates");
-  expect(topics(job([stock({ every: 12, waits: null })]), "oneMonth")).not.toContain("stockDates");
+  expect(topics(job([stock({ every: 1, cliff: null })]), "oneMonth")).toContain("stockDates");
+  expect(topics(job([stock({ every: 12, cliff: null })]), "oneMonth")).not.toContain("stockDates");
 });

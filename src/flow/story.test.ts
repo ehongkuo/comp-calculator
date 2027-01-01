@@ -28,7 +28,7 @@ const salary = (yearly: number): Piece => ({
 const stock: Piece = {
   kind: "stockGrant",
   everyMonths: null,
-  firstYearWaits: null,
+  cliffMonths: null,
   id: "stock",
   total: typed({ unit: "dollars", amount: 200000 }),
   grantPrice: null,

@@ -21,7 +21,7 @@ const salary: Piece = { kind: "salary", id: "salary", yearly: typed(180000), sta
 const grant = (id: string, price: number | null, year = 1): Piece => ({
   kind: "stockGrant",
   everyMonths: null,
-  firstYearWaits: null,
+  cliffMonths: null,
   id,
   total: typed({ unit: "dollars", amount: 60000 }),
   grantPrice: price == null ? null : typed(price),
@@ -607,7 +607,7 @@ describe("when a move makes the day something is paid matter", () => {
   const stock = (months: number[], amount = 250000): Piece => ({
     kind: "stockGrant",
     everyMonths: null,
-    firstYearWaits: null,
+    cliffMonths: null,
     id: "stock",
     total: typed({ unit: "dollars", amount }),
     grantPrice: null,
@@ -730,7 +730,7 @@ describe("when a move makes the day something is paid matter", () => {
     expect(tax([3, 6, 9, 12])).toEqual([7845, "this year’s stock arrives every 3 months"]);
   });
   test("once they say the first year's stock all waits, how often it arrives isn't a guess that year", () => {
-    const grant = { ...stock([12, 15, 18, 21, 24]), firstYearWaits: typed(true) } as Piece;
+    const grant = { ...stock([12, 15, 18, 21, 24]), cliffMonths: typed(12) } as Piece;
     const what = moving(
       [grant],
       [place("TX", null, null), city("2026-12-02"), place("TX", null, "2027-06-10")],
@@ -741,6 +741,20 @@ describe("when a move makes the day something is paid matter", () => {
     expect(notes(what, first as Year).join()).not.toContain("We assume all of this year");
     // The next year it is.
     expect(second?.stockArrives).toBe("every3Months");
+  });
+  test("after a 6-month cliff, the guess doesn't say stock arrives before it", () => {
+    const grant = { ...stock([6, 9, 12, 15, 18, 21, 24]), cliffMonths: typed(6) } as Piece;
+    const places = [place("TX", null, null), city("2026-12-02"), place("TX", null, "2027-06-10")];
+    const what = moving([grant], places, "2026-01-01");
+    const [first, second] = yearsOf(person, what);
+    expect(timed(what, first)).toEqual(["stock arrives every 3 months after the first 6"]);
+    expect(timed(what, second)).toEqual(["this year’s stock arrives every 3 months"]);
+    // Only the first part falls in the real year they start.
+    const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });
+    const late = moving([grant], [place("TX", null, null), city("2026-08-01")], "2026-05-10");
+    const real = yearsOf(who, late)[0];
+    expect(real?.isCalendar).toBe(true);
+    expect(real?.stockArrives).toBe("after6Months");
   });
   test("a bonus left out of the year they start is said, and asked about", () => {
     const who = choosing({}, { earnedElsewhere: typed({ taxYear: 2026, amount: 90000 }) });

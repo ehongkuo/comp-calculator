@@ -56,8 +56,12 @@ export type ChoiceQuestion = {
   }[];
   /** Short options, side by side. */
   isRow?: boolean;
+  /** Two to a line, so the group stays short. On phones every list is. */
+  isPaired?: boolean;
   /** Asks for each year's percent, for this many years, while "own" is chosen. */
   splitInto?: number | undefined;
+  /** It takes turns with another question that has one of these: the button that asks it instead. */
+  turn?: string;
   hint?: string | undefined;
 };
 export type StateQuestion = { kind: "state"; id: "state"; label: string };

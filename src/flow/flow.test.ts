@@ -78,7 +78,7 @@ function build(p: Package): [Person, Job] {
           {
             kind: "stockGrant" as const,
             everyMonths: null,
-            firstYearWaits: null,
+            cliffMonths: null,
             id: "grant",
             total: typed({ unit: "dollars" as const, amount: p.stock }),
             grantPrice: typed(40),

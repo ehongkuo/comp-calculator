@@ -33,7 +33,7 @@ const job = (salary: number, stock: number, ...places: Place[]): Job => ({
     {
       kind: "stockGrant",
       everyMonths: null,
-      firstYearWaits: null,
+      cliffMonths: null,
       id: "stock",
       total: typed({ unit: "dollars", amount: stock }),
       grantPrice: null,
