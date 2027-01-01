@@ -14,13 +14,14 @@ are saved, marked as from a `document`.
 | `offer.ts`    | What an offer letter says                                                              |
 | `grant.ts`    | Whether a grant is plainly four years, needs its years asked, or has a doubtful amount |
 | `extras.ts`   | A letter's start date, 401(k) match and stock purchase plan discount                   |
+| `aside.ts`    | Sentences about the letter, the job or places, which change nothing said before them   |
 | `standing.ts` | Whether the document can be gone by: real, still on, settled and about this person     |
 | `places.ts`   | Which states some words name                                                           |
 | `money.ts`    | Signs of money that isn't US dollars                                                   |
 | `only.ts`     | Whether text is made only of known words, in one pass                                  |
 | `readAway.ts` | Runs the reading in a worker (`read.worker.ts`), and stops it after 5 seconds          |
 | `year.ts`     | Signs that a year of pay isn't 12 plain months                                         |
-| `found.ts`    | Settles on one value for each thing, or a reason to leave it blank                     |
+| `found.ts`    | Settles on one value for each thing, clear or to check, or a reason to leave it blank  |
 | `confirm.ts`  | Puts confirmed values in the record                                                    |
 
 ## Rules
@@ -29,15 +30,18 @@ are saved, marked as from a `document`.
   reads one with the network off.
 - **Nothing is kept but what's ticked.** The file and its text live in the open panel and go when it closes.
 - **Nothing starts ticked,** and each value shows the document's own words and any sum we did.
-- **Blank beats wrong.** Two answers, "up to", an unclear column or an unusual schedule leaves it blank and says why.
-- **A grant that isn't plainly four years is asked about.** That includes one with no length given. When its amount is
-  certain, its label ends in the same box for the years as the stock section has, and nothing is filled in for them.
-  Typing the years ticks it. It starts even, and they can change that later. When anything puts the amount in doubt, the
-  grant stays blank.
+- **Every value is clear, to check or blank.** It's clear when every word around it is one we know. One likely amount
+  with a condition, a rough figure or unknown wording after it is marked "Check this", with the line that caused the
+  doubt. Two answers, "up to", an unclear column or an amount that may not be theirs leaves it blank and says why.
+- **A wrong or doubtful value is never offered as clear.** `levels.test.ts` holds that on a fixed set of made-up documents
+  in `levels.json`, and that at least 90% of plainly stated values are clear. A miss blocks a merge.
+- **A grant that isn't plainly four years is asked about.** That includes one with no length given. Its label ends in the same box for the years as the stock section has, and nothing is filled in for them.
+  Typing the years ticks it. It starts even, and they can change that later. When something puts the
+  amount in doubt, it's also marked "Check this".
 - **A stock purchase plan isn't a grant.** A sentence made only of words we know about a plan, where any stock is stock
-  they buy, says nothing of the grant. "The shares" could be the grant's, so that sentence can still leave it blank. So
+  they buy, says nothing of the grant. "The shares" could be the grant's, so that sentence can still put it in doubt. So
   can one that could be about both, or either, such as "Both are subject to approval."
-- **Only wording we know counts.** An amount in a letter is used when every word around it is on our lists, and a paystub
+- **Only wording we know counts.** An amount in a letter is clear when every word around it is on our lists, and a paystub
   line when its label is. A list of wording to refuse always misses some.
 - **A salary or a savings rate comes only from a full, ordinary paycheck:** regular pay, a whole pay period and nothing
   else earned. Money from the employer is never counted as the person's.
@@ -48,7 +52,7 @@ are saved, marked as from a `document`.
 - **Scans and photos aren't read.** We say so, and offer pasting or typing.
 
 - **The rest of the letter has to agree.** A start date, match or purchase plan counts only when every other sentence about it
-  is made of words we know change nothing. Anything else about it, wherever it is, leaves it blank.
+  is made of words we know change nothing. Anything else about it, wherever it is, marks it "Check this".
 - **A slash date needs settling.** 06/07 is used only when another date or its weekday shows which way round it goes.
 - **What a letter can't know is asked.** Shares need a price, and a stock purchase plan needs what the person puts in.
   Both are saved as typed.

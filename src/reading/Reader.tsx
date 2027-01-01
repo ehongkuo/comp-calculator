@@ -282,6 +282,10 @@ const isIn = (now: Answers, answers: Partial<Answers>) =>
 /** What can only be added with another. */
 const NEEDS: Partial<Record<Id, Id>> = { vesting: "stock", start: "salary" };
 
+/** It leads into the line that caused the doubt, when there is one. */
+const reasonOf = ({ why, line }: NonNullable<Found["check"]>) =>
+  line ? why.replace(/\.$/, ":") : why;
+
 /** What confirming this would take the place of. */
 function replaces({ id, answers, start }: Found, now: Answers, record: PayRecord): string | null {
   if (start) {
@@ -382,7 +386,10 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
               type="checkbox"
               disabled={!!waitsFor}
               checked={ticked.includes(f.id) && !waitsFor}
-              aria-label={f.asks && `Stock grant, total${overYears(years)}, ${f.value}`}
+              aria-label={
+                f.asks &&
+                `Stock grant, total${overYears(years)}, ${f.value}${f.check ? ", check this" : ""}`
+              }
               aria-describedby={`${id}-${f.id}`}
               onChange={(e) =>
                 setTicked(
@@ -394,6 +401,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
               }
             />
           );
+          const mark = f.check && <span className="reader-check">Check this</span>;
           return (
             <li key={f.id}>
               {f.asks ? (
@@ -415,13 +423,16 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                       if (typed && !ticked.includes(f.id)) setTicked([...ticked, f.id]);
                     }}
                   />
+                  {mark}
                   <b>{f.value}</b>
                 </div>
               ) : (
                 <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
                   {tick}
                   <span>
-                    <span>{labelOf(f)}</span>
+                    <span>
+                      {labelOf(f)} {mark}
+                    </span>
                     <b>{f.value}</b>
                   </span>
                 </label>
@@ -429,6 +440,8 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
               <div className="reader-why" id={`${id}-${f.id}`}>
                 <q>{f.words}</q>
                 {f.how && <p>{f.how}</p>}
+                {f.check && <p className="reader-doubt">{reasonOf(f.check)}</p>}
+                {f.check?.line && <q>{f.check.line}</q>}
                 {f.asks && (
                   <p>
                     Enter how many years it covers, from 1 to 6. It starts as the same amount each

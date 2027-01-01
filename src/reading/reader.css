@@ -131,6 +131,25 @@
   margin-top: var(--space-4);
 }
 
+/* A value the document doesn't state plainly, and why. */
+.reader-check {
+  display: block;
+  width: fit-content;
+  margin: var(--space-4) 0 var(--space-8);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--color-text-quiet);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-size: var(--text-14);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.reader-found .reader-why > .reader-doubt {
+  margin-block: var(--space-8) var(--space-4);
+  color: var(--color-text);
+}
+
 /* A grant with a box for its years. Its value drops below them when there isn't room for both. */
 .reader-years {
   display: flex;

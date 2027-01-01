@@ -231,6 +231,32 @@ const paste = async (page: Page, text: string, ...names: string[]) => {
   await expect(dialog(page)).toHaveCount(0);
 };
 
+test("marks a value the letter puts in doubt, with the line that did it", async ({ page }) => {
+  await page.goto("/");
+  await button(page, WAY_IN).click();
+  await page
+    .getByLabel("Or paste its text")
+    .fill(
+      "Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nIt may be cancelled.",
+    );
+  await button(page, "Read this text").click();
+  await expect(box(page, "Yearly salary")).toBeVisible();
+  // Only the doubtful one has the mark, and it's part of the name a screen reader says.
+  await expect(dialog(page).getByText("Check this", { exact: true })).toHaveCount(1);
+  const grant = box(page, "Stock grant, total over 4 years Check this");
+  await expect(grant).not.toBeChecked();
+  await expect(grant).toHaveAccessibleDescription(
+    /could change how much it is:.*It may be cancelled/,
+  );
+  await picture(page, "check-this");
+  await expectSound(page);
+  await grant.check();
+  await box(page, "Yearly salary").check();
+  await button(page, "Add 2 values").click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await saved(page)).toContain("90000");
+});
+
 test("reads a start date, a 401(k) match and a stock purchase plan, and asks what they’ll put in", async ({
   page,
 }) => {
