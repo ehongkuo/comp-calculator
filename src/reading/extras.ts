@@ -296,7 +296,7 @@ const STOCK_BOUGHT =
   /\b(?:buy|purchase) (?:(?:our|its|the company's|company|employer|common) )*(?:stock|shares?)\b/gi;
 /** "Buy up to $25,000 of company stock a year", or "ESPP: up to". On its own, the stock could be given to them. */
 const LIMIT_BOUGHT =
-  /\b(?:buy|purchase|(?:espp|plan|program):) up to \$ ?\d[\d,]* (?:worth )?(?:of|in) (?:(?:our|company|common) )*(?:stock|shares)\b(?: (?:a|per|each|every|in any|in a) (?:calendar )?year\b)?/gi;
+  /\b(?:buy|purchase|(?:espp|(?:stock|share) purchase (?:plan|program)):) up to \$ ?\d[\d,]* (?:worth )?(?:of|in) (?:(?:our|company|common) )*(?:stock|shares)\b(?: (?:a|per|each|every|in any|in a) (?:calendar )?year\b)?/gi;
 /** "Larkspur Kite Works offers". "Half has" isn't a name, so only what a company does counts. */
 const OPENING_NAME =
   /^\W*(?:(?!(?:Subject|To|Upon|On|With|Without|Before|During|While|Pending|Provided|Depending|Assuming|Half|All|Any|Some|Most|None|Nothing|Everything|Neither|Either|Both|Each|Rest|Remainder|Part|Instead|Otherwise|Permitting|Approved|Approval)\b)[A-Z][\w&'-]* ){1,5}(?=(?:also )?(?:offers|provides|has|includes|lets)\b)/;

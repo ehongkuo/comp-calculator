@@ -102,6 +102,12 @@ test.each([
   "If you accept this offer, please sign below.",
   "This is a full-time position.",
   "If you have questions, email Robin Vale.",
+  "This is a full-time, exempt position, paid twice a month.",
+  "This is not a guarantee of employment.",
+  "If your start date changes, please let us know.",
+  "If you need to change your start date, please email Robin Vale.",
+  "You will work in both our Ohio and Texas offices.",
+  "Either party may cancel the employment relationship at any time.",
 ])("how a letter with both ends leaves the grant alone: %s", (end) => {
   for (const plan of ["Our ESPP has a 15% discount.", "We offer an ESPP with a 15% discount."]) {
     expect(bothIn(`${FOUR}\n${plan}\n${end}`).stock).toMatchObject({ value: "$90,000" });
@@ -152,6 +158,17 @@ test.each([
   "Our ESPP has a 15% discount.\nSubject to board approval.",
   "Subject To Results Larkspur offers an ESPP with a 15% discount.",
   "Our ESPP has a 15% discount.\nWe value curiosity.\nBoth are at our discretion.",
+  "Our ESPP has a 15% discount.\nBoth are contingent on your performance review.",
+  "Our ESPP has a 15% discount.\nBoth depend on your performance review.",
+  "Our ESPP has a 15% discount.\nEither may be withdrawn under our policy.",
+  "Our ESPP has a 15% discount.\nBoth may be reduced under our policy.",
+  "Our ESPP has a 15% discount.\nBoth require sign-off by your manager.",
+  "Our ESPP has a 15% discount.\nBoth the company and the board must approve this.",
+  "Our ESPP has a 15% discount.\nEither the company or the board may cancel this.",
+  "Our ESPP has a 15% discount.\nThis is a full-time position, and both are subject to approval.",
+  "Our ESPP has a 15% discount.\nIf you change your start date, please note that it may be withdrawn.",
+  "Our ESPP has a 15% discount.\nWe may change the terms of both in our offices.",
+  "The plan: up to $20,000 of company stock a year, and an ESPP.",
 ])("a grant that something beside the plan puts in doubt: %s", (other) => {
   expect(bothIn(`${FOUR}\n${other}`).stock).toBeUndefined();
   const noLength = "You will be granted RSUs worth $90,000.";
