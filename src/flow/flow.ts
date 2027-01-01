@@ -72,13 +72,14 @@ const IN_GROUPS = inOrder(
   ["match"],
   ["salary", "bonus", "oneTimeCash", "earlierJob", "otherIncome"],
 );
+export const TAXES = OUTS.filter((id) => PARTS[id].kind === "taxes");
+/** The taxes are rounded as one amount, then split, so their subtotal is never more than a step off. */
 const OUT_GROUPS = inOrder(
-  OUTS,
+  [...OUTS.filter((id) => !TAXES.includes(id)), "taxes"],
   ["matchSaved"],
   ["deductions", "k401", "afterTax401k", "hsa"],
   ["spending"],
 );
-export const TAXES = OUTS.filter((id) => PARTS[id].kind === "taxes");
 
 export type Link = { from: PartId; to: PartId; value: number };
 export type Flow = { parts: Record<PartId, number>; links: Link[] };
@@ -623,10 +624,19 @@ export const totalPay = (a: Amounts) => a.total - sum(NOT_PAY.map((id) => a[id])
 /** The rounded amounts to show. What comes in, and where it goes, each add up to the same total exactly. */
 export function amounts(flow: Flow, period: Period): Amounts {
   const { months, unit } = ROUNDING[period];
-  const units = (id: PartId) => (isShown(flow.parts[id]) ? flow.parts[id] / months / unit : 0);
+  const units = (id: PartId): number => {
+    if (id === "taxes") return sum(TAXES.map(units));
+    return isShown(flow.parts[id]) ? flow.parts[id] / months / unit : 0;
+  };
   const total = Math.round(sum(INS.map(units)));
   const out = Object.fromEntries(PART_IDS.map((id) => [id, 0])) as Amounts;
   out.total = total * unit;
+  // Round every part down, then give what's missing to the parts that lost the most.
+  const split = (whole: number, ids: PartId[]) => {
+    const byLoss = ids.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
+    let missing = whole - sum(byLoss.map((id) => Math.floor(units(id))));
+    for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
+  };
   // Each side is rounded a group at a time, so a group's amounts depend only on it and the ones before it.
   for (const groups of [IN_GROUPS, OUT_GROUPS]) {
     let soFar = 0;
@@ -635,13 +645,10 @@ export function amounts(flow: Flow, period: Period): Amounts {
       soFar += sum(ids.map(units));
       const whole = (i === groups.length - 1 ? total : Math.round(soFar)) - given;
       given += whole;
-      // Round every part down, then give what's missing to the parts that lost the most.
-      const byLoss = ids.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
-      let missing = whole - sum(byLoss.map((id) => Math.floor(units(id))));
-      for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
+      split(whole, ids);
     });
   }
-  out.taxes = sum(TAXES.map((id) => out[id]));
+  split(out.taxes / unit, TAXES);
   // A part that's all cash pay counts as the amount shown for it.
   out.cashPay = sum(
     flow.links

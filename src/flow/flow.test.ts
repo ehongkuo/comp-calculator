@@ -194,7 +194,7 @@ function expectBalanced(flow: Flow, where: string) {
     expect(add(OUTS), `shown out, ${where}`).toBe(shown.total);
     expect(add(TAXES), `shown taxes, ${where}`).toBe(shown.taxes);
     const [months, unit] = period === "month" ? [12, 10] : [1, 100];
-    for (const id of [...INS, ...OUTS])
+    for (const id of [...INS, ...OUTS, "taxes"] as const)
       expect(
         Math.abs(shown[id] - parts[id] / months),
         `${id} rounded too far, ${where}`,
@@ -553,6 +553,38 @@ test("salary only, Texas, worked by hand", () => {
     cash: 7790,
     total: 10000,
   });
+});
+
+test("the taxes subtotal is never more than a rounding step off, at any salary or share price", () => {
+  const STEP = { month: 10, year: 100, oneMonth: 10 };
+  for (const state of ["CA", "NY", "TX"])
+    for (const salary of [62350, 98700, 127450, 183250, 264900, 412300]) {
+      const paid = { salary, bonus: 10, stock: 200000, state };
+      const held = new Map<string, number[]>();
+      for (const change of [-0.5, -0.05, 0, 0.2, 0.85]) {
+        yearsOf(paid, change).forEach((year, i) => {
+          const check = (flow: Flow, period: Period, what: string) => {
+            const where = `${what}, ${period}, ${JSON.stringify({ ...paid, change })}`;
+            const shown = amounts(flow, period);
+            const add = (ids: PartId[]) => sum(ids.map((id) => shown[id]));
+            const exact = flow.parts.taxes / (period === "month" ? 12 : 1);
+            expect(Math.abs(shown.taxes - exact), where).toBeLessThan(STEP[period] + 0.01);
+            expect(add(TAXES), where).toBe(shown.taxes);
+            expect(add(INS), where).toBe(shown.total);
+            expect(add(OUTS), where).toBe(shown.total);
+            const now = [shown.salary, shown.bonus];
+            const before = held.get(`${what} ${period}`) ?? now;
+            held.set(`${what} ${period}`, before);
+            expect(now, where).toEqual(before);
+          };
+          check(year.flow, "month", `year ${i}`);
+          check(year.flow, "year", `year ${i}`);
+          toMonths(year).forEach((m, n) => {
+            check(m.flow, "oneMonth", `year ${i} month ${n}`);
+          });
+        });
+      }
+    }
 });
 
 test("moving the share price never changes the pay or savings it doesn't affect", () => {
