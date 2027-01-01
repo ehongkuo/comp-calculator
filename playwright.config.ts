@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const url = "http://127.0.0.1:4317";
 const sourceUrl = "http://127.0.0.1:4318";
+const lookupUrl = "http://127.0.0.1:4320";
 
 // Tests the built site, so run `npm run build` first. `npm run check` does both.
 export default defineConfig({
@@ -22,6 +23,15 @@ export default defineConfig({
     {
       command: "npm run dev -- --host 127.0.0.1 --port 4318 --strictPort",
       url: sourceUrl,
+      // Off here, even when there's a key in .env.local.
+      env: { TWELVE_DATA_KEY: "" },
+      reuseExistingServer: false,
+    },
+    // The same with a made-up key, which turns the share price lookup on. Its tests answer every lookup themselves.
+    {
+      command: "npm run dev -- --host 127.0.0.1 --port 4320 --strictPort",
+      url: lookupUrl,
+      env: { TWELVE_DATA_KEY: "made-up" },
       reuseExistingServer: false,
     },
   ],

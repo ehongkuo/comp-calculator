@@ -20,6 +20,13 @@ const NOTES = {
 };
 type Note = keyof typeof NOTES;
 
+/** Only in `npm run dev` with a key, where a share price can be looked up. */
+if (import.meta.env.PRICE_LOOKUP)
+  NOTES.Privacy = NOTES.Privacy.replace(
+    "anyone else",
+    "anyone else, except a company you look up, which goes to Twelve Data",
+  );
+
 /** The small print at the end of the page, after where their answers are saved. */
 export function SiteNotes() {
   const [open, setOpen] = useState<Note | null>(null);

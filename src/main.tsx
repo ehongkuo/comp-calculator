@@ -12,3 +12,7 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// Even without a key, since one may have been there before.
+if (import.meta.env.DEV)
+  import("./storage/company").then(({ forgetCompanyOnClear }) => forgetCompanyOnClear());
