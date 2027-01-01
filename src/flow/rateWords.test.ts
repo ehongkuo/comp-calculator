@@ -113,7 +113,7 @@ test("a 401(k) is beside the deduction, and the amounts add up", () => {
   );
   // Odd salaries round differently, and still add up.
   for (const state of ["CA", "NY", "MA"])
-    for (let salary = 90000; salary < 400000; salary += 7777)
+    for (let salary = 61250; salary < 400000; salary += 7777)
       for (const bill of yearsOf(who, job(salary, 0, place(state)))[0]?.bills ?? []) {
         if (bill.id === "payroll") continue;
         const said = billText(bill, year).split(/ (?:These|Its) /)[0] ?? "";
@@ -121,6 +121,8 @@ test("a 401(k) is beside the deduction, and the amounts add up", () => {
           Number(a.replace(/[$,]/g, "")),
         );
         expect(less, said).toHaveLength(2);
+        // What they chose to save is never the amount that moves.
+        expect(less[0], said).toBe(Math.round(bill.pretax));
         expect((taxable ?? 0) + less.reduce((n, v) => n + v, 0), said).toBe(pay);
       }
 });

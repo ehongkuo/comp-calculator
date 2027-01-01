@@ -75,7 +75,7 @@ explaining it.
 - **When selling shares doesn't cover the tax on them,** the headline says how much comes out of take-home cash. It never
   says "due" or "owed", because the year can still end in a refund.
 - **When a share price moves cash the other way from stock,** the headline says it's tax. Shares sold for
-  tax rarely cover all of it, so cash pays less when the price falls.
+  tax often don't cover all of it, so cash pays less when the price falls. A single rounding step gets no reason.
 - **Under a tax rate, each amount that came off is on its own,** so the 401(k) isn't taken for part of the deduction. The
   amounts add up to the dollar.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.

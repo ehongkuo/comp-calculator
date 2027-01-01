@@ -31,7 +31,7 @@ export function billTitle(bill: Bill, year: Year): string {
 
 /** What the rates apply to, and why they might not match the official page exactly. */
 export function billText(bill: Bill, year: Year): string {
-  const { taxable, deduction, state, id } = bill;
+  const { taxable, state, id } = bill;
   const estimate = estimateText(bill, year);
   const withEstimate = (text: string) => (estimate ? `${text} ${estimate}` : text);
   if (taxable == null) return withEstimate("Taken from pay, with no standard deduction.");
@@ -40,6 +40,8 @@ export function billText(bill: Bill, year: Year): string {
     return hasPretax
       ? "The flat rate you entered, on income after money taken out before tax. It has no brackets or deductions."
       : "The flat rate you entered, with no brackets or deductions.";
+  const whole = wholeDollars(bill, taxable);
+  const deduction = hasPretax ? whole.deduction : bill.deduction;
   const less = bill.isItemized
     ? `${dollars(deduction)} deducted for state and local tax`
     : id === "federal"
@@ -49,14 +51,25 @@ export function billText(bill: Bill, year: Year): string {
   if (!hasPretax) return withEstimate(`On ${dollars(taxable)} of ${whose}income, after ${less}.`);
   // Each amount on its own, or the deduction looks like it should hold the 401(k) too.
   return withEstimate(
-    `On ${dollars(taxable)} of ${whose}${dollars(bill.pay)} in income, after ${dollars(takenOut(bill, taxable))} taken out before tax and ${less}.`,
+    `On ${dollars(whole.taxable)} of ${whose}${dollars(whole.pay)} in income, after ${dollars(whole.pretax)} taken out before tax and ${less}.`,
   );
 }
 
-/** To the dollar, so the amounts beside it add up. Rounding each one could leave them a dollar apart. */
-function takenOut({ pay, deduction, pretax }: Bill, taxable: number): number {
-  const rest = Math.round(pay) - Math.round(deduction) - Math.round(taxable);
-  return Math.abs(rest - pretax) < 2 ? rest : pretax;
+/**
+ * To the dollar, so the amounts add up. Rounding each one can leave them a dollar apart. What they typed stays exact, and
+ * so does a deduction that's a whole number in the rules, so the least familiar amount takes the difference.
+ */
+function wholeDollars({ pay, deduction, pretax }: Bill, taxable: number) {
+  const whole = {
+    pay: Math.round(pay),
+    pretax: Math.round(pretax),
+    deduction: Math.round(deduction),
+    taxable: Math.round(taxable),
+  };
+  const apart = whole.pay - whole.pretax - whole.deduction - whole.taxable;
+  // Further apart isn't rounding: the deductions came to more than the pay.
+  if (Math.abs(apart) <= 2) whole[Number.isInteger(deduction) ? "taxable" : "deduction"] += apart;
+  return whole;
 }
 
 function estimateText({ id, state, lines }: Bill, { assumptions, taxYear }: Year): string | null {

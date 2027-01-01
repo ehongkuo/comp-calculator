@@ -330,6 +330,12 @@ describe("cash that moves the other way from stock", () => {
       );
     }
   });
+  test("doesn't blame tax for a step of rounding", () => {
+    // Texas, 22% bracket: 22% and 7.65% are withheld from the shares, which is the tax owed. Cash doesn't change.
+    const grant = { ...stock, total: typed({ unit: "dollars", amount: 40000 }) } as Piece;
+    const { story } = told(person, job("TX", salary(75000), grant), { price: -40 });
+    expect(story.text).toBe("That’s $240 less in stock and $10 more in cash.");
+  });
   test("says nothing when there's nothing odd to explain", () => {
     // Sold as it arrives, stock is all cash, so a lower price only lowers cash.
     expect(at(-40, "sellAll")).toMatch(/^That’s \$[\d,]+ less in cash\.$/);
@@ -359,7 +365,9 @@ describe("two typed share prices that differ", () => {
     );
   });
   test("say why cash moved the other way from stock", () => {
-    expect(told(person, at(45, 80), { last, isTyped: true }).story.text).toMatch(
+    const what = at(45, 80);
+    const paidMore = { ...what, pay: [salary(250000), ...what.pay.slice(1)] };
+    expect(told(person, paidMore, { last, isTyped: true }).story.text).toMatch(
       /^After tax, that’s \$[\d,]+ less in stock, but lower tax leaves \$[\d,]+ more in cash\.$/,
     );
   });

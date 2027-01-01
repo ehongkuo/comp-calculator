@@ -8,6 +8,7 @@ import {
   type Next,
   type NoStateTax,
   type Period,
+  ROUNDING,
   shown,
   takeHome,
   type Year,
@@ -119,7 +120,7 @@ function nextTaxes({ kept, federal, state, city, payroll }: Next): string | null
 
 function tellPrice(now: Amounts, price: { change: number; was: Amounts }, period: Period): Said {
   const moved = movedBy(price.change);
-  const { kept, parts } = keptMore(now, price.was);
+  const { kept, parts } = keptMore(now, price.was, period);
   // A real year can end before any stock arrives.
   if (!now.vesting && !price.was.vesting)
     return {
@@ -138,7 +139,7 @@ export function tellTyped(
   typed: NonNullable<Told["typed"]>,
   period: Period,
 ): Said | null {
-  const { kept, parts } = keptMore(now, typed.was);
+  const { kept, parts } = keptMore(now, typed.was, period);
   if (!now.vesting || !kept) return null;
   return {
     title: `At ${typed.today} a share, you keep ${less(kept)} ${per(period)} than at ${typed.atGrant}`,
@@ -147,12 +148,13 @@ export function tellTyped(
 }
 
 /** The two amounts add up to `kept`, so neither "Stock you keep" nor take-home seems to disagree with it. */
-function keptMore(now: Amounts, was: Amounts) {
+function keptMore(now: Amounts, was: Amounts, period: Period) {
   const [stock, cash] = [now.stock - was.stock, takeHome(now) - takeHome(was)];
   /** The tax on stock that cash pays: all of it, less what the shares that were sold brought in. */
   const fromCash = now.taxes - was.taxes - (now.vesting - was.vesting - stock);
-  // Cash moving the other way from stock looks like a mistake on its own. Shares sold for tax rarely cover all of it.
-  const isTax = stock * cash < 0 && stock * fromCash > 0;
+  // Cash moving the other way from stock looks like a mistake on its own. Shares sold for tax often don't cover all of it.
+  // A single step can be only rounding, which tax didn't cause.
+  const isTax = stock * cash < 0 && stock * fromCash > 0 && Math.abs(cash) > ROUNDING[period].unit;
   const inCash = `${less(cash)} in cash`;
   const parts = isTax
     ? `${less(stock)} in stock, but ${stock < 0 ? "lower" : "higher"} tax leaves ${inCash}`
