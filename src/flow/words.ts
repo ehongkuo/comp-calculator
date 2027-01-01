@@ -103,9 +103,12 @@ export const earnedPay: Record<EarnedPay, string> = {
 };
 /** The places taxed at a rate the person typed. */
 export const typedRates = (year: Year) =>
-  year.places.flatMap((p) =>
-    p.taxRatePercent ? [{ name: stateName(p.state.value), ...p.taxRatePercent }] : [],
-  );
+  year.places
+    .flatMap((p) =>
+      p.taxRatePercent ? [{ name: stateName(p.state.value), ...p.taxRatePercent }] : [],
+    )
+    // A state they worked in and moved to is there twice.
+    .filter((r, i, all) => all.findIndex((q) => q.name === r.name && q.value === r.value) === i);
 export const joined = (items: string[]) => new Intl.ListFormat("en-US").format([...new Set(items)]);
 /** "2027 taxes for a full year", or only "2026 taxes" for a real year, which can start partway through. */
 export const rulesText = ({ taxYear, isCalendar }: Year) =>
@@ -343,14 +346,12 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
       const isFirst = year.places.some((p) => p.start?.value === first?.start?.value);
       const isHere = (p: Place) => year.places.some((q) => q.start?.value === p.start?.value);
       const unsaid = job.places.filter((p) => p !== first && !p.home && isHere(p));
-      if (!first || first.home || !isFirst)
-        guess(
-          unsaid.some((p) => isEarlier(job, p))
-            ? "you lived in the state of your earlier job"
-            : "you live in the state you move to",
-          "state",
-        );
-      else
+      if (!first || first.home || !isFirst) {
+        if (unsaid.some((p) => isEarlier(job, p)))
+          guess("you lived in the state of your earlier job", "state");
+        if (!unsaid.length || unsaid.some((p) => !isEarlier(job, p)))
+          guess("you live in the state you move to", "state");
+      } else
         ask(
           "home",
           "Home state",

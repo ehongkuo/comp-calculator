@@ -664,17 +664,21 @@ export function calculateTax(income: Partial<Income>, year: number, settings: Se
         { kind: "investmentTax" as const, rate: 0.038, on: niit / 0.038, tax: niit },
       ],
     },
-    ...byState.map((s, i) => ({
-      ...s.bill,
-      id: "state" as const,
-      state: s.state,
-      code: income.states?.[i]?.code,
-      isItemized: false,
-      lines: [
-        ...s.bill.lines,
-        { kind: "otherStateCredit" as const, rate: null, on: null, tax: -s.credit },
-      ],
-    })),
+    ...byState.flatMap((s, i) => {
+      // With an agreement, the state they work in taxes none of it.
+      if (income.states && !s.tax && !s.agi) return [];
+      return {
+        ...s.bill,
+        id: "state" as const,
+        state: s.state,
+        code: income.states?.[i]?.code,
+        isItemized: false,
+        lines: [
+          ...s.bill.lines,
+          { kind: "otherStateCredit" as const, rate: null, on: null, tax: -s.credit },
+        ],
+      };
+    }),
     ...(cityTax ? [{ ...cityTax.bill, ...countedInCity }] : []),
     {
       id: "payroll" as const,

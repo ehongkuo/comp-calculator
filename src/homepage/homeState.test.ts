@@ -178,6 +178,9 @@ test("an earlier job keeps no home that can't be seen or changed", () => {
     ["CA", "CA"],
     ["NY", undefined],
   ]);
+  // They said they live in New Jersey, so the city's tax doesn't come with it.
+  expect(moved.jobs[0]?.places[1]?.livesInNewYorkCity?.value).toBe(false);
+  expect(see(moved).year.flow.parts.city).toBe(0);
   const { texts } = see(moved);
   expect(texts).toContain("you lived in the state of your earlier job");
   expect(texts.join()).not.toMatch(/New York office|state you move to/);
@@ -205,6 +208,36 @@ test("says what's due when neither state gives a credit, and what decides if New
   const capital = see(working("DC", ["home", { home: "TX" }])).notes;
   expect(capital).toContain("Texas doesn’t tax pay.");
   expect(capital).not.toContain("Only Texas");
+});
+
+test("an earlier job and a later move each have their own guess, and a state's rate is explained once", () => {
+  const on = (value: string) => ({ value, source: "typed" }) as const;
+  const at = (state: string, start: string | null) => ({
+    state: on(state),
+    taxRatePercent: state === "GA" ? ({ value: 5, source: "typed" } as const) : null,
+    livesInNewYorkCity: null,
+    home: null,
+    start: start ? on(start) : null,
+  });
+  const record = working("MA", ["home", { home: "GA", homeRate: 5 }]);
+  const both = see({
+    person: {
+      ...record.person,
+      earnedElsewhere: { value: { taxYear: 2027, amount: 60000 }, source: "typed" },
+    },
+    jobs: record.jobs.map((j) => ({
+      ...j,
+      start: on("2027-07-01"),
+      places: [...j.places, at("CA", "2026-07-01"), at("GA", "2027-10-01")],
+    })),
+  });
+  expect(both.texts).toEqual(
+    expect.arrayContaining([
+      "you lived in the state of your earlier job",
+      "you live in the state you move to",
+    ]),
+  );
+  expect(both.notes.match(/Georgia’s tax is one flat rate/g)).toHaveLength(1);
 });
 
 test("New York lists both guesses, since either can be wrong", () => {

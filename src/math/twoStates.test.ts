@@ -216,6 +216,8 @@ describe("a pair of states that tax only at home", () => {
   test("live in Pennsylvania and work in New Jersey, or the other way around", () => {
     const { taxes, places, twoStates } = year(working("NJ", living("PA")));
     near(taxes.state, 5400);
+    // New Jersey's rate, typed before they said where they live, has nothing to apply to.
+    expect(taxes.audit.bills.filter((b) => b.id === "state").map((b) => b.code)).toEqual(["PA"]);
     expect(places.map((p) => p.state.value)).toEqual(["PA"]);
     expect(twoStates[0]?.taxesAlone).toBe(true);
     near(year(working("PA", living("NJ"))).taxes.state, 9000);
