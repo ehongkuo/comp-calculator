@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { openCell } from "./cells";
 
 // The rates and official pages behind a result, on the built site. Every number is made up.
 
@@ -22,6 +23,7 @@ test("one tap from a result shows the rates of each tax, and links to the offici
 }) => {
   await open(page, "NY");
   await page.getByRole("button", { name: "Yearly", exact: true }).click();
+  await openCell(page, "taxes");
   for (const [name, part] of [
     ["Federal income tax", "federal"],
     ["New York income tax", "state"],

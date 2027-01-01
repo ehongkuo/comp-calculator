@@ -3,7 +3,9 @@ import { calculatePay } from "../math/compensation";
 import { fromPayTaxYear } from "../math/fromPay";
 import type { Job, Person, Piece, Step, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
+import { cellsOut } from "./cells";
 import {
+  type Amounts,
   amounts,
   between,
   type Flow,
@@ -16,6 +18,7 @@ import {
   PART_IDS,
   PARTS,
   type PartId,
+  type Period,
   PRICE_RANGE,
   scaleFor,
   TAXES,
@@ -146,6 +149,24 @@ function yearsOf(p: Package, change = 0): Year[] {
 const flows = (p: Package, change = 0): Flow[] => yearsOf(p, change).map((y) => y.flow);
 const first = (p: Package, change = 0) => flows(p, change)[0] as Flow;
 
+/** Each place money goes is in one of the cells on phones, and what a cell opens to adds up to its amount. */
+function expectCells(flow: Flow, now: Amounts, period: Period, where: string) {
+  const cells = cellsOut(flow, now, period);
+  const inCells = cells.flatMap((c) => c.parts).sort();
+  expect(inCells, `in cells, ${where}`).toEqual(
+    OUTS.filter((id) => isShown(flow.parts[id])).sort(),
+  );
+  for (const { id, parts, lines } of cells) {
+    if (!lines.length) continue;
+    const cell = `${id}, ${period}, ${where}`;
+    expect(sum(lines.map((l) => l.value)), `inside ${cell}`).toBe(sum(parts.map((x) => now[x])));
+    // Tax is never money coming in.
+    for (const l of lines)
+      if (/tax/i.test(l.name) && id !== "taxes" && !l.id && !/401/.test(l.name))
+        expect(l.value, `${l.name} in ${cell}`).toBeLessThanOrEqual(0);
+  }
+}
+
 /** Every dollar into a part leaves it, the ends match the starts, and so do the amounts on screen. */
 function expectBalanced(flow: Flow, where: string) {
   const { parts, links } = flow;
@@ -167,6 +188,7 @@ function expectBalanced(flow: Flow, where: string) {
   for (const period of ["month", "year"] as const) {
     const shown = amounts(flow, period);
     const add = (ids: PartId[]) => sum(ids.map((id) => shown[id]));
+    expectCells(flow, shown, period, where);
     expect(add(INS), `shown in, ${where}`).toBe(shown.total);
     expect(add(OUTS), `shown out, ${where}`).toBe(shown.total);
     expect(add(TAXES), `shown taxes, ${where}`).toBe(shown.taxes);
@@ -200,6 +222,7 @@ function expectMonths(year: Year, where: string) {
     for (const link of month.links) same(Math.min(0, link.value), 0);
     same(takeHome(month.parts), cash);
     const shown = amounts(month, "oneMonth");
+    expectCells(month, shown, "oneMonth", where);
     for (const side of [INS, OUTS]) same(sum(side.map((id) => shown[id])), shown.total);
   }
   const all = (id: PartId) => sum(months.map((m) => m.flow.parts[id]));

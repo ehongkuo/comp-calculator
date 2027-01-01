@@ -4,6 +4,7 @@ import { calculatePay, cashFlow } from "../../src/math/compensation";
 import { fromPay, fromPayTaxYear } from "../../src/math/fromPay";
 import { monthsInto } from "../../src/math/places";
 import type { PayRecord } from "../../src/model/pay";
+import { choose, openCell } from "./cells";
 
 // Start dates, moves and pay from an earlier job, entered the way a person would. Every number is made up.
 
@@ -53,8 +54,9 @@ const enterMove = async (page: Page, state: string, start: string, date: string,
   await expect(editor(page)).toHaveCount(0);
 };
 
-const amounts = async (page: Page): Promise<Record<string, number>> =>
-  Object.fromEntries(
+const amounts = async (page: Page): Promise<Record<string, number>> => {
+  await openCell(page, "taxes");
+  return Object.fromEntries(
     await page.locator("[data-part]").evaluateAll((parts) =>
       parts.map((e) => [
         (e as HTMLElement).dataset.part,
@@ -67,6 +69,7 @@ const amounts = async (page: Page): Promise<Record<string, number>> =>
       ]),
     ),
   );
+};
 const IN = [
   "salary",
   "bonus",
@@ -218,13 +221,13 @@ test.describe("a move halfway through year 1 shows each year's own state taxes",
 test("payroll taxes stop naming a state the year after leaving it", async ({ page }) => {
   await enterJob(page, "NY");
   await enterMove(page, "TX", "2026-01-01", "2026-07-01");
-  await part(page, "payroll").click();
+  await choose(page, "payroll");
   await expect(editor(page)).toContainText("New York’s family leave and disability insurance.");
   await doneButton(page).click();
   await button(page, isPhone(page) ? "Next year" : "Year 2").click();
   // New York still taxes the stock earned there.
   await expect(part(page, "state")).toBeVisible();
-  await part(page, "payroll").click();
+  await choose(page, "payroll");
   await expect(editor(page)).toContainText("Social Security and Medicare.");
   await expect(editor(page)).not.toContainText("New York");
 });
@@ -258,7 +261,7 @@ test("pay from an earlier job has its own view of that calendar year", async ({ 
   await page.reload();
   expect(await amounts(page)).toEqual(yearOne);
   await button(page, isPhone(page) ? "Previous year" : "All of 2026").click();
-  await part(page, "earlierJob").click();
+  await choose(page, "earlierJob");
   await expect(editor(page)).toContainText("$7,500 a month");
   await button(page, "Remove pay").click();
   await expect(page.getByText("All of 2026")).toHaveCount(0);
@@ -327,7 +330,7 @@ test("a move can be added from the state's own questions, and a second one after
   page,
 }) => {
   await enterJob(page);
-  await part(page, "state").click();
+  await choose(page, "state");
   await editor(page).getByRole("button", { name: MOVE }).click();
   await field(page, START).fill("2026-09-01");
   await field(page, "State you move to").selectOption("NY");
@@ -341,7 +344,7 @@ test("a move can be added from the state's own questions, and a second one after
   await picture(page, "moved", true);
   await expectSound(page);
 
-  await part(page, "state").click();
+  await choose(page, "state");
   await expectSound(page);
   await editor(page).getByRole("button", { name: "Another move" }).click();
   await field(page, "State you move to").selectOption("TX");
@@ -423,6 +426,7 @@ test("a new first state leaves the earlier job's taxes alone, and never repeats 
   await page.getByRole("button", { name: "State California" }).click();
   await field(page, "State you work in").selectOption("NY");
   await doneButton(page).click();
+  await openCell(page, "taxes");
   await expect(part(page, "state")).toBeVisible();
   await expectYearsMatch(page, 4, 2026);
   const places = (await saved(page)).jobs[0]?.places.map((p) => p.state.value);
@@ -455,7 +459,7 @@ test("a match and a stock plan add up in every year around a move and an earlier
   await doneButton(page).click();
   await expectYearsMatch(page, 4, 2026);
   await expect(part(page, "planShares")).toHaveCount(0);
-  await part(page, "purchasePlan").click();
+  await choose(page, "purchasePlan");
   await page.getByRole("radio", { name: "Kept" }).check();
   await doneButton(page).click();
   await expect(part(page, "planShares")).toBeVisible();

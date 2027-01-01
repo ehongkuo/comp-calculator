@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { choose, openCell } from "./cells";
 
 // The home page, used the way a person would. Every number is made up.
 
@@ -78,7 +79,8 @@ async function expectSound(page: Page) {
 
   if (await flow(page).count()) {
     const amounts = await flow(page)
-      .locator("[data-part]")
+      // In cells, the taxes are one cell, and each tax is a line inside it.
+      .locator("[data-part]:not(li *)")
       .evaluateAll((parts) =>
         parts.map((e): [string, number] => [
           (e as HTMLElement).dataset.part ?? "",
@@ -96,11 +98,10 @@ async function expectSound(page: Page) {
       sum("salary bonus oneTimeCash fromSavings purchasePlan match vesting".split(" ")),
       "in and out",
     ).toBe(
-      sum(
-        "spending cash k401 matchSaved afterTax401k hsa federal state payroll planShares stock".split(
-          " ",
-        ),
-      ),
+      sum([
+        ..."spending cash k401 matchSaved afterTax401k hsa planShares stock".split(" "),
+        ...(value.federal == null ? ["taxes"] : ["federal", "state", "payroll"]),
+      ]),
     );
   }
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -125,6 +126,7 @@ test("from arriving to a full job in 10 interactions, counting every tap", async
   await did(page.getByLabel("Yearly salary").fill("150000"));
   await expect(title(page)).toContainText("Before state tax, you’d keep");
   await expect(total(page, "Taxes")).toContainText("no state tax yet");
+  await openCell(page, "taxes");
   await expect(part(page, "State income tax")).toHaveCount(0);
   await expectSound(page);
   await did(page.getByLabel("State you work in").selectOption("CA"));
@@ -263,10 +265,22 @@ test.describe("changing answers", () => {
     const ids = await flow(page)
       .locator("[data-part]")
       .evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.part));
-    expect(ids.length).toBeGreaterThan(7);
+    expect(ids.length).toBeGreaterThan(isPhone(page) ? 5 : 7);
     for (const id of ids) {
-      const target = flow(page).locator(`[data-part="${id}"]`);
+      let target = flow(page).locator(`[data-part="${id}"]`);
       await target.focus();
+      // On phones, a place money goes opens first. What's inside can be changed.
+      if ((await target.getAttribute("aria-expanded")) === "false") {
+        await page.keyboard.press("Enter");
+        await expect(target).toHaveAttribute("aria-expanded", "true");
+        await expect(target).toBeFocused();
+        target = flow(page).locator(
+          `section:has([data-part="${id}"]) :is(li button, [data-change])`,
+        );
+        target = target.first();
+        await page.keyboard.press("Tab");
+        await expect(target).toBeFocused();
+      }
       await page.keyboard.press("Enter");
       await expect(editor(page).getByRole("heading").first()).not.toBeEmpty();
       await expect(editor(page)).toContainText("a month");
@@ -290,6 +304,7 @@ test.describe("changing answers", () => {
     const filing = guesses.locator('[data-topic="filing"]');
     // One mark on the total covers every tax in it.
     await expect(total(page, "Taxes")).toContainText("estimate");
+    await openCell(page, "taxes");
     await expect(part(page, "Federal income tax")).not.toContainText("estimate");
     await filing.click();
     await page.getByRole("radio", { name: "Married, filing together" }).click();
@@ -432,6 +447,7 @@ test.describe("hard cases", () => {
   test("no bonus and no stock, in a state with no income tax", async ({ page }) => {
     await start(page, "120000", "TX");
     await expect(title(page)).toBeVisible();
+    await openCell(page, "taxes");
     await expect(part(page, "State income tax")).toHaveCount(0);
     await expect(page.getByRole("slider")).toHaveCount(0);
     await picture(page, "hard-no-bonus-no-stock", true);
@@ -465,6 +481,7 @@ test.describe("hard cases", () => {
     await expect(page.getByText("Enter Oregon’s rate to add its tax.")).toBeVisible();
     await expect(total(page, "Taxes")).toContainText("no state tax yet");
     await expect(sample(page)).toHaveCount(0);
+    await openCell(page, "taxes");
     await expect(part(page, "State income tax")).toHaveCount(0);
     await picture(page, "hard-state-needs-rate");
     await expectSound(page);
@@ -483,12 +500,13 @@ test.describe("hard cases", () => {
     await state.selectOption("OR");
     await expect(rate).toHaveValue("6");
     await page.reload();
+    await openCell(page, "taxes");
     await expect(part(page, "State income tax")).toContainText("$750");
   });
 
   test("changing to a state without rules won't close without a rate", async ({ page }) => {
     await start(page);
-    await part(page, "State income tax").click();
+    await choose(page, "state");
     await page.getByLabel("State you work in").selectOption("OR");
     await doneButton(page).click();
     await expect(page.getByLabel("Your state income tax rate")).toBeFocused();
@@ -515,7 +533,7 @@ test.describe("hard cases", () => {
     await expectSound(page);
     await doneButton(page).click();
     await add(page, "HSA", "What you put in, per year", "4000");
-    await part(page, "Take-home cash").click();
+    await choose(page, "cash");
     await page.getByLabel("Monthly spending").fill("5000");
     await doneButton(page).click();
     // No pay is left to add, only dates and moves.

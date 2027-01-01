@@ -9,11 +9,11 @@ export const loadExplain = async () => {
 
 const sayFailed: Explain = () => "That didn’t load. Check your connection and try again.";
 
-/** What says what a part is. It loads when a part is chosen, and is null until then. */
-export function useExplain(isChosen: boolean): Explain | null {
+/** What says what a part is. It loads once something is chosen or opened, and is null until then. */
+export function useExplain(chosen: string | null): Explain | null {
   const [explain, setExplain] = useState(() => ready);
   useEffect(() => {
-    if (!isChosen || ready) return;
+    if (!chosen || ready) return;
     let isCurrent = true;
     const show = (how: Explain | null) => isCurrent && setExplain(() => how);
     loadExplain().then(
@@ -22,9 +22,9 @@ export function useExplain(isChosen: boolean): Explain | null {
     );
     return () => {
       isCurrent = false;
-      // Choosing a part again tries again.
+      // Choosing anything again tries again.
       setExplain(() => ready);
     };
-  }, [isChosen]);
+  }, [chosen]);
   return ready ?? explain;
 }

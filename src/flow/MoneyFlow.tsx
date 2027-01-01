@@ -12,6 +12,7 @@ import type { Job, Person } from "../model/pay";
 import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
 import { Bars } from "./Bars";
+import { Cells } from "./Cells";
 import { ChartSwitch, PeriodSwitch, SharePrice, YearSwitch, yearName } from "./Controls";
 import { Diagram } from "./Diagram";
 import {
@@ -103,6 +104,8 @@ export type View = {
   /** The highest share price they tried, in percent, which the picture has room for. */
   highest: number;
   showsAllGuesses: boolean;
+  /** The cells they opened, on phones. */
+  cells: readonly PartId[];
   /** The sections they opened below the picture. */
   sections: readonly Section[];
 };
@@ -114,6 +117,7 @@ const START: View = {
   choseBars: false,
   highest: 0,
   showsAllGuesses: false,
+  cells: [],
   sections: [],
 };
 type Props = { person: Person; job: Job; edit?: Editing | undefined };
@@ -319,13 +323,11 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   };
   const isPhone = size != null && size.width < DIAGRAM_WIDTH * size.text;
   const isCrowded = size != null && size.width < 704 * size.text;
-  /** Bars are all that fits on phones. Wider screens can choose. */
+  /** Cells are all that fits on phones. Wider screens can choose bars. */
   const isBars = isPhone || choseBars;
-  const explain = useExplain(selected != null);
-  const about = selected
-    ? (explain?.(selected, { job, year: { ...year, flow }, shown, period, person, whose }) ??
-      "One moment…")
-    : null;
+  const explain = useExplain(selected ?? (isPhone ? view.cells.join(" ") : null));
+  const explained = { job, year: { ...year, flow }, shown, period, person, whose } as const;
+  const about = selected ? (explain?.(selected, explained) ?? "One moment…") : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
   useLayoutEffect(() => {
@@ -338,6 +340,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       <>
         <b>{label(selected, flow)}:</b> {about}
       </>
+    ) : isPhone ? (
+      "Tap a category to open it."
     ) : edit ? (
       `Tap any ${isBars ? "amount to change it" : "part to follow it and change it"}.`
     ) : (
@@ -357,8 +361,17 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
 
   const drawing = size && (
     <div className="money-flow-picture">
-      {isBars ? (
-        <Bars {...drawn} hasPercents={!isPhone} about={edit ? null : about} />
+      {isPhone ? (
+        <Cells
+          {...drawn}
+          open={view.cells}
+          onOpen={(cells) => look({ cells })}
+          reason={(id) => explain?.(id, explained, true) ?? "One moment…"}
+          about={edit ? null : about}
+          canChange={edit != null}
+        />
+      ) : isBars ? (
+        <Bars {...drawn} about={edit ? null : about} />
       ) : (
         <Diagram {...drawn} width={size.width} text={size.text} />
       )}

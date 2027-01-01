@@ -60,6 +60,8 @@ type Open = {
   part: PartId | null;
   isAdding: boolean;
   from: string;
+  /** Where to go when `from` is gone: the cell a part is in, on phones. */
+  near?: string;
 };
 
 const LISTED: Form[] = [
@@ -211,6 +213,7 @@ export function Home() {
       const more = before.dates ? ["[data-more]"] : [];
       const places = [
         before.from,
+        ...(before.near ? [before.near] : []),
         row,
         "[data-all-answers]",
         ...more,
@@ -488,7 +491,9 @@ export function Home() {
                           form: BEHIND[part],
                           part,
                           isAdding: false,
-                          from: `[data-part="${part}"]`,
+                          // On phones, a cell holds a button that opens its questions.
+                          from: `[data-parts~="${part}"] [data-change], [data-part="${part}"]:not([aria-expanded])`,
+                          near: `[data-parts~="${part}"] > button`,
                         })
                       : setOpen(null),
                 onTopic: (topic) => {
@@ -548,7 +553,9 @@ const calm = () =>
 
 /** On phones the questions cover the bottom of the screen, so move what they change above them. */
 function keepInView(covered: number, isPart: boolean) {
-  const part = isPart && document.querySelector('[data-part][aria-pressed="true"]');
+  const find = (selector: string) => document.querySelector(selector);
+  const part =
+    isPart && (find('[data-part][aria-pressed="true"]') ?? find("[data-selected] [data-part]"));
   const shown = part || document.querySelector(".money-flow-picture");
   if (!shown) return;
   const { top, height } = shown.getBoundingClientRect();

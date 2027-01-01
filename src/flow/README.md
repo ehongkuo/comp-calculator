@@ -25,6 +25,7 @@ explaining it.
 | `MoneyFlow.tsx`                           | The whole view                                                                                |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                                |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                                    |
+| `Cells.tsx`, `cells.ts`                   | The bars on phones, and what each one opens to                                                |
 | `YearDates.tsx`                           | The real dates a year covers, any move in it, and when a stock grant ends                     |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are                    |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                          |
@@ -81,7 +82,9 @@ explaining it.
 - **One "estimate" mark covers a total's parts.** `estimates` in `words.ts` decides where they go.
 - **The three totals carry the mark for taxes,** so the flow below them doesn't repeat it.
 - **"Stock you keep" and the headline** always show the same amount. Cash from shares sold is in take-home.
-- **Wide screens can switch to bars.** They're the phone's bars, with percents, and the choice isn't saved.
+- **On phones, what's in an open cell adds up to its amount.** Taxes are split by what paid them, cash or shares sold,
+  since either can cover tax on the other.
+- **Wide screens can switch to bars.** The choice isn't saved.
 - **The switches stay at the top** beside the page's title, where the window is wide and tall enough.
 - **Rounding:** to $10 a month or $100 a year. The 12 months are each rounded, and what's owed at tax time takes the
   difference, so the three amounts shown add up exactly. A part can be off by less than one step, so the total is exact.
