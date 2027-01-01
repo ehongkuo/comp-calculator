@@ -46,6 +46,8 @@ export type Bill = {
   id: "federal" | "state" | "city" | "payroll";
   /** The state, the way the math names it. Null for the others. */
   state: "CA" | "NY" | "MA" | "none" | "custom" | null;
+  /** Savings a state with a typed rate taxes, which tells apart two states with the same rate. */
+  customTaxes?: "hsa" | "traditional401k" | null;
   /** Everything this tax counts, before anything comes off. That can be only what arrived while they lived there. */
   pay: number;
   /** The income taxed, after the deduction. Null for payroll taxes, which have none. */

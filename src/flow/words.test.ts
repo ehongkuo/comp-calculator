@@ -117,6 +117,21 @@ test("after leaving California, the words say what it still taxes", () => {
   expect(notes(what, second).join()).not.toContain("may tax that part too");
 });
 
+test("a state with a typed rate that taxes savings says so, only when there are some", () => {
+  const said = (state: string, choices: Partial<Person["choices"]>) => {
+    const what = job({ places: [place(state, 5, null)] });
+    const text = notes(what, yearsOf(choosing(choices), what)[0] as Year).join(" ");
+    return [text.includes("New Jersey taxes money"), text.includes("Pennsylvania taxes money")];
+  };
+  const hsa = { hsaYearly: typed(3000) };
+  const k401 = { percent401k: typed(10) };
+  expect(said("NJ", hsa)).toEqual([true, false]);
+  expect(said("NJ", k401)).toEqual([false, false]);
+  expect(said("PA", { ...k401, type401k: typed("traditional") })).toEqual([false, true]);
+  expect(said("PA", { ...hsa, ...k401, type401k: typed("roth") })).toEqual([false, false]);
+  expect(said("OR", { ...hsa, ...k401 })).toEqual([false, false]);
+});
+
 describe("a move's other guesses are on screen", () => {
   const start = typed("2026-01-01");
   const signOn: Piece = {
@@ -610,6 +625,8 @@ describe("when a move makes the day something is paid matter", () => {
       g.asks?.topic === "bonus" || g.asks?.topic === "stockDates" ? [g.text] : [],
     );
   const BONUS = "your bonus is paid at the start of March";
+  const LEFT =
+    "If the real date is different, the part that a state someone left still taxes changes too.";
   const AT_END = "all of this year’s stock arrives at the end of the year";
 
   test("both dates are listed, before the guesses that matter less, and explained", () => {
@@ -624,9 +641,78 @@ describe("when a move makes the day something is paid matter", () => {
     expect(said).toContain(
       "We assume all of this year’s stock arrives at the end of the year. If some really arrives on the other side of a move, its state and city tax changes, which can be thousands of dollars.",
     );
-    // The year after, the move is over.
-    expect(timed(what, years[1])).toEqual([]);
-    expect(notes(what, years[1] as Year).join()).not.toMatch(/bonus as paid|stock arrives/);
+    // The year after, California still taxes its part of both. The year after that, no one has moved for over a year.
+    expect(timed(what, years[1])).toEqual([BONUS, AT_END]);
+    expect(notes(what, years[1] as Year)).toContain(
+      `We count the bonus as paid at the start of March. ${LEFT}`,
+    );
+    const after = moving(
+      [bonus, stock([12, 24, 36])],
+      [place("CA", null, null), city("2026-10-01")],
+    );
+    const third = yearsOf(person, after)[2] as Year;
+    expect(timed(after, third)).toEqual([AT_END]);
+    expect(notes(after, third).join()).not.toContain("bonus as paid");
+  });
+  test("the dates still matter after leaving California, by hand", () => {
+    // They leave after 6 months. In year 2, all in Washington, California taxes only the part of stock and bonuses earned
+    // there: FTB Publication 1100, linked in src/math/README.md. It takes that share of a full year's tax.
+    const leave = [place("CA", null, null), place("WA", null, "2026-07-01")];
+    const second = (pay: Piece[], start = "2026-01-01") => {
+      const what = moving(pay, leave, start);
+      const year = yearsOf(person, what)[1] as Year;
+      const words = notes(what, year).join(" ");
+      return { state: year.flow.parts.state, asks: timed(what, year), words, what, year };
+    };
+    // 180,000 + 50,000 is 230,000, so a full year's tax is 16,891.13: see stateMoves.test.ts.
+    const quarters = [3, 6, 9, 12, 15, 18, 21, 24];
+    const often = second([stock(quarters, 100000)]);
+    // 12,500 x (6/15 + 6/18 + 6/21 + 6/24) is 15,863.10.
+    expect(often.state).toBeCloseTo((16891.13 * 15863.1) / 230000, 0);
+    // The same stock once a year is 50,000 x 6/24, so the date we assumed is worth $247.
+    expect(second([stock([12, 24], 100000)]).state).toBeCloseTo((16891.13 * 12500) / 230000, 0);
+    expect(often.asks).toEqual(["this year’s stock arrives every 3 months"]);
+    expect(often.words).toContain(`We assume this year’s stock arrives every 3 months. ${LEFT}`);
+    expect(marked(often.year, often.what)).toContain("state");
+
+    // 198,000 in all, so California's tax on a full year is 13,915.13. March's 18,000 has 4 of its 12 months there.
+    const march = second([bonus]);
+    expect(march.state).toBeCloseTo((13915.13 * 6000) / 198000, 0);
+    expect(march.asks).toEqual([BONUS]);
+    const june = second([{ ...bonus, paidInMonth: typed(6) } as Piece]);
+    expect(june.state).toBeCloseTo((13915.13 * 1500) / 198000, 0);
+    // They've said when, so nothing is assumed.
+    expect(june.asks).toEqual([]);
+    expect(june.words).not.toContain(LEFT);
+
+    // From April 1, next March's bonus has no California months, but one in April would have 3 of 12.
+    const none = second([bonus], "2026-04-01");
+    expect(none.state).toBe(0);
+    expect(none.asks).toEqual([BONUS]);
+    expect(marked(none.year, none.what)).toContain("taxes");
+    const april = second([{ ...bonus, paidInMonth: typed(4) } as Piece], "2026-04-01");
+    expect(april.state).toBeCloseTo((13915.13 * 4500) / 198000, 0);
+  });
+  test("moving back to the state they left says nothing about the bonus the year after", () => {
+    const back = [
+      place("CA", null, null),
+      place("TX", null, "2026-05-01"),
+      place("CA", null, "2026-10-01"),
+    ];
+    const what = moving([bonus], back, "2026-01-01");
+    const [first, second] = yearsOf(person, what) as [Year, Year];
+    expect(timed(what, first)).toEqual([BONUS]);
+    expect(timed(what, second)).toEqual([]);
+    // California taxes all of it, whenever it's paid: 13,915.13 on 198,000.
+    const months = [1, 4, 9, 12].map((m) => {
+      const paid = moving([{ ...bonus, paidInMonth: typed(m) } as Piece], back, "2026-01-01");
+      return Math.round((yearsOf(person, paid)[1] as Year).flow.parts.state);
+    });
+    expect(months).toEqual([13915, 13915, 13915, 13915]);
+  });
+  test("leaving a state that stops taxing them says nothing the year after", () => {
+    const what = moving([bonus, stock([12, 24])], [place("TX", null, null), city("2027-03-20")]);
+    expect(timed(what, yearsOf(person, what)[1])).toEqual([]);
   });
   test("the stock's date is worth thousands", () => {
     // $250,000 in the first year, and a move from Texas on December 2. All at year’s end, New York taxes all of it.

@@ -3,6 +3,7 @@ import { calculatePay, cashFlow, type PayYear } from "../math/compensation";
 import {
   type Assumption,
   type EarnedBefore,
+  type EarnedPay,
   fromPay,
   fromPayTaxYear,
   type Problem,
@@ -106,6 +107,8 @@ export type Year = {
   places: Place[];
   /** What was partly earned in a state and paid after leaving it. */
   earnedBefore: EarnedBefore[];
+  /** Pay whose date decides how much of it a state they left still taxes. It can be long after the move. */
+  dateDecides: EarnedPay[];
   /** The states whose own payroll tax comes out of this year's pay. */
   payrollStates: string[];
   /** They move partway through, between places that tax differently, so the day something is paid changes its tax. */
@@ -173,6 +176,7 @@ export function flowYears(person: Person, job: Job, priceChange = 0): Years {
       assumptions: translated.assumptions,
       places: translated.places,
       earnedBefore: translated.earnedBefore,
+      dateDecides: translated.dateDecides,
       datesMatter: datesMatter(translated.input),
       bonusPaid: bonusPaid(job, isCalendar ? `${calendar}-01-01` : null, year),
       stockArrives: isStockGuessed(job, year < 2)

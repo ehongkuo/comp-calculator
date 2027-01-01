@@ -13,7 +13,7 @@ import {
   paidFamilyLeave,
 } from "./newYork";
 import { type Baseline, baselineFrom, benefitField, benefitPlans } from "./paystub";
-import { monthsInto, paymentShares, placeAt, placesIn, vestShares } from "./places";
+import { monthsInto, paymentShares, placeAt, placesIn, vestedAt, vestShares } from "./places";
 import {
   calculateTax,
   californiaWithholding,
@@ -22,6 +22,8 @@ import {
   type Limits,
   limits,
   supplementalStateRate,
+  taxes401k,
+  taxesHsa,
 } from "./taxEngine";
 import {
   type Amounts,
@@ -552,6 +554,7 @@ export function applyWithholding(
     ...t,
     ...place,
     newYorkCity: !!place.newYorkCity,
+    customTaxes: place.customTaxes ?? null,
   });
   const settingsAt = (month: number): TaxSettings => {
     const place = places?.[placeAt(places, month)];
@@ -646,9 +649,10 @@ export function applyWithholding(
   for (const { date, row, vest } of events) {
     if (vest) {
       const { value } = vest;
+      const here = settingsAt(vestedAt(vest, year));
       const onVest = onBonusOrStock(
         value,
-        settingsOn(date),
+        here,
         places && vestShares(places, vest, year),
         t.rsuStateRate,
       );
@@ -660,10 +664,7 @@ export function applyWithholding(
         city: onVest.city,
         ss: ssOn(value),
         medicare: medicareOn(value),
-        sdi:
-          settingsOn(date).state === "CA"
-            ? value * sdiRate
-            : contributions(value, settingsOn(date), false),
+        sdi: here.state === "CA" ? value * sdiRate : contributions(value, here, false),
       });
       if (date > ssThrough) ssWages += value;
       if (date > medicareThrough) medicareWages += value;
@@ -765,7 +766,10 @@ export function applyWithholding(
     else {
       const stateBase = Math.max(
         0,
-        row.salary - row.traditional - row.health - (isCa ? 0 : row.hsa),
+        row.salary -
+          (taxes401k(at) ? 0 : row.traditional) -
+          row.health -
+          (taxesHsa(at) ? 0 : row.hsa),
       );
       const onSalary =
         t.salaryStateRate != null

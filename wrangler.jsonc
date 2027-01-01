@@ -1,0 +1,13 @@
+// How Cloudflare serves the site: the files in dist/, with no code running on a server.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The name is part of the address. Changing it loses the pay people have saved.
+  "name": "comp-calculator",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Only main is published, so other versions get no address of their own.
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist"
+  }
+}

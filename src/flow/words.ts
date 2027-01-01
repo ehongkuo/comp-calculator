@@ -128,6 +128,10 @@ export function problemText(problem: Problem, job: Job): string {
   }[problem.what];
 }
 
+/** Whether the day this pay arrives changes its tax: they move this year, or a state they left still taxes part of it. */
+const dateMatters = (year: Year, pay: "bonus" | "stock") =>
+  year.datesMatter || year.dateDecides.includes(pay);
+
 const isUnsure = (value: Value<unknown> | null) => !value || value.source === "assumed";
 
 /** What someone can change when they tap a guess. */
@@ -370,7 +374,9 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
   const isOneMonth = period === "oneMonth";
   // The day it's paid decides which month it's in, and after a move, who taxes it.
   const isLeftOut = isBonusLeftOut(job, year);
-  if (((year.datesMatter || isOneMonth) && has("bonus") && !saidBonusMonth(job)) || isLeftOut) {
+  const bonusDate = dateMatters(year, "bonus");
+  const stockDate = dateMatters(year, "stock");
+  if (((bonusDate || isOneMonth) && has("bonus") && !saidBonusMonth(job)) || isLeftOut) {
     const when = `start of ${bonusMonth(job)}`;
     const marks: PartId[] = isOneMonth ? ["bonus", "cash"] : isLeftOut ? ["cash"] : [];
     ask(
@@ -382,7 +388,7 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
       ...TAXES,
     );
   }
-  if (year.datesMatter && year.stockArrives) {
+  if (stockDate && year.stockArrives) {
     const [name, value, text] = stockTiming(year.stockArrives);
     ask("stockDates", name, value, text, "vesting", "stock", ...TAXES);
   } else if (isOneMonth && year.stockArrives && has("vesting")) {
@@ -556,17 +562,25 @@ export function notes(job: Job, year: Year): string[] {
     );
   for (const { name } of typedRates(year))
     list.push(`${name}’s tax is one flat rate, with no brackets or deductions.`);
+  if (year.places.some(isIn("NJ")) && has("hsa"))
+    list.push("New Jersey taxes money going into an HSA, so its tax counts it.");
+  if (year.places.some(isIn("PA")) && year.behind.pay.contributions.traditional > 0.5)
+    list.push("Pennsylvania taxes money going into a traditional 401(k), so its tax counts it.");
   if (changesState(year) && has("state"))
     list.push(
       "Each state taxes what’s paid while someone lives there, even if it was earned before they moved in.",
     );
   const OTHER_SIDE = "on the other side of a move, its state and city tax changes";
+  const EARLIER_STATE =
+    "If the real date is different, the part that a state someone left still taxes changes too.";
   if (year.datesMatter && has("bonus"))
     list.push(
       saidBonusMonth(job) && year.bonusPaid
         ? paidOn(year.bonusPaid, job)
         : `We count the bonus as paid at the start of ${bonusMonth(job)}. If the real date is ${OTHER_SIDE}.`,
     );
+  else if (dateMatters(year, "bonus") && has("bonus") && !saidBonusMonth(job))
+    list.push(`We count the bonus as paid at the start of ${bonusMonth(job)}. ${EARLIER_STATE}`);
   if (isBonusLeftOut(job, year))
     list.push(
       `We assume your bonus is paid at the start of ${bonusMonth(job)}, so none is counted in ${year.taxYear}.`,
@@ -578,6 +592,10 @@ export function notes(job: Job, year: Year): string[] {
         ? `We assume ${text}. If some really arrives ${OTHER_SIDE}, which can be thousands of dollars.`
         : `We assume ${text}, so none is counted in ${year.taxYear}.`,
     );
+  }
+  if (!year.datesMatter && dateMatters(year, "stock") && year.stockArrives) {
+    const [, , text] = stockTiming(year.stockArrives);
+    list.push(`We assume ${text}. ${EARLIER_STATE}`);
   }
   const next = typedRates(year).map((r) => r.name);
   for (const { state, pay } of year.earnedBefore)
