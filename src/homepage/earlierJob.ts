@@ -7,12 +7,13 @@ export const yearBefore = (date: IsoDate) =>
 
 /**
  * The job's places, with the earlier job's state written down. Until then it's the one this job starts in, so changing
- * that one has to do this first or the earlier job would move too.
+ * that one has to do this first or the earlier job would move too. We don't ask where they lived then, so a home in another
+ * state stays behind, and that they lived where they worked is a guess the page shows.
  */
 export function placesWithEarlierJob({ person }: PayRecord, job: Job): Job["places"] {
   const [home] = job.places;
   if (!person.earnedElsewhere || !job.start || !home || job.places.some((p) => isEarlier(job, p)))
     return job.places;
   const start = { ...job.start, value: yearBefore(job.start.value) };
-  return [...job.places, { ...home, start }];
+  return [...job.places, { ...home, home: null, start }];
 }

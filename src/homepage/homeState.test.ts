@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import { flowYears } from "../flow/flow";
+import { movesIn } from "../flow/moves";
 import { notes } from "../flow/notes";
 import { guesses } from "../flow/words";
 import type { PayRecord } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { isPayRecord } from "../storage/check";
-import { type Answers, chooseHome, type Form, read, write } from "./answers";
+import { type Answers, chooseHome, chooseState, type Form, read, restore, write } from "./answers";
 import { basicsIn } from "./basics";
+import { errorsIn } from "./dates";
 import { questionsIn } from "./questions";
 import { answerText } from "./words";
 
@@ -140,4 +142,73 @@ test("says how the two states share the tax", () => {
 test("a home in another state isn't called a move", () => {
   const { notes: said, texts } = see(working("NY", ["home", { home: "MA" }]));
   expect(`${said} ${texts.join()}`).not.toMatch(/\bmove|moving|someone lives there/);
+});
+
+test("working where they live for a while loses nothing they said about it", () => {
+  const rated = working("NY", ["home", { home: "NJ", homeRate: 5 }]);
+  const there = change(rated, "state", { state: "NJ", rate: null });
+  expect(read(there)).toMatchObject({ state: "NJ", rate: 5, home: "NJ" });
+  expect(read(change(there, "state", { state: "NY", rate: null }))).toMatchObject({ homeRate: 5 });
+  // The page shows the same as what's saved.
+  expect(chooseState(read(rated), "NJ", {})[0]).toEqual({ state: "NJ", rate: 5, city: null });
+
+  const outside = working("CA", ["home", { home: "NY", homeCity: "no" }]);
+  const inside = change(outside, "state", { state: "NY", city: null });
+  expect(read(inside)).toMatchObject({ state: "NY", city: "no" });
+  expect(read(change(inside, "state", { state: "CA", city: null })).homeCity).toBe("no");
+});
+
+test("erasing the rate of a first home leaves it unsaid again", () => {
+  const record = working("NY", ["home", { home: "NJ", homeRate: 5 }]);
+  expect(restore(record, "home", { home: null, homeRate: null })).toEqual(working("NY"));
+});
+
+test("an earlier job keeps no home that can't be seen or changed", () => {
+  const start = { value: "2027-07-01", source: "typed" } as const;
+  const record = working("NY", ["home", { home: "NJ", homeRate: 5 }]);
+  const earlier: PayRecord = {
+    person: {
+      ...record.person,
+      earnedElsewhere: { value: { taxYear: 2027, amount: 60000 }, source: "typed" },
+    },
+    jobs: record.jobs.map((j) => ({ ...j, start })),
+  };
+  const moved = change(change(earlier, "state", { state: "CA" }), "home", { home: "CA" });
+  expect(moved.jobs[0]?.places.map((p) => [p.state.value, p.home?.state.value])).toEqual([
+    ["CA", "CA"],
+    ["NY", undefined],
+  ]);
+  const { texts } = see(moved);
+  expect(texts).toContain("you lived in the state of your earlier job");
+  expect(texts.join()).not.toMatch(/New York office|state you move to/);
+});
+
+test("moving into the state they work in is a move", () => {
+  const record = working("CA", ["home", { home: "AZ", homeRate: 2.5 }]);
+  const draft = { start: "2027-01-01", date: "2027-07-01", state: "CA", rate: "", city: null };
+  const form = { kind: "move", move: null } as const;
+  expect(errorsIn(record, form, { ...draft, amount: "" }, null).state).toBeUndefined();
+  const [job] = record.jobs;
+  const [place] = job?.places ?? [];
+  if (!job || !place) throw new Error("There's a job");
+  const into = { ...place, home: null, start: { value: "2027-07-01", source: "typed" } as const };
+  const moving = { ...job, start: { value: "2027-01-01", source: "typed" } as const };
+  expect(movesIn({ ...moving, places: [place, into] })).toHaveLength(1);
+  // Without a home somewhere else, it isn't.
+  expect(movesIn({ ...moving, places: [{ ...place, home: null }, into] })).toHaveLength(0);
+});
+
+test("says what's due when neither state gives a credit, and what decides if New York taxes work at home", () => {
+  const remote = (home: string) => see(working("NY", ["home", { home, worksAtHome: "yes" }])).notes;
+  expect(remote("CA")).toContain("whichever takes more. The rest is due at tax time.");
+  expect(remote("TX")).toContain("if the home counts as the employer’s own office");
+  const capital = see(working("DC", ["home", { home: "TX" }])).notes;
+  expect(capital).toContain("Texas doesn’t tax pay.");
+  expect(capital).not.toContain("Only Texas");
+});
+
+test("New York lists both guesses, since either can be wrong", () => {
+  expect(see(working("NY")).texts).toEqual(
+    expect.arrayContaining(["you live in New York City", "you live in the state you work in"]),
+  );
 });

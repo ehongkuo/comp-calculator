@@ -81,6 +81,31 @@ test("a New York office asks where the work is done, and says what home adds", a
   await expect(button(page, "A home in another state")).toHaveCount(0);
 });
 
+test("erasing a first rate takes the home back out, and a trip through their home state keeps its rate", async ({
+  page,
+}) => {
+  await start(page, "NY");
+  await choose(page, "state");
+  await button(page, "A home in another state").click();
+  await page.getByLabel("State you live in").selectOption("NJ");
+  const rate = page.getByLabel("New Jersey’s income tax rate");
+  await rate.fill("5");
+  await rate.fill("");
+  await expect.poll(async () => (await saved(page)).home).toBeNull();
+  await rate.fill("5");
+  await done(page).click();
+  const change = async (state: string) => {
+    await choose(page, "state");
+    await page.getByLabel("State you work in").selectOption(state);
+  };
+  await change("NJ");
+  await expect(page.getByLabel("Your state income tax rate")).toHaveValue("5");
+  await done(page).click();
+  await change("NY");
+  await done(page).click();
+  await expect(page.locator('.answers [data-edit="home"]')).toHaveText("Home state New Jersey, 5%");
+});
+
 test("with an agreement, only the home state counts, and the other's rate isn't asked", async ({
   page,
 }) => {

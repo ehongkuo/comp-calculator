@@ -200,6 +200,10 @@ describe("in years with a move or an earlier job", () => {
   test("a missing rate is asked for the state this job starts in", () => {
     const { story } = told(person, dated(place("OR"), place("TX", "2027-03-15")));
     expect(story.text).toContain("Enter Oregon’s rate");
+    // New York needs none, but the state they live in does.
+    const home = { ...place("NJ"), worksAtHome: null };
+    const elsewhere = told(person, dated({ ...place("NY"), home }));
+    expect(elsewhere.story.text).toContain("Enter New Jersey’s rate");
   });
 });
 

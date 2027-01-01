@@ -37,14 +37,19 @@ function twoStateNotes({ work, home, taxesAlone, credit, worksAtHome }: TwoState
   if (taxesAlone)
     return [
       work === "DC"
-        ? `Only ${here} taxes this pay. DC can’t tax people who live somewhere else.`
+        ? `DC can’t tax people who live somewhere else. ${taxesPay(home) ? `Only ${here} taxes this pay` : `${here} doesn’t tax pay`}.`
         : `Only ${here} taxes this pay, by an agreement with ${there}. It has conditions, such as not also having a home in ${there}.`,
     ];
   const from = work === "NY" ? "a New York office, even on days worked at home" : "work done there";
   const taxes = taxesPay(work)
     ? `${there} taxes pay for ${from}.`
     : `${there} doesn’t tax pay, so it adds nothing.`;
-  if (!taxesPay(home)) return [`${taxes} ${here} doesn’t tax pay.`];
+  const office = worksAtHome
+    ? [
+        "New York doesn’t tax days worked at home if the home counts as the employer’s own office. Few do, so we assume it doesn’t.",
+      ]
+    : [];
+  if (!taxesPay(home)) return [`${taxes} ${here} doesn’t tax pay.`, ...office];
   const all = [`${taxes} ${here} taxes everything its residents earn, wherever they work.`];
   if (!taxesPay(work)) return all;
   const [giver, other] = credit === "work" ? [there, here] : [here, there];
@@ -53,12 +58,10 @@ function twoStateNotes({ work, home, taxesAlone, credit, worksAtHome }: TwoState
     credit === "none"
       ? `${here} gives no credit for New York’s tax on work done at home, so both count in full.`
       : `${giver} takes ${possessive(other)} tax off its own, up to its own tax on the same pay.`,
-    ...(worksAtHome
-      ? [
-          "New York doesn’t tax days worked at home if the home counts as the employer’s own office. Few do, so we assume it doesn’t.",
-        ]
-      : []),
-    `We assume the employer also takes out tax for ${here} when it’s more than ${possessive(there)}. If it doesn’t, the rest is due at tax time.`,
+    ...office,
+    credit === "none"
+      ? "We assume the employer takes out tax for only one of the two, whichever takes more. The rest is due at tax time."
+      : `We assume the employer also takes out tax for ${here} when it’s more than ${possessive(there)}. If it doesn’t, the rest is due at tax time.`,
   ];
 }
 

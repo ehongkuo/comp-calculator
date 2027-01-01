@@ -4,6 +4,7 @@ import { emptyRecord } from "../model/start";
 import { calculatePay, cashFlow } from "./compensation";
 import { fromPay, fromPayTaxYear } from "./fromPay";
 import { calculateTax } from "./taxEngine";
+import { attributeTaxes } from "./taxSources";
 
 // The eight made-up packages from docs/data-model.md, with every tax worked out by hand from the published tables,
 // then moves, start dates and one-time cash. Sources are in README.md. Every number is made up.
@@ -339,7 +340,7 @@ describe("a move", () => {
   test("the state tax is traced to the pay each state taxed", () => {
     const what = job("CA", [salary(180000), grant(200000, standard)], { start, places: half });
     const { result } = inYear(what, 2);
-    const { sources, total } = cashFlow(result).taxAttribution;
+    const { sources, total } = attributeTaxes(result);
     expect(sources.find((s) => s.id === "salary")?.state).toBe(0);
     expect(sources.find((s) => s.id === "rsu")?.state).toBeCloseTo(result.taxes.state, 2);
     expect(sources.reduce((n, s) => n + s.total, 0)).toBeCloseTo(total, 2);

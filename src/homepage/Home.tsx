@@ -19,6 +19,7 @@ import { payStore, usePay } from "../storage/usePay";
 import "../styles/home.css";
 import {
   type Answers,
+  asksHomeRate,
   asksRate,
   type Form,
   has,
@@ -128,7 +129,10 @@ export function Home() {
   if (price && !has("stock", answers)) setPrice(0);
   const isEntered = job != null || LISTED.some((form) => has(form, answers));
   /** State tax is in the numbers. */
-  const hasState = answers.state != null && !(asksRate(answers) && answers.rate == null);
+  const hasState =
+    answers.state != null &&
+    !(asksRate(answers) && answers.rate == null) &&
+    !(asksHomeRate(answers) && answers.homeRate == null);
   const last = useMemo((): Last | null => {
     const added = changed && (ABOUT_STOCK.includes(changed) ? "stock" : changed);
     if (!job || !added || !has(added, answers)) return null;

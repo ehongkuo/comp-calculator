@@ -341,7 +341,15 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
     livesWhereTheyWork: () => {
       const [first] = job.places;
       const isFirst = year.places.some((p) => p.start?.value === first?.start?.value);
-      if (!first || first.home || !isFirst) guess("you live in the state you move to", "state");
+      const isHere = (p: Place) => year.places.some((q) => q.start?.value === p.start?.value);
+      const unsaid = job.places.filter((p) => p !== first && !p.home && isHere(p));
+      if (!first || first.home || !isFirst)
+        guess(
+          unsaid.some((p) => isEarlier(job, p))
+            ? "you lived in the state of your earlier job"
+            : "you live in the state you move to",
+          "state",
+        );
       else
         ask(
           "home",
@@ -376,7 +384,8 @@ export function guesses(person: Person, job: Job, year: Year, period: Period = "
     livesInNewYorkCity: () => {
       const text = "you live in New York City";
       const unsure = year.places.find((p) => isIn("NY")(p) && isUnsure(p.livesInNewYorkCity));
-      const isHome = year.twoStates.some((t) => t.home === "NY");
+      const isHome =
+        topicOf(job, unsure) === "state" && year.twoStates.some((t) => t.home === "NY");
       ask(
         isHome ? "home" : topicOf(job, unsure),
         "Home",

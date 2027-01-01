@@ -32,10 +32,11 @@ const stateEstimates: Assumption[] = [
 ];
 
 /** Why more than one state taxes the year. */
-function whyStates({ isCalendar, taxYear, places }: Year): string {
+function whyStates({ isCalendar, taxYear, places, twoStates }: Year): string {
+  const homes = twoStates.filter((t) => !t.taxesAlone).length;
   const moves = places.filter((p) => p.start?.value.startsWith(`${taxYear}-`)).length;
   // Someone who only moves has one more place than moves.
-  if (!isCalendar || places.length <= moves + 1) return "after a move";
+  if (!isCalendar || places.length - homes <= moves + 1) return "after a move";
   return moves ? "for two jobs and a move" : "for your earlier job and this one";
 }
 
@@ -73,9 +74,8 @@ export function explain(
   const { months, unit } = ROUNDING[period];
   const fromStock = Math.min(shown.taxes, Math.round(stockSoldForTax / months / unit) * unit);
   const isEstimate = stateEstimates.some((a) => year.assumptions.includes(a));
-  const taxing = joined(
-    places.filter((p) => hasBrackets(p) || p.taxRatePercent).map((p) => stateName(p.state.value)),
-  );
+  const taxed = places.filter((p) => hasBrackets(p) || p.taxRatePercent);
+  const taxing = joined([...new Set(taxed.map((p) => stateName(p.state.value)))]);
   const why: Record<PartId, string> = {
     salary: "Paid in cash through the year.",
     bonus: "Paid in cash.",

@@ -155,6 +155,8 @@ export const taxesPay = (state: string) => !noWageTax.includes(state);
 /** Where they live, if it's not the state they work in. */
 export const homeElsewhere = (place: Place | undefined): Home | null =>
   place?.home && place.home.state.value !== place.state.value ? place.home : null;
+/** Whether we need their own rate for a state, and don't have it. */
+export const lacksRate = (at: Place | Home) => !rulesIn(at).hasRules && !at.taxRatePercent;
 /** One state's rules for the math, and the typed rate if it uses one. */
 function rulesIn({ state: { value: state }, taxRatePercent, livesInNewYorkCity }: Place | Home) {
   const own = withRules.find((s) => s === state);
@@ -638,9 +640,13 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       until(i) > Math.max(0, start) ||
       (until(i) > 0 && otherIncome > 0) ||
       (earnedElsewhere > 0 && i === placeAt(work, 0));
-    const taxing = all.filter(
-      (_, i) => isHere(i) || [...payments, ...offerings].some((p) => shareOf(i, p) > 0),
-    );
+    const taxing = all.flatMap((p, i) => {
+      if (isHere(i)) return [p];
+      // A state they left can still tax what they earned there, but where they lived then no longer matters.
+      return [...payments, ...offerings].some((x) => shareOf(i, x) > 0)
+        ? [{ ...p, home: null, work: { ...p.work, home: undefined } }]
+        : [];
+    });
 
     if (!all.length) need("state");
     all.forEach(({ place, hasRules, rate, home }, i) => {
@@ -654,9 +660,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         const livesIn = home ?? place;
         const city = livesIn.livesInNewYorkCity;
         // Whether they live in the city says which state they live in too.
-        if (livesIn.state.value === "NY" && (!city || city.source === "assumed"))
-          assumptions.add("livesInNewYorkCity");
-        else if (!place.home && !city?.value) assumptions.add("livesWhereTheyWork");
+        const isCityUnsure = livesIn.state.value === "NY" && (!city || city.source === "assumed");
+        if (isCityUnsure) assumptions.add("livesInNewYorkCity");
+        if (!place.home && (isCityUnsure || !city?.value)) assumptions.add("livesWhereTheyWork");
         if (home) livesElsewhere(home, state);
       }
       if (
@@ -716,7 +722,10 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     ];
     return {
       dateDecides,
-      work: taxing.length > 1 ? work : taxing.map((p) => p.work),
+      work:
+        taxing.length > 1
+          ? work.map((w, i) => (isHere(i) ? w : { ...w, home: undefined }))
+          : taxing.map((p) => p.work),
       taxing: taxing.flatMap(({ place, hasRules, home }): Place[] => {
         const own = hasRules ? { ...place, taxRatePercent: null } : place;
         if (!home) return [own];

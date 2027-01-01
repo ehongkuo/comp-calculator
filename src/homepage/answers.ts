@@ -328,12 +328,15 @@ export function read({ person, jobs: [job] }: PayRecord): Answers {
 }
 
 /**
- * Where they live stays the same when the state they work in changes. What they said about a state they lived and worked
- * in goes with it, since it's now only their home.
+ * Where they live stays the same when the state they work in changes. What they said about a state is kept with the place
+ * while they live and work there, and with their home once it's only that.
  */
 function homeAfter(place: Place | undefined, state: string): Home | null {
   const home = place?.home ?? null;
-  if (!home || home.state.value !== place?.state.value || home.state.value === state) return home;
+  const isSameNow = home?.state.value === place?.state.value;
+  const isSameNext = home?.state.value === state;
+  if (!home || !place || isSameNow === isSameNext) return home;
+  if (isSameNext) return { ...home, taxRatePercent: null, livesInNewYorkCity: null };
   return {
     ...home,
     taxRatePercent: place.taxRatePercent,
@@ -424,17 +427,23 @@ export function write(record: PayRecord, form: Owner, a: Answers): PayRecord {
     }
     case "state": {
       if (!a.state) return record;
+      const isNewState = job.places[0]?.state.value !== a.state;
+      const home = job.places[0]?.home;
+      // Starting to work where they live, they've already said its rate and whether it's in the city.
+      const known = isNewState && home?.state.value === a.state ? home : null;
       const place = {
         state: answer(a.state, job.places[0]?.state, typed(a.state)),
-        taxRatePercent: answerOrNull(a.rate, job.places[0]?.taxRatePercent),
+        taxRatePercent:
+          answerOrNull(a.rate, job.places[0]?.taxRatePercent) ?? known?.taxRatePercent ?? null,
         livesInNewYorkCity: asksCity(a.state)
-          ? answerOrNull(a.city && a.city === "yes", job.places[0]?.livesInNewYorkCity)
+          ? (answerOrNull(a.city && a.city === "yes", job.places[0]?.livesInNewYorkCity) ??
+            known?.livesInNewYorkCity ??
+            null)
           : null,
         start: job.places[0]?.start ?? null,
         home: homeAfter(job.places[0], a.state),
       };
       // Moves and the earlier job's state are their own answers, so they stay.
-      const isNewState = job.places[0]?.state.value !== a.state;
       const places = isNewState ? placesWithEarlierJob(record, job) : job.places;
       return withJob({ places: [place, ...places.slice(1)] });
     }
@@ -599,6 +608,15 @@ function hasAmount(form: keyof typeof AMOUNTS, a: Answers): boolean {
 /** Puts some answers in a group back to what they were, including not being there at all. */
 export function restore(record: PayRecord, form: Owner, before: Partial<Answers>): PayRecord {
   const answers = { ...read(record), ...before };
+  // They hadn't said where they live, so it's our guess again.
+  if (form === "home" && !answers.home)
+    return {
+      ...record,
+      jobs: record.jobs.map((job, i) => ({
+        ...job,
+        places: job.places.map((place, j) => (i || j ? place : { ...place, home: null })),
+      })),
+    };
   const isGone = isRemovable(form) && !hasAmount(form, answers);
   return isGone ? remove(record, form) : write(record, form, answers);
 }
@@ -663,7 +681,17 @@ export function chooseState(
   before: StateAnswers,
 ): [Pick<Answers, "state"> & ByState, StateAnswers] {
   const known = a.state ? { ...before, [a.state]: { rate: a.rate, city: a.city } } : before;
-  return [{ rate: null, city: null, ...known[state], state }, known];
+  const { rate = null, city = null } = known[state] ?? {};
+  // Starting to work where they live, what they said about it as their home still holds.
+  const isHome = a.home === state && livesElsewhere(a);
+  return [
+    {
+      state,
+      rate: isHome ? a.homeRate : rate,
+      city: isHome ? a.homeCity : city,
+    },
+    known,
+  ];
 }
 
 /** Only New York City has its own tax on pay that we count. */

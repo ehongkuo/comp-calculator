@@ -14,6 +14,7 @@ import { emptyRecord } from "../model/start";
 import { STATES } from "../model/states";
 import { calculatePay, cashFlow } from "./compensation";
 import { fromPay } from "./fromPay";
+import { attributeTaxes } from "./taxSources";
 import { creditFrom, isTaxedOnlyAtHome } from "./twoStates";
 
 // Living in one state and working in another, by hand. Sources are in README.md. Tax year 2027, and every number is
@@ -64,7 +65,7 @@ function year(places: Place | Place[], pay?: Piece[], who: Person = person) {
   // The same cash two ways, and every part of the tax belongs to some pay.
   const flow = cashFlow(result);
   expect(flow.afterTaxCash).toBeCloseTo(result.afterTaxCash, 1);
-  const { sources } = flow.taxAttribution;
+  const { sources } = attributeTaxes(result);
   expect(sources.reduce((n, s) => n + s.total, 0)).toBeCloseTo(result.taxes.total, 4);
   return { ...t, ...result, states: result.taxes.audit.states };
 }
@@ -137,6 +138,13 @@ describe("a credit at home for the tax where they work", () => {
     near(states[0]?.tax, california - 4500);
     near(states[1]?.tax, 4500);
   });
+  test("so do California's residents who work there, on the other state's return", () => {
+    const { states, taxes } = year(working("AZ", living("CA")));
+    near(states[0]?.credit, 4500);
+    near(states[0]?.tax, 0);
+    near(states[1]?.tax, california);
+    near(taxes.state, california);
+  });
   test("each state counts the savings that it taxes", () => {
     const saving = (yearly: number): Person => ({
       ...person,
@@ -186,6 +194,22 @@ describe("a credit at home for the tax where they work", () => {
     near(states[2]?.credit, 6790);
     near(states[2]?.tax, 0);
   });
+});
+
+test("the year after a move, an old home no longer matters", () => {
+  const late = { ...stock, vesting: typed([{ monthsAfterStart: 24, percent: 100 }]) };
+  const what = job(
+    [working("NY", living("NJ")), working("TX", null, "2027-10-01")],
+    [salary, late],
+  );
+  const t = fromPay(person, what, 2);
+  if (!t.ok) throw new Error("It has everything it needs");
+  const { taxes } = calculatePay(t.input);
+  // 9 of the 24 months were in New York: 18,750 of the 230,000, and New York's tax on all of it is 13,606.31.
+  near(taxes.state, (13606.31 * 18750) / 230000);
+  expect(t.places.map((p) => p.state.value)).toEqual(["NY", "TX"]);
+  expect(t.twoStates).toEqual([]);
+  expect(taxes.audit.states).toHaveLength(2);
 });
 
 describe("a pair of states that tax only at home", () => {
@@ -323,7 +347,7 @@ test("nothing changes for someone who says they live where they work", () => {
     const said = year(working(state, living(state)), [salary, stock]);
     expect(said.taxes, state).toEqual(unsaid.taxes);
     expect(said.withholding).toBe(unsaid.withholding);
-    if (state !== "NY") expect(unsaid.assumptions).toContain("livesWhereTheyWork");
+    expect(unsaid.assumptions).toContain("livesWhereTheyWork");
     expect(said.assumptions).not.toContain("livesWhereTheyWork");
   }
 });

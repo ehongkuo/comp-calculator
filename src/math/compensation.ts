@@ -37,7 +37,7 @@ import {
   type StatePart,
   taxDefaults,
 } from "./taxEngine";
-import { attributeTaxes, type SourceId } from "./taxSources";
+import type { SourceId } from "./taxSources";
 import type { Field, PayInput, WorkPlace } from "./types";
 import { addMonths, clamp, type DeepPartial, merge, monthOf, positive, yearOf } from "./util";
 
@@ -912,7 +912,6 @@ export function cashFlow(pay: PayYear, options: { expenses?: number | undefined 
     expenses,
     afterTaxCash: cashIn - cashOut + expenses,
     netCashFlow: cashIn - cashOut,
-    taxAttribution: attributeTaxes(taxes, pay, taxFunding.estimatedPayments),
     months,
   };
 }

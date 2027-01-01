@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { calculatePay, cashFlow, payDefaults } from "./compensation";
 import { sellLot } from "./espp";
+import { attributeTaxes } from "./taxSources";
 import type { Grant, PayInput } from "./types";
 import { type DeepPartial, merge } from "./util";
 
@@ -274,7 +275,7 @@ describe("everything adds up", () => {
     expect(flow.netCashFlow).toBeCloseTo(flow.afterTaxCash - 48000, 2);
   });
   test("tax split by kind of pay adds back up to the bill", () => {
-    const { sources, groups } = flow.taxAttribution;
+    const { sources, groups } = attributeTaxes(full);
     for (const parts of [sources, groups]) {
       expect(total(parts, "total")).toBeCloseTo(full.taxes.total, 2);
       expect(total(parts, "federal")).toBeCloseTo(full.taxes.federal, 2);
