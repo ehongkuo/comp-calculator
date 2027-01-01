@@ -12,3 +12,6 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+if (import.meta.env.PRICE_LOOKUP)
+  import("./storage/company").then(({ forgetCompanyOnClear }) => forgetCompanyOnClear());

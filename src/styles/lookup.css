@@ -1,0 +1,55 @@
+/* Looking up a share price, below its question. Only in `npm run dev`. */
+.home .lookup {
+  margin-top: var(--space-8);
+}
+
+.home .lookup > .field {
+  margin-top: var(--space-16);
+}
+
+.home .lookup + .field {
+  margin-top: var(--space-24);
+}
+
+.home .lookup > :empty {
+  margin-top: 0;
+}
+
+.home .lookup ul {
+  margin-top: var(--space-8);
+  /* Clear of the buttons that stay at the bottom. */
+  scroll-margin-bottom: 5rem;
+  list-style: none;
+}
+
+.lookup li {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lookup li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-8) 0;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.lookup li span {
+  flex: none;
+  color: var(--color-text-quiet);
+}
+
+.lookup-actions {
+  /* Room for the focus outline, below the line with the price. */
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+}
