@@ -39,8 +39,8 @@ export function Totals(props: {
   const tax = say(shown.taxes, taxes);
   const total = say(totalPay(shown), income(flow));
   return (
-    <dl className="flow-totals" style={fit(tax, total)}>
-      <div data-home style={fit(cash)}>
+    <dl className="flow-totals" style={sizeFor(tax, total)}>
+      <div data-home style={sizeFor(cash)}>
         <dt>Take-home cash</dt>
         <dd>
           <b>{cash}</b> {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
@@ -69,5 +69,5 @@ export function Totals(props: {
 }
 
 /** Amounts shrink when the longest of them is too long for its place. */
-const fit = (...amounts: string[]) =>
+const sizeFor = (...amounts: string[]) =>
   ({ "--length": Math.max(...amounts.map((text) => text.length)) }) as CSSProperties;

@@ -161,10 +161,17 @@
   }
 }
 
+/* A headline that wraps as the share price moves would move everything below it. */
+@container (max-width: 48rem) {
+  .money-flow .flow-story h2 {
+    font-size: var(--text-25);
+  }
+}
+
 /* Between these widths some words need a second line. Room for it keeps the flow still as they change. */
 @container (min-width: 35rem) and (max-width: 48rem) {
   .money-flow:not([data-sample]) .flow-story {
-    min-height: calc(2 * 1.25 * var(--text-28) + var(--space-4) + 1.5 * var(--text-16));
+    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 1.5 * var(--text-16));
   }
 
   .money-flow:not([data-sample]) .flow-totals {
@@ -770,6 +777,11 @@
 
 /* The same width at which bars replace the diagram. It grows with the person's text size. */
 @container (max-width: 34.99rem) {
+  /* Room for the longest words, so the slider holds still as they change. */
+  .money-flow[data-stock] .flow-story {
+    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 3 * 1.5 * var(--text-16));
+  }
+
   .money-flow .flow-price {
     grid-template-columns: 1fr auto;
     margin-bottom: var(--space-8);
@@ -796,11 +808,6 @@
 
   .money-flow h2 {
     font-size: var(--text-25);
-  }
-
-  /* Room for the longest words, so the slider holds still as they change. */
-  .money-flow[data-stock] .flow-story {
-    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 3 * 1.5 * var(--text-16));
   }
 
   .money-flow-controls {

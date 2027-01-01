@@ -84,7 +84,7 @@ test("at every size, the amounts at the top fit and the flow holds still as the 
 }) => {
   const { width = 0 } = page.viewportSize() ?? {};
   // Edges of each layout, from the smallest phones to the widest page.
-  const sizes = width < 600 ? [320, 375, 430, 600, 620] : [640, 800, 1040, 1100, 1280, 1440];
+  const sizes = width < 600 ? [320, 375, 430, 600, 620] : [621, 640, 800, 1040, 1100, 1280, 1440];
   await page.goto("/");
   await page.getByLabel("Yearly salary").fill("180000");
   await page.getByLabel("State you work in").selectOption("CA");
@@ -111,7 +111,7 @@ test("at every size, the amounts at the top fit and the flow holds still as the 
       const at = `${period} at ${size}px`;
       const places = new Set<number>();
       // Take-home cash goes from $9,990 to $10,000 a month between the second and third.
-      for (const change of ["-50", "-40", "-35", "50"]) {
+      for (const change of ["-50", "-40", "-35", "0", "50"]) {
         await price.fill(change);
         places.add(
           await price.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY)),
