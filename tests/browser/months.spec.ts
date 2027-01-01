@@ -5,6 +5,11 @@ import { expect, type Page, test } from "@playwright/test";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Shows what else could be added. It says "Add something else" when there's no pay left above it. */
+const more = (page: Page) => page.locator("[data-more]");
+/** Finishes the open group of questions, as in "Done with stock". */
+const doneButton = (page: Page) =>
+  page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const title = (page: Page) => page.locator("#money-flow-title");
 const dollars = (text = "") => Number(text.replace(/[^\d]/g, "")) * (text.includes("−") ? -1 : 1);
 
@@ -15,10 +20,10 @@ const enter = async (page: Page, salary = "180000") => {
 };
 const add = async (page: Page, id: string, label: string, value: string) => {
   const offered = page.locator(`[data-add="${id}"]`).first();
-  if (!(await offered.isVisible())) await button(page, "Add something else").click();
+  if (!(await offered.isVisible())) await more(page).click();
   await offered.click();
   await page.getByLabel(label).first().fill(value);
-  await button(page, "Done").click();
+  await doneButton(page).click();
 };
 const withStockAndBonus = async (page: Page) => {
   await enter(page);
@@ -94,7 +99,7 @@ test("the month of the bonus and when stock arrives are guesses until they answe
   await expect(topic("start")).toBeVisible();
   await topic("bonus").click();
   await page.getByRole("radio", { name: "Jun" }).check();
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(topic("bonus")).toHaveCount(0);
   await expect(page.locator(".flow-story p")).toContainText("June brings");
   await topic("stockDates").click();
@@ -102,7 +107,7 @@ test("the month of the bonus and when stock arrives are guesses until they answe
   await expect(topic("stockDates")).toHaveCount(1);
   await page.getByRole("radio", { name: "No, it arrives along the way" }).check();
   await expectSound(page);
-  await button(page, "Done").click();
+  await doneButton(page).click();
   await expect(topic("stockDates")).toHaveCount(0);
   await expect(page.locator(".flow-story p")).toContainText("Stock arrives in June and December.");
   // Both can be changed again, and are still there after a reload.
@@ -156,7 +161,7 @@ test("typing a lower share price shrinks stock and holds cash still, like the sl
     await page.getByRole("button", { name: /Edit share price$/ }).click();
     await page.getByLabel("Share price today").fill(today);
     await page.getByLabel("Share price when it was granted").fill(granted);
-    await button(page, "Done").click();
+    await doneButton(page).click();
   };
   await type("50", "50");
   const [cash, stock] = [await tallest("cash"), await tallest("stock")];

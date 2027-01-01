@@ -8,6 +8,19 @@ export type Next = (typeof PIECES)[number] | "price" | "grantPrice";
 export const backToGrant = ({ price, grantPrice }: Answers) =>
   price && grantPrice && price !== grantPrice ? (grantPrice / price - 1) * 100 : null;
 
+/** What to suggest, most useful first. */
+const ORDER: Next[] = [
+  "stock",
+  "grantPrice",
+  "price",
+  "bonus",
+  "k401",
+  "signOn",
+  "hsa",
+  "match",
+  "stockPlan",
+];
+
 /** One suggestion at a time, from what they've answered. Null until there's a state, since that comes first. */
 export function nextQuestion(
   a: Answers,
@@ -16,22 +29,28 @@ export function nextQuestion(
   canGoBack = false,
 ): Next | null {
   if (a.salary == null || a.state == null) return null;
-  const order: Next[] = [
-    "stock",
-    "grantPrice",
-    "price",
-    "bonus",
-    "k401",
-    "signOn",
-    "hsa",
-    "match",
-    "stockPlan",
-  ];
   const fits = (id: Next) => {
     if (id === "grantPrice") return canGoBack && has("stock", a) && backToGrant(a) != null;
     return id === "price" ? has("stock", a) : offered(a).includes(id);
   };
-  return order.find((id) => fits(id) && !tried.has(id)) ?? null;
+  return ORDER.find((id) => fits(id) && !tried.has(id)) ?? null;
+}
+
+/** The kinds of pay to show beside the suggestion, and the ones that wait behind "More". */
+export function alsoOffered(
+  a: Answers,
+  tried: ReadonlySet<Next>,
+  next: Next | null,
+  /** How many there's room for. A first screen never has room for more than two (principles.mjs). */
+  room: number,
+) {
+  const place = (form: Next) => ORDER.indexOf(form) + (tried.has(form) ? ORDER.length : 0);
+  const left = offered(a)
+    .filter((form) => form !== next)
+    .sort((one, other) => place(one) - place(other));
+  // Something they said they don't get isn't put in front of them again.
+  const count = Math.min(room, left.filter((form) => !tried.has(form)).length);
+  return { shown: left.slice(0, count), rest: left.slice(count) };
 }
 
 type Ask = { question: string; text?: string; button: string };
