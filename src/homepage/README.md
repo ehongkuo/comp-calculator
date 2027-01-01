@@ -4,7 +4,8 @@ The questions, beside the [money flow](../flow/README.md) they change.
 
 | File                       | Does                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------- |
-| `Home.tsx`                 | The page: the sample or their own pay, what's open, and where focus goes              |
+| `Home.tsx`                 | The page: the opening questions or their pay, what's open, and where focus goes       |
+| `Opening.tsx`              | The two opening questions, one at a time, filled in as people type                    |
 | `useEditors.ts`            | Loads the groups of questions once the page is idle, or right away when one is opened |
 | `editors.ts`               | What loads with them                                                                  |
 | `useTypedEarly.ts`         | Keeps what's typed while they load, and puts it in the first field                    |
@@ -18,7 +19,7 @@ The questions, beside the [money flow](../flow/README.md) they change.
 | `Fields.tsx`               | Draws a question as a number, a choice or a state                                     |
 | `Split.tsx`                | Each year's percent of a stock grant                                                  |
 | `Years.tsx`                | A label that ends in a box for the number of years                                    |
-| `basics.ts`                | The first questions: salary, state, and what a state adds                             |
+| `basics.ts`                | Salary, state, and what a state adds                                                  |
 | `questions.ts`             | Every other question's words and limits, and which ones each group asks               |
 | `typed.ts`                 | Reads and checks typed numbers                                                        |
 | `useAnswers.ts`            | Saves each answer to the latest record, and holds the ones that can't be saved yet    |
@@ -46,16 +47,20 @@ Dates and moves have their own files, since their answers depend on each other:
 - **The first load has only what a first result needs.** The groups of questions load once the page is idle.
   Someone quick may have typed their pay by then. That only fetches the page's own code, and never sends what they typed. Nothing the page
   starts with may import `questions.ts`, `matchAndPlanQuestions.ts`, `dates.ts`, `Split.tsx`, `Years.tsx` or an editor, except as a type.
-- **The sample stays separate.** It shows until there's a salary, and none of it is ever saved.
-- **A salary alone shows a result,** without state tax until there's a state, and its rate where we need one.
+- **Nothing shows before both opening questions are answered:** no made-up numbers, and no picture of half an answer.
+  Each answer is saved when they go on, so a refresh brings back the question they were on.
+- **The opening fills in only what can't be read two ways.** "180" and "180k" are $180,000, and a state needs its code or
+  the start of a word in its name. What it fills in shows in gray until they go on.
+- **A state with one more question** asks it beside the picture, with the first two answers still open. Until we have its
+  rate, the picture leaves state tax out and says so.
 - **A share price they tried stays** until they type one or remove their stock. The headline is about whichever came last, that or an answer.
 - **Beside the flow, tall questions scroll on their own,** and the button that finishes them stays on screen.
 - **That button names its group,** as in "Done with stock", since "Done" sounds like the end of everything.
 - **The next two kinds of pay show beside the suggestion,** in the order `next.ts` suggests them. More would pass the
   word limit in [principles.mjs](../../tests/monarch/principles.mjs). Beside the longest list of answers there's room for
-  one. A first result has no room for any, so there they're behind "Add something else".
+  one. Beside a state's one more question there's no room for any, so there they're behind "Add something else".
 - **"Start over" shows once something is entered,** and asks nothing first. On a first visit it waits until they go past
-  the first two answers, since a first result has no room for it.
+  the opening questions, since a first result has no room for it.
 - **With more than six answers beside the flow, only the salary and state are listed.** The rest are behind "Show 5 more",
   and each kind of pay also opens from its own part of the flow. Phones list them all, at the end of the page.
 - **Undo brings back their pay and how they were looking at it.** It stays until there's more than a state or a salary
@@ -83,8 +88,6 @@ Dates and moves have their own files, since their answers depend on each other:
 - **The match and the stock purchase plan are suggested last.** Until then they wait behind "More".
 - **The stock purchase plan doesn't ask about looking back or purchase months.** Neither changes a year's total while the
   share price holds still.
-- **A first salary stays while it's being corrected,** at the last whole number, so half of one is never the answer and
-  the sample doesn't come back.
 - **"From savings" asks what can cause it,** four questions at most. With more, the last ones are left to their own bars.
 - **The page asks for one state,** where the job starts. Moves are never suggested, only listed with everything else.
 - **A typed tax rate belongs to its state,** and so does the New York City answer. Going back to a state brings them back.

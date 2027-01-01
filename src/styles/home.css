@@ -51,10 +51,6 @@
   .home .home-layout {
     margin-top: var(--space-24);
   }
-
-  .home .home-intro {
-    margin-top: calc(-1 * var(--space-4));
-  }
 }
 
 /* The questions stay beside the flow, and scroll on their own when they're taller than the space for them. */
@@ -93,15 +89,6 @@
 
 .home-result {
   scroll-margin-top: var(--space-8);
-}
-
-.home .home-intro {
-  margin-top: var(--space-4);
-}
-
-/* It has done its job. */
-.home[data-own] .home-intro {
-  display: none;
 }
 
 .home-layout {
@@ -526,16 +513,6 @@
 .home > .home-foot {
   max-width: 40rem;
   margin-top: var(--space-32);
-}
-
-/* The state, once there's a salary */
-[data-next] .field-box {
-  border: 2px solid var(--color-control);
-}
-
-[data-next] .field-hint {
-  color: var(--color-control);
-  font-weight: var(--weight-medium);
 }
 
 /* The one suggested question, and what else to add */

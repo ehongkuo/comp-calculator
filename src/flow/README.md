@@ -7,7 +7,7 @@ Where one job's money goes, as a diagram on larger screens and bars on phones.
 ```
 
 It works out everything from those two, and saves nothing. When something needed is missing, it says what instead of
-showing numbers. On someone's own page a missing state is different: see the rules. A job with the id `SAMPLE_JOB_ID` is labeled as a sample, and has no controls or list of guesses.
+showing numbers. A missing state is different: see the rules.
 
 Pass `edit` to open questions from it. Then tapping a part or a guess tells the screen what to ask, instead of only
 explaining it.
@@ -33,7 +33,7 @@ explaining it.
 | `LaterSection.tsx`                        | A section whose contents load when it's opened, so the first load stays small                 |
 | `RatesSection.tsx`                        | The one with the rates                                                                        |
 | `Rates.tsx`, `rateWords.ts`               | The rates that made up each tax, with links to the official pages                             |
-| `sample.ts`                               | The made-up job shown before someone enters their own                                         |
+| `madeUpJob.ts`                            | A made-up job for the tests. The app never shows it                                           |
 
 ## Rules
 

@@ -29,8 +29,6 @@ export type Asking = {
   change: (changes: Partial<Answers>) => void;
   /** They began typing in a field. */
   start: () => void;
-  /** They began erasing what they typed. */
-  erase: (id: Id) => void;
   /** What's typed can't be used, so the record goes back to how it was before they began. */
   undo: (id: Id) => void;
 };
@@ -54,7 +52,7 @@ export function useAnswers(
     // Cleared, here or in another tab.
     if (!hasJob) setWaiting({});
   }
-  const typing = useRef({ before: saved, saved: {} as Partial<Answers>, isFirst: false });
+  const typing = useRef({ before: saved, saved: {} as Partial<Answers> });
   const answers = withChanges(saved, waiting);
 
   /** Lets go of whatever the record now holds. */
@@ -104,18 +102,12 @@ export function useAnswers(
     },
     start() {
       const before = read(payStore.get().record);
-      typing.current = { before, saved: {}, isFirst: before.salary == null };
-    },
-    erase(id) {
-      // A first salary has only the sample behind it, so erasing goes back to the last whole number instead.
-      if (id !== "salary" || !typing.current.isFirst) return;
-      typing.current = { ...typing.current, before: read(payStore.get().record), saved: {} };
+      typing.current = { before, saved: {} };
     },
     undo(id) {
       const { before, saved: mine } = typing.current;
       const ids = idsOf(mine);
-      // A first salary that was never whole has only the sample behind it, so the last one we could use stays.
-      if (ids.length && !(id === "salary" && before.salary == null))
+      if (ids.length)
         payStore.update((latest) => {
           // Another tab may have changed or removed some of these since. Those stay as they are now.
           const now = read(latest);

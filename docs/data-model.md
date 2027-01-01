@@ -54,7 +54,6 @@ How the app describes someone's pay. The input, the money flow, uploads and offe
 | Document | Read from a paystub or offer letter, then confirmed by the person |
 | Assumed | Our default, shown as a guess until they change it |
 
-The sample on the home page is a separate job. Its values are never mixed into the person's own.
 
 ## Time
 

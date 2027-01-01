@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { begin } from "./begin";
 
 test("loads cleanly, asks no other site for anything, and fits the screen", async ({
   page,
@@ -67,8 +68,7 @@ test("has no accessibility problems axe can find", async ({ page }) => {
 
 test("a result in light and dark has no accessibility problems", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("180000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page, "180000", "CA");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const { violations } = await new AxeBuilder({ page }).analyze();
@@ -86,8 +86,7 @@ test("at every size, the amounts at the top fit and the flow holds still as the 
   // Edges of each layout, from the smallest phones to the widest page.
   const sizes = width < 600 ? [320, 375, 430, 600, 620] : [621, 640, 800, 1040, 1100, 1280, 1440];
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("180000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page, "180000", "CA");
   await page.getByRole("button", { name: "Add stock" }).click();
   await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("200000");
   await page.getByRole("button", { name: "Done with stock" }).click();
@@ -130,8 +129,7 @@ test("at every size, the amounts at the top fit and the flow holds still as the 
   await look("Yearly");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByLabel("Yearly salary").fill("9000000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page, "9000000", "CA");
   await page.getByRole("button", { name: "Yearly", exact: true }).click();
   await expect(totals.last()).toContainText("$9,000,000");
   for (const size of sizes) {

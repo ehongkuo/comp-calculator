@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin } from "./begin";
 
 // The built site at the root of its address, as it's served to the public, used the way someone sent the link would. The
 // pay is made up.
@@ -54,8 +55,7 @@ test("enter pay, read both notes and find the feedback link", async ({
     .toEqual(["editors.js", "explain.js", "monthView.css", "monthView.js"]);
   const loaded = requests.length;
 
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   const result = page.getByRole("heading", { name: /of your next \$1,000$/ });
   await expect(result).toBeVisible();
 
@@ -99,13 +99,12 @@ test("enter pay, read both notes and find the feedback link", async ({
 
 test("the end of the page fits, and is easy to tap and tab through", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("it stays in this browser")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("What you type stays in this browser")).toBeInViewport({ ratio: 1 });
 
   // Before there's anything saved, after, and with each note open.
   for (const open of [null, "saved", "Privacy", "Estimates, not advice"]) {
     if (open === "saved") {
-      await page.getByLabel("Yearly salary").fill("150000");
-      await page.getByLabel("State you work in").selectOption("CA");
+      await begin(page);
       await expect(button(page, "Clear my data")).toBeVisible();
     } else if (open) await button(page, open).click();
     const found = await footer(page).evaluate((foot) => {
@@ -142,8 +141,7 @@ test("the end of the page fits, and is easy to tap and tab through", async ({ pa
 
 test("the links aren't stuck behind the open questions", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await button(page, "Add stock").click();
   await expect(page.locator(".editor")).toBeVisible();
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));

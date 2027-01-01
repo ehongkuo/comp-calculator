@@ -1,27 +1,25 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { begin, salaryQuestion, stateQuestion } from "./begin";
 
 // Hard limits on a first visit, from landing to a first result of their own. /first-visit covers what can't be counted.
 // Where a limit has no source beside it, it's what the app did when this was written, with a little room for wording.
 // Lower a limit when the app gets better. Raising one makes first visits slower, so the owner decides.
 
-type Limits = { words: number; controls: number; controlsAfter: number };
-const PHONE: Limits = { words: 80, controls: 8, controlsAfter: 10 };
-const DESKTOP: Limits = { words: 95, controls: 13, controlsAfter: 13 };
-const limits = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? PHONE : DESKTOP);
+/** On each opening question. They hold one question, a line under it, a way on, a way back and the way to fill it in. */
+const WORDS = 35;
+const CONTROLS = 4;
+/** Beside the first result. */
+const controlsAfter = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? 10 : 13);
 
-/** GOALS.md: "a few answers show where the money goes". The salary alone does, and the state makes it complete. */
-const MOST_ANSWERS = 2;
 /** DESIGN.md rules 25 and 26. */
 const RESULT_MS = 100;
 const LOAD_MS = 2500;
 
-const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: / });
 const result = (page: Page) => page.getByRole("heading", { name: /of your next \$1,000$/ });
 const takeHome = (page: Page) =>
   page.getByRole("group", { name: "Where the money goes" }).getByRole("button", {
     name: "Take-home cash",
   });
-const state = (page: Page) => page.getByLabel("State you work in");
 
 /** On screen without scrolling, solid enough to see, and with nothing on top of it. */
 async function expectSeen(...parts: Locator[]) {
@@ -62,58 +60,51 @@ const onScreen = (page: Page) =>
     };
   });
 
-test("the first screen says what it does, shows a sample and stays short", async ({ page }) => {
-  const began = Date.now();
-  await page.goto("/");
-  await expect(sample(page)).toBeVisible();
-  expect(Date.now() - began, "milliseconds to the sample").toBeLessThan(LOAD_MS);
-  await page.evaluate(() => document.fonts.ready);
-
-  await expectSeen(page.getByRole("heading", { level: 1 }), sample(page), takeHome(page));
-  await expectSeen(page.getByLabel("Yearly salary"), state(page));
-
-  const { words, controls } = await onScreen(page);
-  expect(words, "words on the first screen").toBeLessThanOrEqual(limits(page).words);
-  expect(controls, "controls on the first screen").toBeLessThanOrEqual(limits(page).controls);
-});
-
-test("the salary alone shows a result, and the state completes it, at once and without scrolling", async ({
+test("the opening says what the page does, asks one question at a time and stays short", async ({
   page,
 }) => {
+  const began = Date.now();
   await page.goto("/");
-  await expect(page.locator(".field"), "questions before the result").toHaveCount(MOST_ANSWERS);
+  await expect(salaryQuestion(page)).toBeVisible();
+  expect(Date.now() - began, "milliseconds to the first question").toBeLessThan(LOAD_MS);
+  await page.evaluate(() => document.fonts.ready);
+  const check = async (question: Locator) => {
+    await expectSeen(page.getByRole("heading", { level: 1 }), question);
+    await expect(page.locator("input")).toHaveCount(1);
+    await expect(page.locator(".money-flow")).toHaveCount(0);
+    const { words, controls } = await onScreen(page);
+    expect(words, "words on screen").toBeLessThanOrEqual(WORDS);
+    expect(controls, "controls on screen").toBeLessThanOrEqual(CONTROLS);
+  };
+  await check(salaryQuestion(page));
+  await salaryQuestion(page).fill("150000");
+  await page.keyboard.press("Enter");
+  await expect(stateQuestion(page)).toBeVisible();
+  // It arrives with a short fade.
+  await page.waitForTimeout(400);
+  await check(stateQuestion(page));
+});
+
+test("two answers show the full result, at once and without scrolling", async ({ page }) => {
+  await page.goto("/");
+  await salaryQuestion(page).fill("150000");
+  await page.keyboard.press("Enter");
+  await stateQuestion(page).fill("CA");
   await expect(result(page)).toHaveCount(0);
-  // Timed inside the page, from each answer to the result being there.
-  const timed = (field: Locator, value: string, words: string) =>
-    field.evaluate(
-      async (element, [value, words]) => {
-        const isShown = () =>
-          document.querySelector("#money-flow-title")?.textContent?.startsWith(words);
-        if (isShown()) throw new Error("The result was there before the answer.");
-        const isList = element instanceof HTMLSelectElement;
-        const { prototype } = isList ? HTMLSelectElement : HTMLInputElement;
-        const began = performance.now();
-        Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(element, value);
-        element.dispatchEvent(new Event(isList ? "change" : "input", { bubbles: true }));
-        while (!isShown() && performance.now() - began < 5000)
-          await new Promise(requestAnimationFrame);
-        return performance.now() - began;
-      },
-      [value, words] as const,
-    );
-  const seen = [result(page), page.locator(".flow-totals"), takeHome(page)];
-
-  const first = await timed(page.getByLabel("Yearly salary"), "150000", "Before state tax");
-  expect(first, "milliseconds to the first result").toBeLessThan(RESULT_MS);
+  // Timed inside the page, from going on to the result being there.
+  const time = await page.locator(".opening form").evaluate(async (form) => {
+    const isShown = () =>
+      document.querySelector("#money-flow-title")?.textContent?.startsWith("You’d keep");
+    const began = performance.now();
+    (form as HTMLFormElement).requestSubmit();
+    while (!isShown() && performance.now() - began < 5000) await new Promise(requestAnimationFrame);
+    return performance.now() - began;
+  });
+  expect(time, "milliseconds to the result").toBeLessThan(RESULT_MS);
   expect(await page.evaluate(() => scrollY), "pixels scrolled").toBe(0);
-  await expectSeen(...seen);
-
-  const second = await timed(state(page), "CA", "You’d keep");
-  expect(second, "milliseconds to the full result").toBeLessThan(RESULT_MS);
-  expect(await page.evaluate(() => scrollY), "pixels scrolled").toBe(0);
-  await expectSeen(...seen);
+  await expectSeen(result(page), page.locator(".flow-totals"), takeHome(page));
   const { controls } = await onScreen(page);
-  expect(controls, "controls beside the result").toBeLessThanOrEqual(limits(page).controlsAfter);
+  expect(controls, "controls beside the result").toBeLessThanOrEqual(controlsAfter(page));
 });
 
 // Every place shows a result from the salary and state. A goal the app still misses: these places need a tax rate before
@@ -124,14 +115,16 @@ test("every place shows a result, and no more than today need a tax rate for sta
   page,
 }) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  const codes = await state(page)
+  // New York's one more question keeps the first two open beside the picture.
+  await begin(page, "150000", "NY");
+  const state = page.getByLabel("State you work in");
+  const codes = await state
     .locator("option:not([disabled])")
     .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
   expect(codes).toHaveLength(51);
   const missing: string[] = [];
   for (const code of codes) {
-    await state(page).selectOption(code);
+    await state.selectOption(code);
     await expect(result(page), code).toHaveCount(1);
     if ((await result(page).textContent())?.startsWith("Before state tax")) missing.push(code);
   }

@@ -1,0 +1,246 @@
+/* The first visit: one question at a time, in very large type */
+.opening {
+  --answer: var(--color-control);
+  --most: min(calc(1.75 * var(--amount-96)), 20vh);
+  --arrow: 10rem;
+  display: grid;
+  /* The first screen, less the title above it and the link below it. */
+  min-height: max(20rem, calc(100svh - 9rem));
+  padding: var(--space-32) var(--space-64);
+  align-items: center;
+}
+
+.opening h2 {
+  font-family: var(--font-serif);
+  font-size: var(--amount-46);
+  font-weight: var(--weight-regular);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.opening form {
+  min-width: 0;
+}
+
+.opening-line {
+  container-type: inline-size;
+  position: relative;
+  margin: var(--space-16) 0;
+  border-bottom: 1px solid var(--color-text-quiet);
+}
+
+/* Turns solid once there's an answer to go on with. */
+.opening-line::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--answer);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+[data-ready] > .opening-line::after {
+  transform: none;
+}
+
+/* A letter is about half as wide as its text size. */
+.opening-answer {
+  display: flex;
+  position: relative;
+  align-items: flex-end;
+  height: calc(1.2 * var(--most));
+  color: var(--answer);
+  font-family: var(--font-serif);
+  font-size: min(var(--most), calc((100cqi - var(--arrow)) / (0.52 * var(--length))));
+  font-weight: var(--weight-regular);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.opening-answer input {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  /* All of the line can be tapped, and the text stays at the bottom of it. */
+  height: 100%;
+  padding: calc(1.2 * var(--most) - 1.2em) 0 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* The line under it shows the focus. */
+.opening-line:has(input:focus-visible) {
+  border-color: var(--answer);
+}
+
+.opening-rest {
+  position: absolute;
+  inset: auto 0 0;
+  color: var(--color-text-quiet);
+  white-space: pre;
+  pointer-events: none;
+}
+
+.opening-rest i {
+  font-style: normal;
+  visibility: hidden;
+}
+
+.opening-rest b {
+  font-weight: inherit;
+  opacity: 0.75;
+}
+
+.opening-go {
+  display: grid;
+  position: absolute;
+  right: 0;
+  bottom: var(--space-24);
+  width: 7rem;
+  height: 5rem;
+  padding: 0;
+  place-items: center end;
+  border: 0;
+  border-radius: var(--space-4);
+  background: none;
+  color: var(--color-text-quiet);
+}
+
+.opening-go svg {
+  width: 6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+[data-ready] .opening-go {
+  color: var(--answer);
+}
+
+.opening [role="listbox"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-32);
+}
+
+.opening [role="option"] {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-text-quiet);
+  cursor: pointer;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 7px;
+}
+
+.opening [role="option"]:is(:hover, [aria-selected="true"]) {
+  color: var(--color-text);
+  text-decoration-color: var(--color-control);
+}
+
+/* The title, and the way back to the first answer */
+.home[data-opening] > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-16);
+  min-height: 3.75rem;
+}
+
+.home[data-opening] .home-layout {
+  display: block;
+  margin-top: 0;
+}
+
+.home[data-opening] .read-pay {
+  margin-top: 0;
+}
+
+@media (max-width: 700px) {
+  .opening {
+    --most: var(--amount-96);
+    --arrow: 0px;
+    min-height: max(20rem, calc(100svh - 9.5rem));
+    padding: min(9vh, var(--space-64)) 0 var(--space-24);
+    align-items: start;
+  }
+
+  .opening h2 {
+    font-size: var(--amount-36);
+  }
+
+  /* Below the line, beside what's under it */
+  .opening-go {
+    top: calc(100% + var(--space-8));
+    bottom: auto;
+    width: 4.5rem;
+    height: 3.25rem;
+  }
+
+  .opening-go svg {
+    width: 4rem;
+    stroke-width: 4;
+  }
+
+  .opening form > :is(p, [role="listbox"]) {
+    padding-right: 5.5rem;
+  }
+
+  .opening form > p {
+    padding-top: var(--space-4);
+  }
+
+  .opening [role="listbox"] {
+    gap: 0 var(--space-24);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .opening {
+    --answer: var(--color-text);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .opening form {
+    animation: arrive 0.35s ease-out;
+  }
+
+  .opening-line::after {
+    transition: transform 0.35s ease-out;
+  }
+
+  .opening-answer {
+    transition: font-size 0.15s;
+  }
+
+  .opening-rest b {
+    animation: fill-in 0.16s ease-out;
+  }
+
+  .opening-go,
+  .opening-go svg {
+    transition:
+      color 0.25s,
+      transform 0.25s;
+  }
+
+  .opening-go:hover svg {
+    transform: translateX(8px);
+  }
+
+  @keyframes fill-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

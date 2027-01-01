@@ -10,8 +10,8 @@ import {
 import { flushSync } from "react-dom";
 import { PARTS, type PartId } from "../flow/flow";
 import { MoneyFlow, type View } from "../flow/MoneyFlow";
-import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
+import { dollars } from "../flow/words";
 import { ReadPay } from "../reading/ReadPay";
 import { type Clearing, SavedData, SaveProblem } from "../SavedData";
 import { SiteNotes } from "../SiteNotes";
@@ -27,12 +27,13 @@ import {
   remove,
   type StateAnswers,
 } from "./answers";
-import { basicsIn } from "./basics";
+import { aboutState, basicsIn } from "./basics";
 import { DatesRows, datesRows, MovesAfter, offers } from "./DatesAndMoves";
 import type { About } from "./Editor";
 import { finishTyping, Questions } from "./Fields";
 import { NextQuestion } from "./NextQuestion";
 import { backToGrant, type Next } from "./next";
+import { Opening } from "./Opening";
 import { hasOnlyBegun } from "./onlyBegun";
 import { type DatesForm, formFor, isNew } from "./readDates";
 import { StartOver } from "./StartOver";
@@ -123,8 +124,8 @@ export function Home() {
   const asking = useAnswers(byState, setByState, onChange);
   const answers = asking.saved;
   const isWide = useIsWide();
-  /** A salary alone replaces the sample. */
-  const isOwn = answers.salary != null;
+  /** Both opening questions are answered, so there is a picture to show. */
+  const isOwn = answers.salary != null && answers.state != null;
   // The price they tried was for the stock they removed. Any they add next starts at its own.
   if (price && !has("stock", answers)) setPrice(0);
   const isEntered = job != null || LISTED.some((form) => has(form, answers));
@@ -147,7 +148,11 @@ export function Home() {
   const { editors, hasFailed, load } = useEditors(open != null);
   /** The first two questions stay put until they move on to something else. */
   const [movedOn, setMovedOn] = useState(isOwn && hasState);
-  const [wasSample, setWasSample] = useState(!isOwn);
+  const [hadBoth, setHadBoth] = useState(isOwn);
+  /** They answered the opening questions on this visit, so the picture is new to them. */
+  const [hasArrived, setHasArrived] = useState(false);
+  /** They went back to change the salary before giving a state. */
+  const [isBack, setIsBack] = useState(false);
   const [clearing, setClearing] = useState<Clearing>("idle");
   const [about, setAbout] = useState<About | null>(null);
   const [hadJob, setHadJob] = useState(job != null);
@@ -173,10 +178,13 @@ export function Home() {
       setVisit(visit + 1);
     }
   }
-  if (!isOwn && (open || movedOn || !wasSample)) {
+  if (hadBoth !== isOwn) {
+    setHadBoth(isOwn);
+    setHasArrived(isOwn);
+    setIsBack(false);
     setOpen(null);
-    setMovedOn(false);
-    setWasSample(true);
+    // Some states have one more question. It waits beside the picture, with the first two.
+    setMovedOn(isOwn && !aboutState(answers.state).length);
   }
 
   const onView = useCallback((seen: View) => {
@@ -273,6 +281,7 @@ export function Home() {
   }, [open, isWide, editors]);
 
   const show = (next: Open) => {
+    setHasArrived(false);
     setMovedOn(true);
     setClearing("idle");
     setOpen(next);
@@ -315,6 +324,7 @@ export function Home() {
     const seen = view.current;
     // What the page knows that isn't in the record.
     putBackPage.current = () => {
+      setHadBoth(true);
       setByState(byState);
       setChanged(changed);
       setPrice(price);
@@ -334,7 +344,7 @@ export function Home() {
       setBeganEmpty(true);
     });
     scrollTo({ top: 0, behavior: "instant" });
-    focusOn(".start-over p");
+    focusOn(".opening input");
   };
 
   const undoStartOver = () => {
@@ -352,8 +362,21 @@ export function Home() {
     focusOn(".answers li:nth-child(3) button");
   };
 
+  const step = answers.salary == null || isBack ? "salary" : "state";
+  const answer = (given: Partial<Answers>) => {
+    flushSync(() => {
+      setClearing("idle");
+      setIsBack(false);
+      asking.change(given);
+      // The headline is about all of it, not what the last answer changed.
+      setChanged(null);
+    });
+    if (!document.querySelector("[data-own]")) return;
+    scrollTo({ top: 0, behavior: "instant" });
+    focusOn("#money-flow-title");
+  };
   const asksBasics = !movedOn || !hasState;
-  const basics = asksBasics && !open && (
+  const basics = isOwn && asksBasics && !open && (
     <form
       key={`basics ${visit}`}
       className="basics"
@@ -370,7 +393,7 @@ export function Home() {
   const isShort = isFull && !showsAll;
   /** Every answer is listed beside the flow, and there are as many as that holds. */
   const isLongList = isWide && count >= MOST_LISTED && !isShort;
-  const listed = !asksBasics && (
+  const listed = isOwn && !asksBasics && (
     <section key="answers" className="answers">
       <h2 className="visually-hidden">Your pay</h2>
       <ul>
@@ -398,8 +421,9 @@ export function Home() {
     </section>
   );
   /** Not beside the first two answers and their result, which can't hold any more (first-visit.spec.ts). */
-  const isFirstResult = beganEmpty && !movedOn && !LISTED.some((form) => has(form, answers));
-  const canStartOver = isEntered && !isFirstResult;
+  const hasOnlyBasics = beganEmpty && !LISTED.some((form) => has(form, answers));
+  const isFirstResult = hasOnlyBasics && !movedOn;
+  const canStartOver = isEntered && !(hasOnlyBasics && (hasArrived || !movedOn));
   const over = (canStartOver || undo) && (
     <StartOver key="over" onStartOver={startOver} onUndo={undo && undoStartOver} />
   );
@@ -473,23 +497,48 @@ export function Home() {
   );
 
   return (
-    <main className="home" data-own={isOwn || undefined} data-editing={!!open || undefined}>
+    <main
+      className="home"
+      data-own={isOwn || undefined}
+      data-opening={!isOwn || undefined}
+      data-editing={!!open || undefined}
+    >
       <header>
         <h1>See where your pay goes</h1>
         {/* On phones the answers are listed at the end of the page, too far to go. */}
-        {!isWide && !undo && over}
+        {isOwn && !isWide && !undo && over}
+        {!isOwn && undo && over}
+        {!isOwn && step === "state" && (
+          <button
+            type="button"
+            className="home-link"
+            aria-label={`${dollars(answers.salary ?? 0)} a year. Change your salary`}
+            onClick={() => setIsBack(true)}
+          >
+            {dollars(answers.salary ?? 0)}
+          </button>
+        )}
       </header>
-      <p className="home-quiet home-intro">
-        Your salary is enough to start, and it stays in this browser.
-      </p>
       <SaveProblem />
+      {!isOwn && (
+        <Opening
+          key={`opening ${visit}`}
+          step={step}
+          salary={answers.salary}
+          onSalary={(salary) => answer({ salary })}
+          onState={(state) => answer({ state })}
+          takesFocus={clearing !== "cleared"}
+        />
+      )}
       <div className="home-layout">
         {/* The reading order matches what's on screen at each size, and the flow never moves in the page. */}
-        <div className="home-side">
-          {isWide ? (panel ?? [basics, listed, over, asks]) : [basics, undo && over, panel]}
-        </div>
-        <div className="home-result" ref={result} data-arrived={(isOwn && wasSample) || undefined}>
-          {isOwn && job ? (
+        {isOwn && (
+          <div className="home-side">
+            {isWide ? (panel ?? [basics, listed, over, asks]) : [basics, undo && over, panel]}
+          </div>
+        )}
+        <div className="home-result" ref={result} data-arrived={hasArrived || undefined}>
+          {isOwn && job && (
             <MoneyFlow
               key={visit}
               person={person}
@@ -531,8 +580,6 @@ export function Home() {
                 onView,
               }}
             />
-          ) : (
-            <MoneyFlow person={samplePerson} job={sampleJob} />
           )}
           <ReadPay
             onAdded={() => {
@@ -542,14 +589,14 @@ export function Home() {
             }}
           />
         </div>
-        {!isWide && <div className="home-after">{listed}</div>}
+        {isOwn && !isWide && <div className="home-after">{listed}</div>}
       </div>
       <footer className="home-foot">
         <SavedData step={clearing} setStep={setClearing} />
         <SiteNotes />
       </footer>
       <p className="visually-hidden" role="status">
-        {isOwn && wasSample && "The sample is gone. These are your numbers."}
+        {!isOwn && undo && "Your numbers are cleared."}
       </p>
     </main>
   );

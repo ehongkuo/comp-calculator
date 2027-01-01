@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadExplain } from "../flow/useExplain";
+import { loadMonthView } from "../flow/useMonthView";
 import { whenIdle } from "../whenIdle";
 
 type Editors = typeof import("./editors");
@@ -25,7 +26,12 @@ export function useEditors(isOpen: boolean) {
   }, []);
   useEffect(() => {
     if (editors) return;
-    if (!isOpen) return whenIdle(load);
+    if (!isOpen)
+      return whenIdle(() => {
+        load();
+        // Opening it tries again.
+        loadMonthView().catch(() => {});
+      });
     load();
     return;
   }, [editors, isOpen, load]);

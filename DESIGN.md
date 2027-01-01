@@ -8,8 +8,8 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 
 1. **The flow is the product.** Everything else feeds the money flow diagram or explains it. On phones, bars take
    its place.
-2. **Drill down.** Open with a quick, useful picture. Make it easy and obvious to add information and see more
-   detail, one step at a time. Never show all the detail at once.
+2. **Drill down.** Open with two quick questions, then a useful picture. Make it easy and obvious to add
+   information and see more detail, one step at a time. Never show all the detail at once.
 3. **Earn your place.** Finish "Without this, the user can't ___", or leave it out.
 4. **Trust is the feature.** Exact math, visible assumptions and no tricks.
 5. **Calm, firm, smooth.** This is people's pay. It should feel reliable, not exciting.
@@ -17,9 +17,9 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 ## Rules
 
 ### First look
-1. The first screen shows what the page does and a sample: the money flow on desktop, bars on a 375px phone.
-2. Nothing comes before the first result: no sign-up, pop-up or tour.
-3. The sample is labeled as a sample, and its numbers never mix with the person's own.
+1. The first screen says what the page does and asks one question.
+2. Only the two opening questions come before the first result. Still no sign-up, pop-up or tour.
+3. Nothing is filled in for people, and no made-up numbers appear.
 
 ### Input
 4. At most four questions are visible at once.
