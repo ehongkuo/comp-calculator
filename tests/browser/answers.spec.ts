@@ -393,6 +393,36 @@ test.describe("a grant that doesn't last four years", () => {
     expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
   });
 
+  test("a new number of years replaces the one that's there", async ({ page }) => {
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    await years(page).click();
+    await years(page).click();
+    await page.keyboard.type("3");
+    await expect(years(page)).toHaveValue("3");
+    await years(page).dblclick();
+    await page.keyboard.type("5");
+    await expect(years(page)).toHaveValue("5");
+    // Coming back after leaving with the number selected.
+    await years(page).click();
+    await page.keyboard.press("Tab");
+    await years(page).click();
+    await page.keyboard.type("2");
+    await expect(years(page)).toHaveValue("2");
+    // Done is blocked, from the box itself or from the button.
+    await years(page).fill("7");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Enter 1 to 6 years.")).toBeVisible();
+    await page.keyboard.type("3");
+    await expect(years(page)).toHaveValue("3");
+    await years(page).fill("7");
+    await button(page, "Done").click();
+    await expect(years(page)).toBeFocused();
+    await page.keyboard.type("4");
+    await expect(years(page)).toHaveValue("4");
+  });
+
   test("years that can't be used change nothing, and say how to fix them", async ({ page }) => {
     await start(page);
     await open(page, "Stock");

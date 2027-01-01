@@ -142,6 +142,7 @@ export function Field(props: {
 let isPressed = false;
 document.addEventListener("mousedown", () => (isPressed = true), true);
 document.addEventListener("mouseup", () => (isPressed = false), true);
+export const isMouseDown = () => isPressed;
 /** An error that appears mid-click moves the button they're pressing, and the click is lost. So it waits. */
 export function afterClick(show: () => void) {
   if (isPressed) document.addEventListener("mouseup", () => setTimeout(show), { once: true });
