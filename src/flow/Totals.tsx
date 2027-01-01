@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import {
   type Amounts,
   type Flow,
@@ -34,33 +35,39 @@ export function Totals(props: {
   const taxMark = missing ? "no state tax yet" : marks.has("taxes") && "estimate";
   // One line, so the flow below doesn't move when a plan's discount makes this an estimate too.
   const homeNote = [marks.has("cash") && "estimate", note].filter(Boolean).join(" · ");
+  const cash = say(home, homeExact);
+  const tax = say(shown.taxes, taxes);
+  const total = say(totalPay(shown), income(flow));
   return (
-    <dl className="flow-totals">
+    <dl className="flow-totals" style={sizeFor(tax, total)}>
+      <div data-home style={sizeFor(cash)}>
+        <dt>Take-home cash</dt>
+        <dd>
+          <b>{cash}</b> {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
+          <small>{homeNote}</small>
+        </dd>
+      </div>
+      <div data-taxes>
+        <dt>{month ? "Tax withheld" : "Taxes"}</dt>
+        <dd>
+          <b>{tax}</b> <span>{percent(taxes, flow)}</span>
+          <small>{taxMark}</small>
+        </dd>
+      </div>
       <div>
         <dt>Total {pool(flow)}</dt>
         <dd>
-          <b>{say(totalPay(shown), income(flow))}</b>{" "}
+          <b>{total}</b>{" "}
           <small>
             {month ? `in ${month}` : per(period)}
             {INS.some((id) => marks.has(id)) && <em> estimate</em>}
           </small>
         </dd>
       </div>
-      <div>
-        <dt>{month ? "Tax withheld" : "Taxes"}</dt>
-        <dd>
-          <b>{say(shown.taxes, taxes)}</b> <span>{percent(taxes, flow)}</span>
-          {taxMark && <small>{taxMark}</small>}
-        </dd>
-      </div>
-      <div>
-        <dt>Take-home cash</dt>
-        <dd>
-          <b>{say(home, homeExact)}</b>{" "}
-          {isShown(homeExact) && <span>{percent(homeExact, flow)}</span>}
-          {homeNote && <small>{homeNote}</small>}
-        </dd>
-      </div>
     </dl>
   );
 }
+
+/** Amounts shrink when the longest of them is too long for its place. */
+const sizeFor = (...amounts: string[]) =>
+  ({ "--length": Math.max(...amounts.map((text) => text.length)) }) as CSSProperties;

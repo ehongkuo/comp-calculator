@@ -66,27 +66,39 @@ Chosen by the owner. Agents don't change it. Use shared tokens, never one-off va
 
 | Element | Value |
 |---|---|
-| Typeface | Hanken Grotesk, weights 400, 500 and 600, with equal-width digits |
-| Text sizes | 14, 16, 20, 24 and 32px |
+| Typefaces | Newsreader for headlines and amounts, Libre Franklin for the rest, with equal-width digits |
+| Weights | 400, 500 and 600 |
+| Text sizes | 14, 16, 22, 25, 28 and 34px |
+| Amounts at the top | 36 and 76px on phones, 46 and 96px on desktop. Long ones shrink to fit |
 | Spacing | 4, 8, 16, 24, 32, 48 and 64px |
-| Corners | 8px on controls, 12px on panels |
-| Page, surface, lines | `#f5f6f4`, `#ffffff`, `#d8ddd9` |
-| Text, quieter text | `#16211d`, `#56625d` |
-| Controls | Deep green `#17453a` |
-| Cash | Green `#1f5a4b` |
-| Stock | Ochre `#b1873a` |
-| Savings | Slate blue `#476a98` |
-| Taxes | Muted clay `#b5634d` |
+| Corners | 10px on controls, 16px on panels |
+
+Light or dark follows the device's setting.
+
+| Color | Light | Dark |
+|---|---|---|
+| Page, surface, lines | `#f6f5f3`, `#ffffff`, `#edebe8` | `#191919`, `#222222`, `#343432` |
+| Text, quieter text | `#22201d`, `#686562` | `#f4f4f1`, `#abaaa4` |
+| Links and selected answers | `#1b7a50` | `#3dd68c` |
+| Main button, with white text | `#1b7a50` | `#218358` |
+| Selected tab | `#ebe8e5` | `#45443f` |
+| Cash: bar, flow | `#30a46c`, `#b3dfc5` | `#30a46c`, `#1f5a3f` |
+| Taxes: bar, flow | `#ce2c31`, `#fbdcda` | `#ff9592`, `#704847` |
+| Stock: bar, flow | `#1f86d6`, `#b5d9f5` | `#3e9be8`, `#1b3f63` |
+| Savings: bar, flow | `#f0b429`, `#fbe5ac` | `#ffc53d`, `#57430f` |
+| Take-home and tax amounts | `#218358`, `#ce2c31` | `#3dd68c`, `#ff9592` |
 
 **Never:** gradients, glass, glows or floating shadows. Rows of matching icon cards, or cards inside cards. Small
 all-caps labels above headings. Emoji as icons. Badges that show no real status. Sections added only because
 landing pages usually have them.
 
-**Reference:** the approved mockup sets the look and the main view.
+**Reference:** these pictures set the look and the main view.
 
-![Mockup on desktop, with made-up numbers](docs/images/mockup-desktop.jpg)
+![The app on desktop, with made-up numbers](docs/images/look-desktop-light.png)
 
-<img src="docs/images/mockup-phone.jpg" alt="Mockup on a phone, with made-up numbers" width="320">
+![The same in dark](docs/images/look-desktop-dark.png)
+
+<img src="docs/images/look-phone-light.png" alt="The app on a phone, with made-up numbers" width="320"> <img src="docs/images/look-phone-dark.png" alt="The same in dark" width="320">
 
 ## Before a change is done
 

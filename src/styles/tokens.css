@@ -1,7 +1,11 @@
 /* The look from DESIGN.md, defined once. Use these everywhere, never one-off values.
    tokens.test.ts fails if this file and DESIGN.md disagree. */
 :root {
-  --font: "Hanken Grotesk", system-ui, sans-serif;
+  color-scheme: light dark;
+
+  --font: "Libre Franklin", system-ui, sans-serif;
+  /* Headlines and amounts */
+  --font-serif: "Newsreader", Georgia, serif;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -9,9 +13,16 @@
   /* In rem, so text follows the browser's own size setting. 1rem is normally 16px. */
   --text-14: 0.875rem;
   --text-16: 1rem;
-  --text-20: 1.25rem;
-  --text-24: 1.5rem;
-  --text-32: 2rem;
+  --text-22: 1.375rem;
+  --text-25: 1.5625rem;
+  --text-28: 1.75rem;
+  --text-34: 2.125rem;
+
+  /* The three amounts at the top. Long ones shrink to fit. */
+  --amount-36: 2.25rem;
+  --amount-46: 2.875rem;
+  --amount-76: 4.75rem;
+  --amount-96: 6rem;
 
   --space-4: 4px;
   --space-8: 8px;
@@ -21,19 +32,52 @@
   --space-48: 48px;
   --space-64: 64px;
 
-  --radius-control: 8px;
-  --radius-panel: 12px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
 
-  --color-page: #f5f6f4;
+  --color-page: #f6f5f3;
   --color-surface: #ffffff;
-  --color-line: #d8ddd9;
-  --color-text: #16211d;
-  --color-text-quiet: #56625d;
-  --color-control: #17453a;
+  --color-line: #edebe8;
+  --color-text: #22201d;
+  --color-text-quiet: #686562;
+  --color-control: #1b7a50;
+  /* The main button, under white text */
+  --color-button: #1b7a50;
+  --color-selected: #ebe8e5;
 
-  /* Stock and taxes are below 4.5 to 1 contrast, so don't use them for text. */
-  --color-cash: #1f5a4b;
-  --color-stock: #b1873a;
-  --color-savings: #476a98;
-  --color-taxes: #b5634d;
+  /* Each kind of money has one color for its bar and a softer one for its flow. Neither is for text. */
+  --color-cash: #30a46c;
+  --color-cash-flow: #b3dfc5;
+  --color-taxes: #ce2c31;
+  --color-taxes-flow: #fbdcda;
+  --color-stock: #1f86d6;
+  --color-stock-flow: #b5d9f5;
+  --color-savings: #f0b429;
+  --color-savings-flow: #fbe5ac;
+  --color-cash-amount: #218358;
+  --color-taxes-amount: #ce2c31;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-page: #191919;
+    --color-surface: #222222;
+    --color-line: #343432;
+    --color-text: #f4f4f1;
+    --color-text-quiet: #abaaa4;
+    --color-control: #3dd68c;
+    --color-button: #218358;
+    --color-selected: #45443f;
+
+    --color-cash: #30a46c;
+    --color-cash-flow: #1f5a3f;
+    --color-taxes: #ff9592;
+    --color-taxes-flow: #704847;
+    --color-stock: #3e9be8;
+    --color-stock-flow: #1b3f63;
+    --color-savings: #ffc53d;
+    --color-savings-flow: #57430f;
+    --color-cash-amount: #3dd68c;
+    --color-taxes-amount: #ff9592;
+  }
 }

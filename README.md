@@ -75,4 +75,6 @@ If the app starts to send, load or save anything new, or the host changes, updat
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
 
-The typeface, Hanken Grotesk, is in `src/fonts/` under the [SIL Open Font License](src/fonts/OFL.txt).
+The typefaces, [Newsreader](src/fonts/newsreader-OFL.txt) and
+[Libre Franklin](src/fonts/libre-franklin-OFL.txt), are in `src/fonts/` under the SIL Open Font License.
+Libre Franklin has no equal-width digits of its own, so ours evens out the space around them.

@@ -144,11 +144,11 @@ async function expectTotalsMatch(page: Page, pay: ReturnType<typeof calculatePay
   const { afterTaxCash } = cashFlow(pay);
   const texts = await page.locator(".flow-totals dd").allInnerTexts();
   const read = (i: number) => Number(texts[i]?.match(/\$([\d,]+)/)?.[1]?.replace(/,/g, ""));
-  const shares = texts.slice(1).map((text) => Number(text.match(/(\d+)%/)?.[1]));
+  const shares = texts.slice(0, 2).map((text) => Number(text.match(/(\d+)%/)?.[1]));
   // Rounded to $100 a year, and a part can be a step off so the whole adds up.
-  for (const [i, exact] of [total, pay.taxes.total, afterTaxCash].entries())
+  for (const [i, exact] of [afterTaxCash, pay.taxes.total, total].entries())
     expect(Math.abs(read(i) - exact), `${texts[i]} should be ${exact}`).toBeLessThan(200);
-  expect(shares).toEqual([pay.taxes.total, afterTaxCash].map((v) => Math.round((v / total) * 100)));
+  expect(shares).toEqual([afterTaxCash, pay.taxes.total].map((v) => Math.round((v / total) * 100)));
 }
 
 async function expectSound(page: Page) {

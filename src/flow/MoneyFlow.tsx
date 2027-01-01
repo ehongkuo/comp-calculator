@@ -364,6 +364,28 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       )}
     </div>
   );
+  const headline = (
+    <div key="story" className="flow-story">
+      <h2 id="money-flow-title">{isSample ? sampleTitle(job) : story.title}</h2>
+      <p className="money-flow-quiet">
+        {isSample
+          ? `Made-up numbers for an average month of year 1, at ${priceText(year.prices, 0)} a share.`
+          : story.text}
+      </p>
+    </div>
+  );
+  const totals = (
+    <Totals
+      key="totals"
+      flow={flow}
+      shown={shown}
+      period={period}
+      month={month}
+      marks={estimated}
+      missing={missing}
+      note={isSample ? null : story.note}
+    />
+  );
   return (
     <section
       className="money-flow"
@@ -371,23 +393,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       data-stock={(hasStock && !isSample) || undefined}
       aria-labelledby="money-flow-title"
     >
-      <div className="flow-story">
-        <h2 id="money-flow-title">{isSample ? sampleTitle(job) : story.title}</h2>
-        <p className="money-flow-quiet">
-          {isSample
-            ? `Made-up numbers for an average month of year 1, at ${priceText(year.prices, 0)} a share.`
-            : story.text}
-        </p>
-      </div>
-      <Totals
-        flow={flow}
-        shown={shown}
-        period={period}
-        month={month}
-        marks={estimated}
-        missing={missing}
-        note={isSample ? null : story.note}
-      />
+      {/* The label comes first, so nobody takes the sample for their own pay. */}
+      {isSample ? [headline, totals] : [totals, headline]}
       {!isSample && (
         <div className="money-flow-controls">
           {years.length > 1 && (
