@@ -82,8 +82,8 @@
    flow holds still when $9,990 becomes $10,000. */
 .flow-totals b {
   display: inline-block;
-  /* Clear of the name above it */
-  margin-top: var(--space-4);
+  /* Clear of the name above it, which a large dollar sign would reach. */
+  margin-top: var(--above-amount, var(--space-4));
   font-family: var(--font-serif);
   font-size: min(
     var(--other),
@@ -150,6 +150,7 @@
   }
 
   .flow-totals > :first-child {
+    --above-amount: var(--space-16);
     --beside: 3.5rem;
     grid-column: auto;
   }
