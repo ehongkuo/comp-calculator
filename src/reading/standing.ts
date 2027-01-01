@@ -117,6 +117,16 @@ export const isOff = (statements: string[]) =>
     return ((OFF.test(s) || STAMP.test(s)) && !COULD.test(s)) || SHOUTED.test(s) || OVER.test(s);
   });
 
+const THE_TERMS =
+  /\b(?:(?:the |all |any |everything |nothing |none |anything |amounts? |figures? |numbers? |terms |items |details )(?:of )?(?:the )?above|(?:all|these|any|the)(?: of)?(?: the| these)? (?:terms|figures|numbers|amounts|details)|(?:everything|nothing|anything|any|none|all|most) (?:in|of|on|here)(?: (?:this|the|here))?(?: (?:letter|offer|page|email|document))?|everything here)\b/i;
+const MAY_DIFFER =
+  /\b(?:may|might|could|can)\b[^.;]{0,30}\b(?:chang\w*|differ\w*|vary|adjust\w*|revis\w*|amend\w*|modif\w*|reduc\w*|lower\w*|mov(?:e|ed)|withdr\w*|cancel\w*|be different)\b|\bsubject to (?:\w+ )?(?:change|revision|adjustment|review)s?\b|\b(?:not|n't|nothing|none)\b[^.;]{0,40}\b(?:guarante\w*|final|certain|settled|promised?|binding|fixed|firm|set in stone)\b|\bhalf\b|\b(?:estimat\w*|approximat\w*|rough\w*)\b|\b(?:depends?|assum\w+)\b/i;
+/** Companies keep the right to change these, which says nothing of the amounts. */
+const USUAL_RIGHTS = /\b(?:benefits?|polic(?:y|ies)|plans?|programs?|handbook|duties|perks?)\b/i;
+/** "Everything above may change", which leaves no amount in the letter plainly stated. */
+export const mayAllChange = (s: string) =>
+  THE_TERMS.test(s) && MAY_DIFFER.test(s) && !USUAL_RIGHTS.test(s);
+
 /** Waiting on a yes from someone. Stock always waits for the board, so that doesn't count. */
 const WAITING =
   /\b(?:pending|awaiting|waiting (?:on|for)|still needs?|needs?|requires?|until|once|subject to|contingent (?:up)?on)(?: \w+){0,4}? (?:approval|sign-?off|authorization)\b/i;

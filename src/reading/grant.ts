@@ -1,3 +1,4 @@
+import { isAside } from "./aside";
 import { planOnlyIn } from "./extras";
 
 // Whether a letter's stock plainly arrives bit by bit over four years. A list of wordings to refuse always misses some,
@@ -7,11 +8,8 @@ import { planOnlyIn } from "./extras";
 // When it isn't plainly four years, the person is asked how many. The amount still has to be certain, so the same goes
 // for its sentences, except that their times and shares can be any.
 
-/**
- * "plain" is said to be four years. "ask" is some other time, or nothing said of when it arrives, with
- * nothing that puts the amount in doubt.
- */
-export type Timing = "plain" | "ask" | "unclear";
+/** "plain" is said to be four years. "ask" is some other time, or nothing said of when it arrives. */
+export type Timing = "plain" | "ask";
 
 const OF_GRANT =
   /\b(?:rsus?|stock|shares?|equity|vest\w*|unvested|cliffs?|tranches?|grants?|granted|grantees?|awards?|awarded|units?)\b/i;
@@ -539,21 +537,9 @@ const POINTS_NEAR = /\b(?:it|its|it's|this|that|that's|these|those|both|each|eve
 /** Could be about a grant and a purchase plan together, or either one. */
 const POINTS_TO_TWO =
   /^\W*(?:both|either|neither|each of|the two|(?:all|each|everything|such benefits)(?: of (?:this|it|them|these|the above))? (?:is|are|may|might|will|can|depends?))\b|\b(?:in both\b(?! (?:[\w-]+,? ){1,6}(?:offices|locations|sites|cities|states|countries)\W*$)|(?:of|cancel|change|end|stop) both\b)/i;
-/** "Either party may end this at any time" is about people, and "Either way" about nothing. */
-const TWO_PEOPLE =
-  /^\W*(?:both|either|neither)(?: of)? (?:you|us|party|parties|side|sides|the company|we|way|this (?:letter|offer|agreement))\b/i;
 /** These still count in a sentence about something else, as in "Both are subject to the policy." */
 const CONDITION =
   /\b(?:subject to|contingent|discretion\w*|depend\w*|approv\w*|requir\w*|cancel\w*|withdr\w*|reduc\w*|chang\w*|guarante\w*|paid)\b/i;
-/** "Either the company or the board may cancel this" is about people, but also about the grant. */
-const PEOPLE_DECIDE = /\b(?:approv|cancel)\w*\b(?!.*\b(?:employment|relationship)\b)/i;
-/** "This is a full-time position, paid twice a month" and "If your start date changes, please let us know." */
-const ABOUT_THE_JOB =
-  /^\W*(?:this is (?:not )?an? (?:[\w-]+,? ){0,4}(?:position|role|job|(?:guarantee|contract|promise) of (?:continued )?employment)\b|if your? [^,]*, please\b)/i;
-/** What makes one of those say something of the grant too. */
-const ALSO_OF_GRANT =
-  /\b(?:subject to|contingent|discretion\w*|depend\w*|approv\w*|cancel\w*|withdr\w*|reduc\w*|both|either|neither|it|they|them|these|those)\b|\bthis (?!is (?:not )?an? |role|position|job)/i;
-const POINTS_TO_ONE = /\b(?:it|it's|this|that|that's|these|those|they|them)\b/i;
 /** "It is paid each year" or "Subject to approval", where nothing says which one it's about. */
 const OPENS_ON_ONE =
   /^\W*(?:(?:it|this|that|these|those|they) (?:is|are|was|were|will|may|might|can|could|has|have|does|do|gets?|comes?|depends?)|it's|that's|they're|subject to|but|only|if|unless|provided|pending|contingent|conditional)\b/i;
@@ -569,8 +555,15 @@ const isSmallTalk = (said: string) => {
 /** A short heading or label, such as "Benefits" or a name under the letter. */
 const NAMES = /^\W*(?:[A-Z][\w'&-]*(?![\w'&-])[\s,:.]*){1,5}$/;
 
-/** The sentences about the grant, and what they come to. */
-export function timingOf(statements: string[]): { timing: Timing; about: string[] } {
+/**
+ * The sentences about the grant and what they come to. `doubt` is the first one that puts the amount in doubt, which
+ * says nothing of how long it takes.
+ */
+export function timingOf(statements: string[]): {
+  timing: Timing;
+  doubt: string | null;
+  about: string[];
+} {
   const facts: Facts = {
     isFour: false,
     hasWait: false,
@@ -581,11 +574,11 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     isAtEnd: false,
   };
   const about: string[] = [];
+  /** Whether something about when it arrives isn't understood. */
   let isUnclear = false;
-  /** Whether something puts the amount in doubt, not only when it arrives. */
-  let isAmountUnclear = false;
+  let doubt: string | null = null;
   /** The same, from a sentence whose every word is known, as in a list of all the pay. It only counts with a schedule. */
-  let isListUnclear = false;
+  let listDoubt: string | null = null;
   let wasGrant = false;
   let hasGrant = false;
   const planOnly = planOnlyIn(statements);
@@ -608,25 +601,14 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
       NOT_YET.test(straight) ||
       (!hasGrant && !isGrant && NEEDS_YES.test(straight));
     if (isGrant) hasGrant = true;
-    if (isUndecided || DEAL.test(s) || NOT_SURE.test(straight)) {
-      isUnclear = true;
-      isAmountUnclear = true;
-    }
-    if (MAY_NOT_HOLD.test(s)) isAmountUnclear = true;
+    if (DEAL.test(s) || NOT_SURE.test(straight)) isUnclear = true;
+    if (isUndecided || DEAL.test(s) || NOT_SURE.test(straight) || MAY_NOT_HOLD.test(s)) doubt ??= s;
     // What follows the grant can be about it without saying so, as in "That holds for the first tenth."
-    const isBesidePlan =
-      planOnly.size > 0 && !isTalk && (!TWO_PEOPLE.test(s) || PEOPLE_DECIDE.test(s));
-    const isOfJob = ABOUT_THE_JOB.test(straight) && !ALSO_OF_GRANT.test(straight);
-    if (wasGrant && !isGrant && !isRetirement && !ELSE.test(s) && !NAMES.test(s) && !isTalk) {
-      isAmountUnclear = true;
-      if (isBesidePlan && POINTS_TO_ONE.test(straight)) isUnclear = true;
-    }
-    const isEither =
-      POINTS_TO_TWO.test(s) || (wasGrant && !isGrant && !isOfJob && OPENS_ON_ONE.test(straight));
-    if (hasGrant && isBesidePlan && isEither && (!ELSE.test(s) || CONDITION.test(s))) {
-      isUnclear = true;
-      isAmountUnclear = true;
-    }
+    const isElse = isTalk || (isAside(straight) && !OF_GRANT.test(straight));
+    const isNear = wasGrant && !isGrant && !isRetirement;
+    if (isNear && !ELSE.test(s) && !NAMES.test(s) && !isElse) doubt ??= s;
+    const isEither = POINTS_TO_TWO.test(s) || (wasGrant && !isGrant && OPENS_ON_ONE.test(straight));
+    if (hasGrant && !isElse && isEither && (!ELSE.test(s) || CONDITION.test(s))) doubt ??= s;
     if (
       isGrant ||
       (wasGrant &&
@@ -638,20 +620,20 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
         const isKnown = understand(s, facts);
         if (!isKnown) isUnclear = true;
         if (!keepsAmount(s)) {
-          if (isKnown) isListUnclear = true;
-          else isAmountUnclear = true;
+          if (isKnown) listDoubt ??= s;
+          else doubt ??= s;
         }
       }
     } else if (
       TIMED.test(s.replace(/\belectronic delivery\b/i, " ")) &&
       !ELSE.test(s) &&
-      !isTalk &&
+      !isElse &&
       // An amount for each year on its own is a salary, unless it follows the grant.
       (wasGrant ||
         !/^[^a-z]*(?:[a-z']+\W+){0,3}\$[\d,.]+k? ?(?:\/|an?|per) ?(?:year|yr|annum)\W*$/i.test(s))
     ) {
       isUnclear = true;
-      if (wasGrant || POINTS_FAR.test(s)) isAmountUnclear = true;
+      if (wasGrant || POINTS_FAR.test(s)) doubt ??= s;
     }
     // A heading, a value under it or a sentence that carries on.
     wasGrant = isGrant || (wasGrant && s.length < 30);
@@ -660,13 +642,11 @@ export function timingOf(statements: string[]): { timing: Timing; about: string[
     (facts.isFour && (!facts.isAtEnd || facts.hasSteps)) ||
     (facts.isRestOfFour && (facts.hasWait || facts.hasQuarter)) ||
     (facts.hasQuarter && facts.isEveryYear);
+  if (!isUnclear && isPlain && (!facts.isRestOfFour || facts.hasWait || facts.hasQuarter))
+    return { timing: "plain", doubt, about };
   const saysWhen =
     isUnclear ||
     Object.values(facts).some(Boolean) ||
     statements.some((s) => /\bvest|\bcliff\b/i.test(s));
-  const other = isAmountUnclear || (isListUnclear && saysWhen) ? "unclear" : "ask";
-  if (isUnclear) return { timing: other, about };
-  if (isPlain && (!facts.isRestOfFour || facts.hasWait || facts.hasQuarter))
-    return { timing: "plain", about };
-  return { timing: other, about };
+  return { timing: "ask", doubt: doubt ?? (saysWhen ? listDoubt : null), about };
 }

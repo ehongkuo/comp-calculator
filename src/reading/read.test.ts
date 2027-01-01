@@ -8,11 +8,11 @@ import { readPay } from "./read";
 
 // Every person, company and amount here is invented.
 
-/** What was found, by name, and what was left blank. */
+/** What was plainly stated, by name, and what was left blank. */
 const get = (text: string) => {
   const { found, blank } = readPay(linesOf(text));
   return {
-    ...Object.fromEntries(found.map((f) => [f.id, f.value])),
+    ...Object.fromEntries(found.filter((f) => !f.check).map((f) => [f.id, f.value])),
     blank: blank.map((b) => b.id),
   };
 };
@@ -109,8 +109,11 @@ TX`;
 /** Whether it's read as four years without asking. */
 const isFour = (text: string) =>
   readPay(linesOf(text)).found.some((f) => f.id === "stock" && !f.asks);
-const why = (text: string, id: string) =>
-  readPay(linesOf(text)).blank.find((b) => b.id === id)?.why;
+/** Why a value is blank, or offered only to check. */
+const why = (text: string, id: string) => {
+  const { found, blank } = readPay(linesOf(text));
+  return blank.find((b) => b.id === id)?.why ?? found.find((f) => f.id === id)?.check?.why;
+};
 
 test("what a paystub leaves unclear is blank, with the reason", () => {
   // No way to tell this paycheck from the year.
@@ -227,14 +230,14 @@ test("an offer as a table, and one with the amount before its name", () => {
   expect(get("Your salary will be $11,000 per month.")).toMatchObject({ salary: "$132,000" });
 });
 
-test("what an offer leaves unclear is blank, with the reason", () => {
+test("what an offer leaves unclear is never clear, with the reason", () => {
   const cases: [string, string, RegExp][] = [
     ["Your base salary will be between $150,000 and $180,000 per year.", "salary", /exact/],
     ["You will be paid a base rate of $65 per hour.", "salary", /hour/],
     ["Your bonus is up to 20% of salary.", "bonus", /most you could get/],
     ["You can earn a quarterly bonus of $5,000.", "bonus", /not sure/],
     ["You will get a one-time bonus of $20,000.", "bonus", /yearly/],
-    ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /not sure/],
+    ["Your salary of $150,000 will increase to $160,000 after a year.", "salary", /depends/],
     ["You will be granted stock options to purchase 10,000 shares.", "stock", /options/],
     ["You will receive RSUs worth $50,000 per year.", "stock", /one year/],
     ["RSUs: $90,000\nHow the RSUs vest is confidential.", "stock", /change how much/],
@@ -267,7 +270,11 @@ test("a range, a rough figure or one of several payments is never the amount", (
     "min $71,000, max $84,000",
     "$71,000\nto $84,000",
   ]) {
-    expect(get(`Base salary: ${amount}`), amount).toEqual({ blank: ["salary", "state"] });
+    const isRough = amount.startsWith("about");
+    expect(get(`Base salary: ${amount}`), amount).toEqual({
+      blank: isRough ? ["state"] : ["salary", "state"],
+    });
+    expect(why(`Base salary: ${amount}`, "salary"), amount).toMatch(/exact|more than one/);
     expect(get(`Annual bonus: ${amount}`), amount).not.toHaveProperty("bonus");
     expect(get(`Stock grant: ${amount}`), amount).not.toHaveProperty("stock");
     expect(get(`Sign-on bonus: ${amount}`), amount).not.toHaveProperty("signOn");
@@ -319,7 +326,7 @@ test("pay from another job or another time is never read as the offer", () => {
   });
 });
 
-test("a bonus that hangs on something is blank, and a target isn’t", () => {
+test("a bonus that hangs on something is never clear, and a target is", () => {
   for (const text of [
     "You will get an annual bonus of $8,000 if the team ships on time.",
     "Once revenue doubles, your annual bonus will be 20%.",
@@ -524,7 +531,7 @@ test("fourteen days that could be half a February don't say how often someone is
   expect(get(stub("02/14/2028 - 02/27/2028"))).toMatchObject({ salary: "$97,500" });
 });
 
-test("pay we don't know leaves salary blank unless the hours show a full paycheck", () => {
+test("pay we don't know leaves salary to check unless the hours show a full paycheck", () => {
   const stub = (hours: string) =>
     `Pay period 02/07/2028 - 02/20/2028\nEarnings ${hours ? "Hours " : ""}Current YTD\nSalary ${hours}4,000.00 16,000.00\nTidal credit ${hours ? "0.00 " : ""}500.00 500.00\nNet pay 3,000.00`;
   expect(why(stub(""), "salary")).toMatch(/kind of pay/);

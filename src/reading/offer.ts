@@ -2,7 +2,7 @@ import { dollars } from "../flow/words";
 import { USUAL_YEARS } from "../homepage/answers";
 import { STATES } from "../model/states";
 import { extrasIn, planOnlyIn } from "./extras";
-import { excerpt, type Finding, type Id, type Reading, settle, unusable } from "./found";
+import { excerpt, type Finding, type Id, isFound, type Reading, settle, unusable } from "./found";
 import { GIVER, GRANT_REASON, timingOf } from "./grant";
 import { type Line, statementsOf } from "./lines";
 import { hasOtherMoney, NOT_US } from "./money";
@@ -15,6 +15,7 @@ import {
   isPayLater,
   isStockYearly,
   isWaiting,
+  mayAllChange,
 } from "./standing";
 import { hasOddYear } from "./year";
 
@@ -56,7 +57,7 @@ const KINDS: [Kind, RegExp][] = [
   ],
   [
     "bonus",
-    /\btarget (?:is|will be)(?= (?:[a-z-]{3,12} percent \()?\d+(?:\.\d+)? ?(?:%|percent)\)? of (?:your )?(?:annual |base |eligible )*(?:salary|pay|earnings)\b)|\b(?:bonus(?:es)?|incentive(?: (?:compensation|plan|target|pay))?)\b/gi,
+    /(?<!\bbonus )\btarget (?:is|will be)(?= (?:[a-z-]{3,12} percent \()?\d+(?:\.\d+)? ?(?:%|percent)\)? of (?:your )?(?:annual |base |eligible )*(?:salary|pay|earnings)\b)|\b(?:bonus(?:es)?|incentive(?: (?:compensation|plan|target|pay))?)\b/gi,
   ],
   ["salary", /\b(?:salary|base (?:pay|compensation|rate|wages?)|base)\b/gi],
   // "You'll earn $120,000 a year" names no kind of pay, but it can only be one.
@@ -98,7 +99,11 @@ type Amount = {
   isMost: boolean;
   /** One end of a range, a rough figure or one of several payments. */
   isPartial: boolean;
-  /** The words around it are all ones we know, so there's nothing we could have misread. */
+  /** Only a rough figure, as in "about $120,000". */
+  isRough: boolean;
+  /** What leads up to it is all words we know, so it's plainly theirs, whatever follows. */
+  isTheirs: boolean;
+  /** So is what comes right after, so there's nothing we could have misread. */
   isPlain: boolean;
   before: string;
   after: string;
@@ -121,7 +126,7 @@ const LEAD = new RegExp(
  * start with a capital. Any other word could change whose pay it is or when.
  */
 const OPENING =
-  /[\s,:;()&/•*.|"'+-]+|\$?\d[\d,.]*[km%]?|[A-Z][\w.'&-]*|\b(?:i|we|we're|we'd|we'll|we've|you|you'd|you'll|you're|your|yours|it|it's|this|that|the|a|an|our|will|shall|be|is|are|am|to|of|for|in|on|at|as|and|with|plus|also|both|by|from|up|not|have|which|considered|year-end|participant|chance|opportunity|firm|us|pleased|delighted|thrilled|excited|happy|glad|like|love|offer|offering|offers|offered|extend|confirm|confirms|letter|following|receive|get|earn|earning|paid|pay|payable|eligible|entitled|participate|participation|position|role|job|title|full-time|exempt|regular|employment|join|joining|include|includes|including|consist|consists|consisting|compensation|package|rewards|summary|terms|details|addition|additionally|consideration|services|work|subject|approval|board|directors|committee|granted|grant|award|awarded|start|starting|date|company|company's|target|annual|annually|yearly|top|calendar|fiscal|per|year|annum|month|monthly|week|weeks|two|every|biweekly|bi-weekly|semi-monthly|equal|installments|base|salary|bonus|sign-on|signing|one-time|stock|equity|restricted|units?|rsus?|shares?|valued|value|total|worth|cash|gross|usd|new|hire|initial|applicable|withholdings?|taxes|less|vesting|over|four|years|annualized|recommend|recommended|recommending|that|based|performance|individual|goals|plan|program|so|here's|what|these|are|each|made|up|discretionary|guaranteed|incentive)(?!\w|'\w)/y;
+  /[\s,:;()&/•*.|"'+-]+|\$?\d[\d,.]*[km%]?|[A-Z][\w.'&-]*|take part(?= in\b)|\b(?:i|we|we're|we'd|we'll|we've|you|you'd|you'll|you're|your|yours|it|it's|this|that|the|a|an|our|will|shall|be|is|are|am|to|of|for|in|on|at|as|and|with|plus|also|both|by|from|up|not|have|which|considered|year-end|participant|chance|opportunity|firm|us|pleased|delighted|thrilled|excited|happy|glad|like|love|offer|offering|offers|offered|extend|confirm|confirms|letter|following|receive|get|earn|earning|paid|pay|payable|eligible|entitled|participate|participation|position|role|job|title|full-time|exempt|regular|employment|join|joining|include|includes|including|consist|consists|consisting|compensation|package|rewards|summary|terms|details|addition|additionally|consideration|services|work|subject|approval|board|directors|committee|granted|grant|award|awarded|start|starting|date|company|company's|target|annual|annually|yearly|top|calendar|fiscal|per|year|annum|month|monthly|week|weeks|two|every|biweekly|bi-weekly|semi-monthly|equal|installments|base|salary|bonus|sign-on|signing|one-time|stock|equity|restricted|units?|rsus?|shares?|valued|value|total|worth|cash|gross|usd|new|hire|initial|applicable|withholdings?|taxes|less|vesting|over|four|years|annualized|recommend|recommended|recommending|that|based|performance|individual|goals|plan|program|so|here's|what|these|are|each|made|up|discretionary|guaranteed|incentive)(?!\w|'\w)/y;
 /** What can stand between the pay and its amount, as in "salary will be" or "units with a total value of". */
 const LINK = new RegExp(
   `[\\s:=("'–)-]+|,(?= (?:with|targeted)\\b)|for (?:this|the|your) (?:position|role|job)\\b|for the year\\b|under (?:the|our) (?:(?!old|former|last)\\w+ )?plan\\b|;(?= the target amount is\\b)|one time\\b|on file\\b|(?:bi-?weekly|semi-?monthly|monthly)(?= (?:base )?(?:rate|salary))|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|dollars|percent|and)\\b(?=[^$]*\\($)|(?:${QUALIFIERS}|of|is|will|be|are|at|a|an|the|with|in|for|to|amount|aggregate|value|valued|worth|paid|rate|set|equal|equals|grant|award|pay|payment|bonus|program|plan|opportunity|targeted|units?|shares?|covering|representing|your)\\b`,
@@ -176,6 +181,8 @@ const COUNTED =
 /** What comes right before or after an amount that isn't the whole, exact amount. */
 const NOT_EXACT_BEFORE =
   /(?:\b(?:from|between|at least|minimum(?: of)?|min|starts?(?:ing)? at|over|above|under|below|approximately|approx\.?|about|around|roughly|nearly|almost|estimated(?: at)?|payments? of|instal?lments? of|parts? of|tranches? of|halves of|additional|another|extra|further|second|first|next|remaining)|~|\d[\d,.]*[km]? ?(?:-|to|through|or|\/|\+|~)|\d(?:[\d,.]*\d)?[km]? ?and) ?$/i;
+const ROUGHLY =
+  /(?:\b(?:approximately|approx\.?|about|around|roughly|nearly|almost|estimated(?: at)?)|~) ?$/i;
 const NOT_EXACT_AFTER =
   /^ ?(?:\+|(?:-|to|through|thru|until|or|and|\/|~|up to) ?(?:(?:about|up to|around) )?(?:US)?\$? ?\d|(?:or|and) (?:more|up|above|higher)|each\b|apiece|twice|(?:\w+ )?times\b|x ?\d|now\b|upfront|up front|minimum|maximum|max\b|at (?:most|least))/i;
 /** Words that tie an amount to the kind of pay after it, as in "a $25,000 one-time signing bonus". */
@@ -242,6 +249,19 @@ function amountsIn(all: string): Amount[] {
       isTied && last && last.kind !== next.kind && isOnly(text.slice(last.to, from), LINK);
     const isLater = !isTied && !!last && found.some((a) => a.from >= last.to);
     const before = text.slice(Math.max(0, from - 40), from);
+    /** One of several under the same name, as in "10% ($18,000)". */
+    const isListed =
+      isLater &&
+      (/\($|%\) ?$|(?:%|percent) of (?:\w+ ){0,2}salary\)?,? ?$/i.test(before) ||
+        found.some((a) => a.unit === unit && a.from >= last.to));
+    const named = isTied ? from : last?.from;
+    const isTheirs =
+      isListed ||
+      (named != null &&
+        !isShared &&
+        isOnly(text.slice(0, named).replace(ROUGHLY, ""), OPENING) &&
+        hasLead(text.slice(0, named).replace(ROUGHLY, "")) &&
+        (isTied || !last || isOnly(text.slice(last.to, from).replace(ROUGHLY, ""), LINK)));
     found.push({
       unit,
       n,
@@ -253,20 +273,12 @@ function amountsIn(all: string): Amount[] {
         /\b(?:up to|maximum(?: of)?|max(?: of)?|as much as|no more than|cap(?:ped)? (?:of|at))[^\d]{0,12}$/i.test(
           before,
         ),
-      isPlain: isTied
-        ? !isShared &&
-          isOnly(text.slice(0, from), OPENING) &&
-          hasLead(text.slice(0, from)) &&
-          AFTER.test(text.slice(next.to).replace(COUNTED, ""))
-        : (isLater &&
-            (/\($|%\) ?$|(?:%|percent) of (?:\w+ ){0,2}salary\)?,? ?$/i.test(before) ||
-              found.some((a) => a.unit === unit && a.from >= last.to))) ||
-          (!!last &&
-            isOnly(text.slice(0, last.from), OPENING) &&
-            hasLead(text.slice(0, last.from)) &&
-            isOnly(text.slice(last.to, from), LINK) &&
-            AFTER.test(text.slice(to).replace(COUNTED, ""))),
+      isTheirs,
+      isPlain:
+        isTheirs &&
+        (isListed || AFTER.test(text.slice(isTied ? next.to : to).replace(COUNTED, ""))),
       isPartial: NOT_EXACT_BEFORE.test(before) || NOT_EXACT_AFTER.test(after),
+      isRough: ROUGHLY.test(before) && !NOT_EXACT_AFTER.test(after),
       before,
       after,
     });
@@ -349,6 +361,23 @@ function isConditional(text: string, kind: Kind): boolean {
 /** Said to be different later, so the amount isn't settled. */
 const CHANGES =
   /\b(?:becom(?:e|es|ing)|chang(?:e|es|ing)|convert\w*|ris(?:e|es|ing)|increas\w*|grow(?:s|ing)?|reduc\w*|decreas\w*|drop(?:s|ping)?|adjust\w*|split)\b/i;
+/** Not offered, only the most it could be, or before or after tax in a way that changes the number. */
+const NOT_THIS_MUCH =
+  /\b(?:not|never|no|without|up to|exceed|maximum|at most|would have|in lieu|instead)\b|n't\b/i;
+const OF_TAX = /\b(?:net of|net\b|after[- ]tax|take-home|grossed[- ]up)\b/i;
+/** For pay that comes every year, a later start means something else is paid until then. */
+const STARTS_LATER =
+  /\b(?:after|once|upon|until|beginning|starting|from|second|third|next|later|while|during|replac\w*)\b/i;
+/** Said of a salary that isn't one person's for one year. */
+const NOT_A_YEARS_PAY =
+  /\b(?:in total|for the (?:period|term)|shared?|split|(?:two|three|four|\d+) (?:years|people|employees))\b/i;
+const isAnotherAmount = (text: string, { from, to }: Amount, id: Id) =>
+  NOT_THIS_MUCH.test(text.slice(0, from)) ||
+  OF_TAX.test(text) ||
+  /\?\W*$|\bloans?\b/i.test(text) ||
+  (id === "salary" && NOT_A_YEARS_PAY.test(text)) ||
+  ((id === "salary" || id === "bonus") &&
+    STARTS_LATER.test(`${text.slice(0, from)} ${text.slice(to)}`));
 const NOT_PLAIN = "It isn’t one exact amount.";
 const NOT_KNOWN = "We’re not sure what the words around it mean.";
 const NOT_CERTAIN = "It depends on something, so it may not be paid.";
@@ -410,8 +439,11 @@ export function readOffer(lines: Line[]): Reading {
     return unusable("It says the offer was withdrawn.");
   const findings: Finding[] = [];
   const doubt = (id: Id, why: string) => findings.push({ id, why });
+  /** The value may still be right, so it's offered with the reason. */
+  const check = (id: Id, why: string, line?: string) =>
+    findings.push({ id, check: why, ...(line && { line: excerpt(line) }) });
   const vestingWords = vestingOf(statements);
-  const { timing } = timingOf(statements);
+  const { timing, doubt: grantDoubt } = timingOf(statements);
   const isFourYears = timing === "plain";
   /** Statements about stock, and the grants found in them. */
   const aboutStock: { text: string; amounts: Amount[] }[] = [];
@@ -450,15 +482,28 @@ export function readOffer(lines: Line[]): Reading {
       const mine = amounts.filter((a, i) => i === 0 || !a.isMost || amounts[0]?.isMost);
       if (mine.some((a) => a.isMost))
         doubt(id, "It gives the most you could get, not what to expect.");
-      else if (mine.some((a) => a.isPartial)) doubt(id, NOT_PLAIN);
-      else if (mine.some((a) => !a.isPlain || !isRestKnown(restOf(kind, text.slice(a.to)))))
-        doubt(id, NOT_KNOWN);
+      else if (mine.some((a) => a.isPartial && !a.isRough)) doubt(id, NOT_PLAIN);
       // Two amounts are two payments, even when they're the same. Salary is compared below.
       else if (id !== "salary" && units.some((u) => mine.filter((a) => a.unit === u).length > 1))
         doubt(id, "It shows more than one amount.");
-      else if (mine.length && isConditional(text, kind)) doubt(id, NOT_CERTAIN);
-      else if (mine.length && CHANGES.test(text)) doubt(id, "It may change later.");
-      else return mine;
+      else {
+        const why = mine.some((a) => a.isRough)
+          ? NOT_PLAIN
+          : mine.length && isConditional(text, kind)
+            ? NOT_CERTAIN
+            : mine.length && CHANGES.test(text)
+              ? "It may change later."
+              : mine.some((a) => !a.isPlain || !isRestKnown(restOf(kind, text.slice(a.to))))
+                ? NOT_KNOWN
+                : null;
+        if (!why) return mine;
+        // The amount has to be theirs, and the amount itself, before it's worth checking.
+        if (mine.every((a) => a.isTheirs) && !mine.some((a) => isAnotherAmount(text, a, id))) {
+          check(id, why);
+          return mine;
+        }
+        doubt(id, why);
+      }
       return [];
     };
 
@@ -597,17 +642,20 @@ export function readOffer(lines: Line[]): Reading {
     }
 
     // The person says how many years, and starts from the same amount each year.
-    if (timing !== "ask" && /\bvest/i.test(text)) {
+    if (isFourYears && /\bvest/i.test(text)) {
       const vesting = vestingIn(text, isFourYears);
       if (vesting) findings.push(vesting);
     }
 
     const place = workplaceIn(text);
     const states = place ? statesIn(place) : [];
+    const around = text.replace(/\bOR\b/g, "Oregon").replace(ON_SITE, " ");
     if (states.length > 1) doubt("state", "It shows more than one state.");
+    // "New York or Newark", and a first stretch somewhere else.
     else if (
       states.length &&
-      UNSETTLED.test(text.replace(/\bOR\b/g, "Oregon").replace(ON_SITE, " "))
+      UNSETTLED.test(around) &&
+      (/\b(?:or|either)\b/i.test(around) || statesIn(text).length > 1)
     )
       doubt("state", "Where you’d work isn’t settled.");
     // On its own, it could be the country.
@@ -616,7 +664,9 @@ export function readOffer(lines: Line[]): Reading {
     // An office someone doesn't go to says nothing about them.
     else if (states.length && isRemote && !REMOTE.test(text) && !/\bhome\b/i.test(text))
       doubt("state", "It says you’d work remotely.");
-    else
+    else {
+      if (UNSETTLED.test(around) && states.length)
+        check("state", "Where you’d work isn’t settled.");
       for (const state of states)
         findings.push({
           id: "state",
@@ -624,14 +674,14 @@ export function readOffer(lines: Line[]): Reading {
           answers: { state },
           words: excerpt(text),
         });
+    }
     if (/\b(?:relocat\w*|transfer\w*|mov(?:e|ing) to)\b/i.test(text) && statesIn(text).length)
       doubt("state", "Where you’d work isn’t settled.");
   }
-  const grant = findings.find((f) => f.id === "stock" && "value" in f);
+  const grant = findings.find((f) => f.id === "stock" && isFound(f));
   if (grant && hasAnotherGrant(aboutStock))
     doubt("stock", "There may be more than one grant, and this page needs their total.");
-  if (grant && timing === "unclear")
-    doubt("stock", "Something in the letter could change how much it is.");
+  if (grant && grantDoubt) check("stock", "This could change how much it is.", grantDoubt);
   if (isPayLater(statements)) doubt("salary", "It may start later, with other pay until then.");
   const isInUS = findings.some((f) => f.id === "state" && "value" in f);
   if (!isInUS && isAbroad(statements))
@@ -647,6 +697,13 @@ export function readOffer(lines: Line[]): Reading {
   if (hasOtherMoney(whole))
     for (const id of ["salary", "bonus", "signOn", "stock"] as const)
       if (id === "salary" || findings.some((f) => f.id === id)) doubt(id, NOT_US);
+  // A state is where the job is, which none of these change.
+  const mayChange = statements.find(mayAllChange);
+  if (mayChange)
+    for (const id of new Set(
+      findings.filter((f) => isFound(f) && f.id !== "state").map((f) => f.id),
+    ))
+      check(id, "This could change it.", mayChange);
   return settle(findings, ["salary", "state"]);
 }
 
@@ -695,7 +752,7 @@ const REMOTE =
   /\b(?:remote(?:ly)?|telecommut\w*|telework\w*|work(?:ing)? from home|home[- ]based|home office)\b/i;
 /** Some days in the office still means that office. */
 const ON_SITE =
-  /\b\w+ days (?:a|per|each) week and (?:from|at) home\b|\bMonday (?:to|through|-) Friday\b|\(hybrid\b[^()]*\)|\b\w+ (?:work-from-home|remote) days\b(?: (?:a|per|each) week)?|\bMay(?= \d)|\bfirst day\b|\b(?:mon|tues|wednes|thurs|fri)day,? (?=[A-Z][a-z]+ \d)|\b(?:at|from|in|out of) our (?:\w+ )?(?:headquarters|hq) in\b|(?<=, [A-Z][A-Za-z ]{1,20}) (?:headquarters|hq)\b|\b(?:\w+ )?days?(?: (?:(?:a|per|each) week|weekly))? (?:on-?site|on site|in (?:the )?office|in person)\b/gi;
+  /\b\w+ days (?:a|per|each) week and (?:from|at) home\b|\bMonday (?:to|through|-) Friday\b|\(hybrid\b[^()]*\)|\b\w+ (?:work-from-home|remote) days\b(?: (?:a|per|each) week)?|\bMay(?= \d)|\bfirst day\b|\b(?:mon|tues|wednes|thurs|fri)day,? (?=[A-Z][a-z]+ \d)|(?<=\b(?:office|campus|headquarters) )\w+ days (?:a|per|each) week\b|\b(?:at|from|in|out of) our (?:\w+ )?(?:headquarters|hq) in\b|(?<=, [A-Z][A-Za-z ]{1,20}) (?:headquarters|hq)\b|\b(?:\w+ )?days?(?: (?:(?:a|per|each) week|weekly))? (?:on-?site|on site|in (?:the )?office|in person)\b/gi;
 const UNSETTLED =
   /\b(?:or|may|until|then|initial\w*|first|temporar\w*|visit\w*|travel\w*|occasional\w*|sometimes|days?|weeks?|months?|quarterly|training|orientation|onboarding|relocat\w*|mov(?:e|ing)|transfer\w*|either|before|clients?|customers?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|not|if|unless|hq|headquarters)\b/i;
 const CITY_AND_STATE = new RegExp(
@@ -746,6 +803,7 @@ const WORKS = new RegExp(
     /\byou(?:'d| would|'ll| will) be(?= (?:in|at) our [A-Z][^$;,]{1,30}, [A-Z][A-Za-z ]{1,20} (?:office|plant|campus|branch|site|store|warehouse|lab)\b)/,
     /^\W*where(?: you(?:'ll| will) (?:work|be based))?(?=:)/,
     /\byour (?:duties|services) (?:will|shall) be performed\b/,
+    /\byou (?:will|shall) perform (?:your|the) (?:duties|services|work)\b/,
     /^\W*(?:(?:primary|principal|regular|your) )*(?:(?:(?:work|job|position|office) ?)?(?:location|site|state)|work ?place|work ?site|office|facility|home base)\b:?(?! (?:of|for)\b)/,
   ]
     .map((r) => r.source)

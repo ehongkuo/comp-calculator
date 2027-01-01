@@ -46,16 +46,22 @@ export type Found = {
   how?: string;
   /** What only the person can say. It can't be used until they do. */
   asks?: "years";
+  /** Why it may not hold. Without one, it's stated plainly. */
+  check?: { why: string; line?: string };
 };
 /** Something the document mentions but doesn't settle. */
 export type Doubt = { id: Id; why: string };
+/** A reason to check the one likely value, and the line that gives it when that isn't the value's own. */
+export type Check = { id: Id; check: string; line?: string };
 export type Reading = { found: Found[]; blank: Doubt[] };
-export type Finding = Found | Doubt;
+export type Finding = Found | Doubt | Check;
 
 /** One that asks for the years ends in a box for them. */
 export const labelOf = ({ id, asks }: Found) => (asks ? "Stock grant, total over" : LABELS[id]);
 
+export const isFound = (f: Finding): f is Found => "value" in f;
 const isDoubt = (f: Finding): f is Doubt => "why" in f;
+const isCheck = (f: Finding): f is Check => !isFound(f) && !isDoubt(f);
 const MOST: Partial<Record<keyof Answers, number>> = {
   salary: 1e7,
   bonus: 1e7,
@@ -83,20 +89,31 @@ export const isUnsettled = ({ why }: Doubt) => why !== NOT_FOUND;
 /** Nothing in it can be used. */
 export const unusable = (why: string): Reading => ({ found: [], blank: [{ id: "salary", why }] });
 
-/** One value for each thing, or a reason there isn't one. Any doubt, or two answers, leaves it blank. */
+/**
+ * One value for each thing, or a reason there isn't one. A doubt, or two answers, leaves it blank. A reason to check
+ * the only answer stays with it, so it's never offered as clear.
+ */
 export function settle(findings: Finding[], expected: Id[]): Reading {
   const found: Found[] = [];
   const blank: Doubt[] = [];
   for (const id of Object.keys(LABELS) as Id[]) {
     const mine = findings.filter((f) => f.id === id);
-    const [first] = mine;
+    const values = mine.filter(isFound);
+    const [first] = values;
     const doubt = mine.find(isDoubt);
+    const check = mine.find(isCheck);
     if (doubt) blank.push(doubt);
-    else if (!first || isDoubt(first)) {
-      if (expected.includes(id)) blank.push({ id, why: NOT_FOUND });
-    } else if (mine.some((f) => !isDoubt(f) && f.value !== first.value))
+    else if (!first) {
+      if (check) blank.push({ id, why: check.check });
+      else if (expected.includes(id)) blank.push({ id, why: NOT_FOUND });
+    } else if (values.some((f) => f.value !== first.value))
       blank.push({ id, why: "It shows more than one, and we can’t tell which is right." });
     else if (!isUsable(first)) blank.push({ id, why: "The number we found doesn’t look right." });
+    else if (check)
+      found.push({
+        ...first,
+        check: { why: check.check, ...(check.line && { line: check.line }) },
+      });
     else found.push(first);
   }
   // How stock arrives means nothing without the stock.

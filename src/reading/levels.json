@@ -1,0 +1,1392 @@
+[
+  {
+    "what": "a formal letter",
+    "text": "March 8, 2027\n\nDear Ms. Okonjo,\n\nOn behalf of Tidewater Loom, Inc. (the \"Company\"), I am pleased to offer you the position of Senior Software Engineer, reporting to Halden Pryce, Director of Engineering. Your first day of employment will be Monday, April 12, 2027.\n\nBase Salary. You will be paid an annual base salary of $184,000, less applicable withholdings, payable in accordance with the Company's standard payroll practices.\n\nAnnual Bonus. You will be eligible for an annual discretionary bonus with a target of 15% of your base salary.\n\nSign-On Bonus. The Company will pay you a one-time sign-on bonus of $20,000, less applicable taxes, within 30 days of your start date.\n\nEquity. Subject to approval by the Board of Directors, you will be granted restricted stock units with a value of $220,000. The RSUs will vest over four years, with 25% vesting on the first anniversary of your start date and the remainder in equal quarterly installments thereafter, subject to your continued employment.\n\nBenefits. You will be eligible for the Company's medical, dental and vision plans. The Company matches 100% of your 401(k) contributions up to 4% of your salary.\n\nLocation. Your primary work location will be our office in Seattle, Washington.\n\nYour employment with the Company is at will. This offer is contingent on a satisfactory background check and proof of your eligibility to work in the United States.\n\nPlease sign and return this letter by March 19, 2027.\n\nSincerely,\nMaren Holt\nVice President, People",
+    "clear": {
+      "salary": "$184,000",
+      "bonus": "15% of salary",
+      "signOn": "$20,000",
+      "stock": "$220,000",
+      "start": "April 12, 2027",
+      "match": "100% up to 4% of salary",
+      "state": "Washington"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a friendly email",
+    "text": "Hi Teo,\n\nWe loved meeting you, and the whole team is excited to offer you the Product Designer role at Gannet & Pine!\n\nHere's the package:\n- Base salary: $142,000 per year\n- Annual bonus target: 10%\n- RSUs: $96,000, vesting over 4 years\n- Sign-on bonus: $8,000\n- 401(k): we match 50% of the first 6% you contribute\n- 20 days of PTO, plus holidays\n\nYou'd be based in Denver, Colorado, and your start date would be June 14, 2027.\n\nLet me know if you have any questions. I'm around all week.\n\nBest,\nSaskia",
+    "clear": {
+      "salary": "$142,000",
+      "bonus": "10% of salary",
+      "stock": "$96,000",
+      "signOn": "$8,000",
+      "match": "50% up to 6% of salary",
+      "state": "Colorado",
+      "start": "June 14, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a term sheet",
+    "text": "OFFER SUMMARY\nCandidate: Ines Farrow\nTitle: Staff Data Scientist\nLocation: Austin, Texas\nStart date: 08/16/2027\nAnnual base salary: $205,000\nTarget bonus: 20% of base salary\nNew hire equity: $340,000 in RSUs\nVesting: 25% per year over four years\nSign-on bonus: $35,000\nExempt status: Exempt\nBenefits: Medical, dental, vision, life\nESPP: 15% discount",
+    "clear": {
+      "salary": "$205,000",
+      "bonus": "20% of salary",
+      "stock": "$340,000",
+      "signOn": "$35,000",
+      "state": "Texas",
+      "start": "August 16, 2027",
+      "stockPlan": "15% off the share price"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a table with bars",
+    "text": "Dear Rowan,\n\nWe are delighted to extend you an offer to join Copperline Robotics as a Controls Engineer II. The details are below.\n\nBase salary | $131,500 annually\nBonus | 8% annual target\nEquity | 1,800 RSUs, vesting over four years\nStart date | May 3, 2027\nOffice | Pittsburgh, Pennsylvania\n\nWe hope you'll say yes!\n\nRegards,\nCopperline People Team",
+    "clear": {
+      "salary": "$131,500",
+      "bonus": "8% of salary",
+      "stock": "1,800 shares",
+      "start": "May 3, 2027",
+      "state": "Pennsylvania"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "no stock, no bonus",
+    "text": "Dear Mr. Abara,\n\nFennimore Library Systems would like to offer you the full-time position of Support Engineer. Your salary will be $78,500 per year, paid every two weeks. You will work at our Madison, Wisconsin office.\n\nYou will accrue 15 days of vacation a year. Health coverage begins on the first of the month after you start.\n\nYour start date is July 6, 2027. Your employment is at will, and either party may end it at any time.\n\nYours truly,\nCoral Jensen",
+    "clear": {
+      "salary": "$78,500",
+      "state": "Wisconsin",
+      "start": "July 6, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "the grant first, then at-will words",
+    "text": "Dear Juno,\n\nWelcome to Marrow Creek Software! We are offering you the role of Site Reliability Engineer at an annual salary of $168,000.\n\nYou will be granted RSUs worth $150,000, vesting over four years.\nThis is a full-time position.\n\nYou will also take part in our bonus program, with a target of 12% of your salary.\n\nYou will work remotely from your home in Portland, Oregon.\n\nIf your address changes, please tell us.\n\nSincerely,\nBasil Wynn",
+    "clear": {
+      "salary": "$168,000",
+      "stock": "$150,000",
+      "bonus": "12% of salary",
+      "state": "Oregon"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a promotion-free formal letter with a purchase plan",
+    "text": "Dear Dr. Sundaresan,\n\nQuarrystone Analytics is pleased to offer you the position of Principal Scientist. Your annual base salary will be $212,000, and your annual target bonus will be 18% of base salary.\n\nYou will receive a new hire grant of restricted stock units valued at $400,000, which will vest in equal annual installments over four years.\n\nOur Employee Stock Purchase Plan lets you buy company stock at a 15% discount.\n\nBoth health and dental plans require enrollment.\n\nEither party may cancel this agreement at any time.\n\nYour office will be in Boston, Massachusetts. You will start on September 7, 2027.\n\nKind regards,\nPerrin Voss",
+    "clear": {
+      "salary": "$212,000",
+      "bonus": "18% of salary",
+      "stock": "$400,000",
+      "stockPlan": "15% off the share price",
+      "state": "Massachusetts",
+      "start": "September 7, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a short text",
+    "text": "Hey Mika! Great news, we'd love to have you. $155k base, 10% bonus, and $120k in RSUs over 4 years. You'd start May 17, 2027. Talk soon!",
+    "clear": {
+      "salary": "$155,000",
+      "bonus": "10% of salary",
+      "stock": "$120,000",
+      "start": "May 17, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a recruiter's recap",
+    "text": "Hi Lior,\n\nAs promised, here is a recap of the offer from Bellwether Maps:\n\nSalary: $176,000/year\nBonus: 15% target, paid annually\nStock: 2,400 RSUs (4-year vest, 1-year cliff)\nSigning bonus: $15,000\nWork location: New York, NY\nStart: June 21, 2027\n\nYour written letter will arrive by email this afternoon. Happy to talk anything over.\n\nCheers,\nOdalys",
+    "clear": {
+      "salary": "$176,000",
+      "bonus": "15% of salary",
+      "stock": "2,400 shares",
+      "signOn": "$15,000",
+      "state": "New York",
+      "start": "June 21, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "numbered terms",
+    "text": "Re: Offer of Employment\n\n1. Position. You will serve as Engineering Manager.\n2. Start Date. Your start date will be October 4, 2027.\n3. Salary. Your starting salary will be $228,000 per year, payable semi-monthly.\n4. Bonus. You will be eligible to receive an annual target bonus of 20% of your base salary.\n5. Equity. The Company will grant you RSUs with a total value of $500,000, vesting quarterly over four years.\n6. Benefits. You may participate in the Company's benefit plans.\n7. Work Location. You will be based in Chicago, Illinois.\n8. At-Will Employment. Your employment is at will.",
+    "clear": {
+      "salary": "$228,000",
+      "bonus": "20% of salary",
+      "stock": "$500,000",
+      "start": "October 4, 2027",
+      "state": "Illinois"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "three-year grant",
+    "text": "Dear Anouk,\n\nWe're thrilled to offer you the job of Platform Engineer at Slate Harbor. You'll earn a base salary of $160,000 a year.\n\nWe'll also grant you $90,000 in restricted stock units, which vest over three years in equal annual parts.\n\nSlate Harbor matches 401(k) contributions dollar for dollar up to 5% of your pay.\n\nYou'll work from our Atlanta, Georgia office three days a week.\n\nSee you soon!\nCorin",
+    "clear": {
+      "salary": "$160,000",
+      "stock": "$90,000",
+      "match": "100% up to 5% of salary",
+      "state": "Georgia"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "dollar-and-words amounts",
+    "text": "Dear Ms. Lindqvist-Amari:\n\nWe confirm our offer of employment as Counsel. The Company shall pay you a base salary of One Hundred Ninety-Five Thousand Dollars ($195,000) per year. You shall be eligible for an annual bonus with a target of fifteen percent (15%) of Base Salary.\n\nThe Company shall pay you a signing bonus of Twelve Thousand Dollars ($12,000) within thirty (30) days of your start date.\n\nYou shall perform your duties at the Company's offices in Minneapolis, Minnesota.\n\nVery truly yours,\nAmbrose Kell",
+    "clear": {
+      "salary": "$195,000",
+      "bonus": "15% of salary",
+      "signOn": "$12,000",
+      "state": "Minnesota"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a bulleted email with an ESPP",
+    "text": "Hi Wren,\n\nIt's official! Here is your offer to join Northgate Tide as a Security Engineer:\n\n• Salary of $173,000 per year\n• Annual bonus target of 12%\n• $180,000 of RSUs, vesting quarterly over four years\n• Employee Stock Purchase Plan with a 15% discount\n• 401(k) with a 100% match on the first 3% and 50% on the next 2%\n• Unlimited PTO\n\nYour role will be based in San Diego, California. We'd like you to start on August 2, 2027.\n\nPlease reply by Friday if you'd like to accept.\n\nThanks,\nDorian",
+    "clear": {
+      "salary": "$173,000",
+      "bonus": "12% of salary",
+      "stock": "$180,000",
+      "stockPlan": "15% off the share price",
+      "match": "100% up to 3% of salary, then 50% of the next 2%",
+      "state": "California",
+      "start": "August 2, 2027"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "plain paragraphs",
+    "text": "Dear Pascal,\n\nThank you for taking the time to meet with everyone at Juniper Freight. I am writing to offer you the position of Operations Analyst in our Nashville, Tennessee office.\n\nYour compensation will include a base salary of $92,000 per year. In addition, you will be eligible for an annual performance bonus of up to 10% of your salary.\n\nYou will receive a sign-on bonus of $5,000, which will be included in your first paycheck. If you leave within 12 months, you must repay it.\n\nWe would like you to begin on May 24, 2027.\n\nSincerely,\nOttoline Marsh",
+    "clear": {
+      "salary": "$92,000",
+      "signOn": "$5,000",
+      "state": "Tennessee",
+      "start": "May 24, 2027"
+    },
+    "doubt": {},
+    "blank": ["bonus"]
+  },
+  {
+    "what": "a grant whose next line only names the plan",
+    "text": "Dear Emre,\n\nYour annual base salary will be $149,000.\n\nYou will be granted RSUs worth $110,000, vesting over four years.\nThe grant is governed by our 2024 Equity Incentive Plan and your award agreement.\n\nYour annual bonus target is 10% of your base salary.\n\nYou will report to our Raleigh, North Carolina office.",
+    "clear": {
+      "salary": "$149,000",
+      "stock": "$110,000",
+      "bonus": "10% of salary",
+      "state": "North Carolina"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "a purchase plan with its yearly limit",
+    "text": "Dear Solveig,\n\nWe are happy to offer you the role of Firmware Engineer. Your base salary will be $158,000 per year.\n\nYou will be granted RSUs worth $130,000, vesting over four years.\nEmployee Stock Purchase Plan (ESPP): up to $20,000 of company stock a year.\nIf your address changes, please tell us.\n\nYou will work at our San Jose, California campus.",
+    "clear": {
+      "salary": "$158,000",
+      "stock": "$130,000",
+      "state": "California"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: This is a full-time position.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is a full-time position.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: This is a full-time, exempt position, paid twice a month.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is a full-time, exempt position, paid twice a month.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Your employment with us will be at will.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYour employment with us will be at will.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: You will have 20 days of paid vacation each year.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will have 20 days of paid vacation each year.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: You will report to our Director of Finance.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will report to our Director of Finance.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Health coverage starts on your first day.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nHealth coverage starts on your first day.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Please let us know by Friday if you have any questions.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nPlease let us know by Friday if you have any questions.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: We can't wait to work with you!",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nWe can't wait to work with you!",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: This offer is contingent on a background check.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis offer is contingent on a background check.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: The RSUs are subject to the terms of our equity plan and your award agreement.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThe RSUs are subject to the terms of our equity plan and your award agreement.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: You will be eligible for our health, dental and vision plans.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will be eligible for our health, dental and vision plans.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Unvested RSUs are forfeited if you leave.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nUnvested RSUs are forfeited if you leave.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Please sign and return this letter by May 1, 2027.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nPlease sign and return this letter by May 1, 2027.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Your laptop will be shipped to you before your first day.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYour laptop will be shipped to you before your first day.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: You will work in both offices.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will work in both offices.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Both parties must approve changes to this agreement in writing.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nBoth parties must approve changes to this agreement in writing.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: Either party may end your employment at any time, with or without notice.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nEither party may end your employment at any time, with or without notice.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then: You will be paid on the 15th and last day of each month.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will be paid on the 15th and last day of each month.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: Either party may cancel this agreement at any time.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nEither party may cancel this agreement at any time.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: Both parties must approve changes to this agreement in writing.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nBoth parties must approve changes to this agreement in writing.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: Both health and dental plans require enrollment.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nBoth health and dental plans require enrollment.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: You will work in both offices.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nYou will work in both offices.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: If your address changes, please tell us.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nIf your address changes, please tell us.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then: This is a full-time position.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is a full-time position.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then a plan's limit",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nEmployee Stock Purchase Plan (ESPP): up to $20,000 of company stock a year.",
+    "clear": {
+      "salary": "$120,000",
+      "stock": "$90,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: It may be cancelled.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nIt may be cancelled.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: It may be cancelled.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nIt may be cancelled.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This is not guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is not guaranteed.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This is not guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is not guaranteed.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Subject to board approval.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nSubject to board approval.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Subject to board approval.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nSubject to board approval.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: The grant could be withdrawn if budgets change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThe grant could be withdrawn if budgets change.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: The grant could be withdrawn if budgets change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThe grant could be withdrawn if budgets change.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: The amount may be adjusted before your start date.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThe amount may be adjusted before your start date.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: The amount may be adjusted before your start date.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThe amount may be adjusted before your start date.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This assumes our next funding round closes.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis assumes our next funding round closes.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This assumes our next funding round closes.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis assumes our next funding round closes.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: We expect to confirm this in June.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nWe expect to confirm this in June.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: We expect to confirm this in June.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nWe expect to confirm this in June.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: The board has not approved this yet.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThe board has not approved this yet.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: The board has not approved this yet.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThe board has not approved this yet.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Grants are made at the company's discretion and may not be awarded.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nGrants are made at the company's discretion and may not be awarded.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Grants are made at the company's discretion and may not be awarded.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nGrants are made at the company's discretion and may not be awarded.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: The final number may differ.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThe final number may differ.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: The final number may differ.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThe final number may differ.",
+    "clear": {
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: It depends on how the company performs.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nIt depends on how the company performs.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: It depends on how the company performs.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nIt depends on how the company performs.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Please treat this as an estimate.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nPlease treat this as an estimate.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Please treat this as an estimate.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nPlease treat this as an estimate.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Everything above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nEverything above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Everything above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nEverything above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Nothing above is guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nNothing above is guaranteed.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Nothing above is guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nNothing above is guaranteed.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This is a full-time position, and everything above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is a full-time position, and everything above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This is a full-time position, and everything above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is a full-time position, and everything above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This is a temporary position, and nothing above is guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is a temporary position, and nothing above is guaranteed.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This is a temporary position, and nothing above is guaranteed.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is a temporary position, and nothing above is guaranteed.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This is a part-time position, paid at half the amounts above.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is a part-time position, paid at half the amounts above.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This is a part-time position, paid at half the amounts above.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is a part-time position, paid at half the amounts above.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: This is not a promise of employment, and all terms may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nThis is not a promise of employment, and all terms may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: This is not a promise of employment, and all terms may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nThis is not a promise of employment, and all terms may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: If your start date changes, please note the above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nIf your start date changes, please note the above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: If your start date changes, please note the above may change.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nIf your start date changes, please note the above may change.",
+    "clear": {},
+    "doubt": {
+      "stock": "$90,000",
+      "salary": "$120,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: We may make changes in both across our offices.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nWe may make changes in both across our offices.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: We may make changes in both across our offices.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nWe may make changes in both across our offices.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant, then doubt: Either party may cancel this during the employment relationship.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nEither party may cancel this during the employment relationship.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant and plan, then doubt: Either party may cancel this during the employment relationship.",
+    "text": "Dear Kit,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nOur ESPP has a 15% discount.\nEither party may cancel this during the employment relationship.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000",
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary that may change",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year, subject to change before your start date.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary on a condition",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year if you complete your certification.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary with odd words after",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year, offset by your notice pay.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "salary range",
+    "text": "Dear Kit,\nYour base salary will be between $110,000 and $130,000 per year.",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "two salaries",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nBase salary: $126,000",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "approximate salary",
+    "text": "Dear Kit,\nYour base salary will be about $120,000 per year.",
+    "clear": {},
+    "doubt": {
+      "salary": "$120,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "bonus on profit",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will receive an annual bonus of 10% of salary if the company is profitable.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "bonus": "10% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "bonus that may go",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYour annual bonus target is 10% of salary, though we expect this to change next year.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "bonus": "10% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "bonus up to",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou can earn an annual bonus of up to 15% of salary.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["bonus"]
+  },
+  {
+    "what": "sign-on on a condition",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will receive a sign-on bonus of $10,000 if you start by June 1.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "signOn": "$10,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "sign-on that could be paid",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nWe could offer a sign-on bonus of $10,000.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "signOn": "$10,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "sign-on in two payments",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will receive a sign-on bonus of $10,000 now and $10,000 after a year.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["signOn"]
+  },
+  {
+    "what": "start date around",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYour start date will be on or about June 7, 2027.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "start": "June 7, 2027"
+    },
+    "blank": []
+  },
+  {
+    "what": "start date that may move",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYour start date is June 7, 2027.\nYour start date may move if the lab opens late.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "start": "June 7, 2027"
+    },
+    "blank": []
+  },
+  {
+    "what": "two start dates",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYour start date will be June 7, 2027 or June 14, 2027.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["start"]
+  },
+  {
+    "what": "slash date",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nStart date: 06/07/2027",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["start"]
+  },
+  {
+    "what": "match under review",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nWe match 100% of your 401(k) contributions up to 4% of your salary.\nThe company reviews its match every year and may reduce it.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "match": "100% up to 4% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "match after a wait",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nAfter one year, we match 50% of your 401(k) contributions up to 6% of your salary.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "match": "50% up to 6% of salary"
+    },
+    "blank": []
+  },
+  {
+    "what": "match with no limit",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nWe offer a generous 401(k) match.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "plan planned for later",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nWe expect to launch an employee stock purchase plan with a 15% discount.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stockPlan": "15% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "plan once eligible",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nOnce eligible, you can buy stock at a 10% discount through our ESPP.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stockPlan": "10% off the share price"
+    },
+    "blank": []
+  },
+  {
+    "what": "state for now",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will initially work in Denver, Colorado.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "state": "Colorado"
+    },
+    "blank": []
+  },
+  {
+    "what": "state until moving",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will work in Denver, Colorado until our new site opens.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "state": "Colorado"
+    },
+    "blank": []
+  },
+  {
+    "what": "two states",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will work in Denver, Colorado or Austin, Texas.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["state"]
+  },
+  {
+    "what": "grant on a goal",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years if sales goals are met.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "grant that should be",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nWe hope to grant you RSUs worth $90,000, vesting over four years.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {
+      "stock": "$90,000"
+    },
+    "blank": []
+  },
+  {
+    "what": "two grants",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nYou will also be granted RSUs worth $30,000, vesting over two years.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["stock"]
+  },
+  {
+    "what": "options",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will be granted options to purchase 10,000 shares, vesting over four years.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["stock"]
+  },
+  {
+    "what": "grant a year",
+    "text": "Dear Kit,\nYour base salary will be $120,000 per year.\nYou will be granted RSUs worth $30,000 each year.",
+    "clear": {
+      "salary": "$120,000"
+    },
+    "doubt": {},
+    "blank": ["stock"]
+  },
+  {
+    "what": "paystub: a full layout",
+    "text": "Halyard Instruments\nPay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nWork State: CO\nFederal Filing Status: Single\n\nEarnings          Hours    Current      YTD\nRegular           80.00    5,000.00     50,000.00\nGross Pay                  5,000.00     50,000.00\n\nDeductions                 Current      YTD\n401(k)                     400.00       4,000.00\nHSA Employee               100.00       1,000.00\n\nNet Pay                    3,310.00     33,100.00",
+    "clear": {
+      "salary": "$130,000",
+      "state": "Colorado",
+      "k401": "8%, traditional",
+      "hsa": "$2,600",
+      "filing": "Single"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: semi-monthly with a printed salary",
+    "text": "Earnings Statement\nPeriod Beginning: 03/01/2027\nPeriod Ending: 03/15/2027\nPay Date: 03/15/2027\nAnnual Salary: $108,000.00\nMarital Status: Married filing jointly\n\nEarnings      Current     YTD\nSalary        4,500.00    22,500.00\nGross Pay     4,500.00    22,500.00\nTaxes         Current     YTD\nOregon State Income Tax   310.00   1,550.00\nDeductions    Current     YTD\nRoth 401(k) 6%   270.00   1,350.00\nNet Pay       2,900.00    14,500.00",
+    "clear": {
+      "salary": "$108,000",
+      "state": "Oregon",
+      "k401": "6%, Roth",
+      "filing": "Married, filing together"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: monthly",
+    "text": "Pay Period: 04/01/2027 - 04/30/2027\nPay Date: 04/30/2027\nDescription    This Period    Year to Date\nBase Salary    9,000.00       36,000.00\nGross Pay      9,000.00       36,000.00\nTaxes          This Period    Year to Date\nNJ State Income Tax   420.00   1,680.00\n401(k) Pre-Tax   900.00   3,600.00\nNet Pay        5,900.00       23,600.00",
+    "clear": {
+      "salary": "$108,000",
+      "state": "New Jersey",
+      "k401": "10%, traditional"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: weekly",
+    "text": "Pay Period: 06/07/2027 - 06/13/2027\nPay Date: 06/18/2027\nEarnings    Hours   Current   YTD\nRegular     40.00   1,800.00  43,200.00\nGross Pay           1,800.00  43,200.00\nTaxes               Current   YTD\nGeorgia State Tax   78.00     1,872.00\nNet Pay             1,310.00  31,440.00",
+    "clear": {
+      "salary": "$93,600",
+      "state": "Georgia"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: with a bonus and a 401(k) percent",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      80.00    6,000.00     60,000.00\nAnnual Bonus          9,000.00     9,000.00\nGross Pay             15,000.00    69,000.00\nDeductions   Current      YTD\n401(k) 5%    750.00       3,450.00\nNet Pay      9,800.00     45,000.00",
+    "clear": {
+      "salary": "$156,000",
+      "k401": "5%, traditional"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: with after-tax savings",
+    "text": "Pay Period: 07/01/2027 - 07/15/2027\nPay Date: 07/15/2027\nEarnings     Hours    Current      YTD\nRegular      86.67    7,500.00     97,500.00\nGross Pay             7,500.00     97,500.00\nTaxes        Current      YTD\nMA Withholding   375.00   4,875.00\nDeductions   Current      YTD\n401(k) Pre-Tax    600.00   7,800.00\n401(k) After-Tax  500.00   6,500.00\nNet Pay      4,400.00     57,200.00",
+    "clear": {
+      "salary": "$180,000",
+      "state": "Massachusetts",
+      "k401": "8%, traditional",
+      "afterTax": "$12,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: with holiday pay",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      72.00    3,600.00     38,800.00\nHoliday      8.00     400.00       1,200.00\nGross Pay             4,000.00     40,000.00\nNet Pay               2,950.00     29,500.00",
+    "clear": {
+      "salary": "$104,000"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: a list of choices",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEmployee: Farrah Quint\nWork Location: Columbus, OH\nFiling Status: Married filing jointly\nEarnings     Hours    Current      YTD\nRegular Salary  80.00   3,850.00   38,500.00\nGross Earnings          3,850.00   38,500.00\nDeductions   Current      YTD\nMedical      95.00        950.00\nHSA          150.00       1,500.00\n401(k)       231.00       2,310.00\nNet Pay      2,560.00     25,600.00",
+    "clear": {
+      "salary": "$100,100",
+      "state": "Ohio",
+      "hsa": "$3,900",
+      "k401": "6%, traditional",
+      "filing": "Married, filing together"
+    },
+    "doubt": {},
+    "blank": []
+  },
+  {
+    "what": "paystub: no hours and nothing to compare",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Current\nSalary       4,200.00\nGross Pay    4,200.00\nNet Pay      3,050.00",
+    "clear": {},
+    "doubt": {
+      "salary": "$109,200"
+    },
+    "blank": []
+  },
+  {
+    "what": "paystub: a first paycheck",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nFirst paycheck\nEarnings     Hours    Current      YTD\nRegular      40.00    2,100.00     2,100.00\nGross Pay             2,100.00     2,100.00\nNet Pay               1,600.00     1,600.00",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "paystub: unpaid days",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      56.00    3,500.00     48,500.00\nUnpaid leave 24.00    0.00         0.00\nGross Pay             3,500.00     48,500.00\nNet Pay               2,600.00     36,000.00",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "paystub: the 401(k) includes a catch-up",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      80.00    5,000.00     50,000.00\nGross Pay             5,000.00     50,000.00\nDeductions   Current      YTD\n401(k) one-time adjustment 250.00  250.00\nNet Pay      3,310.00     33,100.00",
+    "clear": {
+      "salary": "$130,000"
+    },
+    "doubt": {},
+    "blank": ["k401"]
+  },
+  {
+    "what": "paystub: an HSA that just began",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      80.00    5,000.00     50,000.00\nGross Pay             5,000.00     50,000.00\nDeductions   Current      YTD\nHSA Employee 100.00       100.00\nNet Pay      3,610.00     37,000.00",
+    "clear": {
+      "salary": "$130,000"
+    },
+    "doubt": {
+      "hsa": "$2,600"
+    },
+    "blank": []
+  },
+  {
+    "what": "paystub: both kinds of 401(k)",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      80.00    5,000.00     50,000.00\nGross Pay             5,000.00     50,000.00\nDeductions   Current      YTD\n401(k) Traditional 200.00  2,000.00\n401(k) Roth        200.00  2,000.00\nNet Pay      3,310.00     33,100.00",
+    "clear": {
+      "salary": "$130,000"
+    },
+    "doubt": {},
+    "blank": ["k401"]
+  },
+  {
+    "what": "paystub: a printed salary that disagrees",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nAnnual Salary: $140,000.00\nEarnings     Hours    Current      YTD\nRegular      80.00    5,000.00     50,000.00\nGross Pay             5,000.00     50,000.00\nNet Pay               3,610.00     36,100.00",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "paystub: a part-time rate",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nAnnual Salary: $130,000.00\nFTE: 0.60\nNet Pay    1,900.00   19,000.00",
+    "clear": {},
+    "doubt": {},
+    "blank": ["salary"]
+  },
+  {
+    "what": "paystub: two states",
+    "text": "Pay Period: 05/03/2027 - 05/16/2027\nPay Date: 05/21/2027\nPay Frequency: Biweekly\nEarnings     Hours    Current      YTD\nRegular      80.00    5,000.00     50,000.00\nGross Pay             5,000.00     50,000.00\nTaxes        Current      YTD\nNY State Income Tax  210.00  2,100.00\nNJ State Income Tax   40.00    400.00\nNet Pay      3,610.00     36,100.00",
+    "clear": {
+      "salary": "$130,000"
+    },
+    "doubt": {},
+    "blank": ["state"]
+  },
+  {
+    "what": "paystub: a pay line we don't know",
+    "text": "Pay Period: 04/01/2027 - 04/30/2027\nPay Date: 04/30/2027\nDescription    This Period    Year to Date\nBase Salary    8,000.00       32,000.00\nCabin Pay      1,500.00       6,000.00\nGross Pay      9,500.00       38,000.00\nNet Pay        6,700.00       26,800.00",
+    "clear": {},
+    "doubt": {
+      "salary": "$96,000"
+    },
+    "blank": []
+  }
+]

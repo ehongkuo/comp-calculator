@@ -166,6 +166,8 @@ const NOT_FULL =
   /\bnot\b|n't|\b(?:less|notice|until|if|after|when|once|than|before|next|first|without)\b/i;
 const saysFull = (lines: Line[]) =>
   lines.some(({ text }) => FULL.test(text) && !NOT_FULL.test(text));
+const saysNotFull = (lines: Line[]) =>
+  lines.some(({ text }) => /\b(?:full|whole|complete)\b/i.test(text) && NOT_FULL.test(text));
 /** A sentence or a list of choices about the year, not a deduction. */
 const YEARLY_CHOICE = /\b(?:elections|for the (?:plan )?year|per (?:calendar |plan )?year)\b/i;
 const NO_SALARY = "It depends on your salary, which we couldn’t work out.";
@@ -185,6 +187,9 @@ export function readPaystub(lines: Line[]): Reading {
   const paychecks = paychecksAYear(lines, dates);
   const findings: Finding[] = [];
   const doubt = (id: Id, why: string) => findings.push({ id, why });
+  /** The value may still be right, so it's offered with the reason. */
+  const check = (id: Id, why: string, line?: string) =>
+    findings.push({ id, check: why, ...(line && { line: excerpt(line) }) });
 
   // Salary, as printed or from one paycheck.
   const printed = lines.flatMap(({ text }) => {
@@ -236,6 +241,15 @@ export function readPaystub(lines: Line[]): Reading {
   const isPartSchedule =
     /\bfte\b(?<!\b1\.0+ fte)(?!\W+1\.0+\b)|full[- ]time[- ]equivalent|part[- ]time/i.test(whole);
   // Full hours leave no room for pay in place of salary. Without them, every other line has to be one we know.
+  const isKnownPay = (r: Row) =>
+    r.table !== regular[0]?.table ||
+    !isPaid(r) ||
+    base.includes(r) ||
+    isExtra(r) ||
+    // Disability is a small deduction, or pay in place of salary.
+    (NOT_EARNED.test(r.label) &&
+      !(/\bdisab|\b[sl]td\b/i.test(r.label) && (r.amounts.current ?? 0) > perPaycheck * 0.05)) ||
+    !!stateTaxed(r.label);
   const isAllKnown =
     hours > 0 ||
     // Nothing but salary makes up the whole of this paycheck.
@@ -247,25 +261,16 @@ export function readPaystub(lines: Line[]): Reading {
         r.isSure &&
         Math.abs((r.amounts.current ?? 0) - perPaycheck) < 0.01,
     ) ||
-    rows.every(
-      (r) =>
-        r.table !== regular[0]?.table ||
-        !isPaid(r) ||
-        base.includes(r) ||
-        isExtra(r) ||
-        // Disability is a small deduction, or pay in place of salary.
-        (NOT_EARNED.test(r.label) &&
-          !(
-            /\bdisab|\b[sl]td\b/i.test(r.label) && (r.amounts.current ?? 0) > perPaycheck * 0.05
-          )) ||
-        !!stateTaxed(r.label),
-    );
+    rows.every(isKnownPay);
   // Cents on a paycheck are rounded, so a year of them can be a few cents out.
   const aYear =
-    paychecks && perPaycheck && regular.length === 1 && isWhole && !hasOddYear(whole)
+    paychecks && perPaycheck && regular.length === 1 && !hasOddYear(whole)
       ? Math.round(perPaycheck * paychecks)
       : null;
-  const worked = isAllKnown ? aYear : null;
+  // With no hours and no year so far, nothing says it's a short one either.
+  const mayBeWhole =
+    isWhole || (!isShort && !saysNotFull(lines) && !hours && !soFar && !!all.start && !!all.end);
+  const worked = mayBeWhole ? aYear : null;
   // Beside a printed salary, any paycheck that doesn't come to it is a reason to ask, even a short one.
   const paidYearly =
     perPaycheck && !hasOddYear(whole)
@@ -287,7 +292,14 @@ export function readPaystub(lines: Line[]): Reading {
   else if (!printed.length && base.length) {
     if (worked && isHourly)
       doubt("salary", "It’s paid by the hour, and we don’t know how many hours.");
-    else if (worked)
+    else if (worked) {
+      const other = isAllKnown ? undefined : rows.find((r) => !isKnownPay(r));
+      // More regular pay under another name.
+      if (other && /\b(?:regular|salary|base)\b/i.test(other.label))
+        doubt("salary", "It shows more than one line of regular pay.");
+      if (!isAllKnown) check("salary", "It shows a kind of pay we don’t know.", other?.words);
+      else if (!isWhole)
+        check("salary", "We can’t tell that this paycheck covers a full pay period.");
       findings.push({
         id: "salary",
         value: dollars(worked),
@@ -295,10 +307,9 @@ export function readPaystub(lines: Line[]): Reading {
         words: join(base),
         how: `${cents(perPaycheck)} × ${paychecks} paychecks a year`,
       });
-    else if (!isBaseSure) doubt("salary", UNSURE_COLUMN);
+    } else if (!isBaseSure) doubt("salary", UNSURE_COLUMN);
     else if (regular.length > 1) doubt("salary", "It shows more than one line of regular pay.");
     else if (!paychecks) doubt("salary", HOW_OFTEN_UNKNOWN);
-    else if (!isAllKnown) doubt("salary", "It shows a kind of pay we don’t know.");
     else doubt("salary", "We can’t tell that this paycheck covers a full pay period.");
   }
 
@@ -383,7 +394,7 @@ export function readPaystub(lines: Line[]): Reading {
       );
     else if (said != null && share != null && !hasOther && Math.abs(said - share) > 0.6)
       doubt("k401", "The percent and the amount don’t agree.");
-    else
+    else {
       findings.push({
         id: "k401",
         value: `${percent}%, ${type === "roth" ? "Roth" : "traditional"}`,
@@ -393,6 +404,7 @@ export function readPaystub(lines: Line[]): Reading {
           how: `${cents(sum(both, "current"))} of ${cents(perPaycheck)} salary`,
         }),
       });
+    }
   }
   const saidForHsa = lines
     .filter(({ text }) => YEARLY_CHOICE.test(text) && /\bhsa\b|health savings/i.test(text))
@@ -413,12 +425,6 @@ export function readPaystub(lines: Line[]): Reading {
         id,
         "The yearly limit may be reached, so this paycheck doesn’t show your usual amount.",
       );
-    // And as many as there have been of salary, when we know. One that began later may not be settled yet.
-    else if (
-      !isRepeating(sum(now, "ytd") / amount) ||
-      (isRepeated && Math.abs(sum(now, "ytd") / amount - soFar) > 0.1)
-    )
-      doubt(id, "The year so far doesn’t show the same amount each paycheck.");
     else {
       const total = Math.round(amount * paychecks);
       // What they chose for the year, when it says, has to come to the same.
@@ -426,6 +432,12 @@ export function readPaystub(lines: Line[]): Reading {
         doubt(id, "It gives a different amount for the year.");
         return;
       }
+      // And as many as there have been of salary, when we know. One that began later may not be settled yet.
+      if (
+        !isRepeating(sum(now, "ytd") / amount) ||
+        (isRepeated && Math.abs(sum(now, "ytd") / amount - soFar) > 0.1)
+      )
+        check(id, "The year so far doesn’t show the same amount each paycheck.");
       findings.push({
         id,
         value: dollars(total),
