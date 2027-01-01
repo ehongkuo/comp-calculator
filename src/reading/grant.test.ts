@@ -8,7 +8,7 @@ import { readPay } from "./read";
 test.each(Object.entries(GRANTS))("no four-year grant: %s", (_, letter) => {
   expect(
     readPay(linesOf(letter))
-      .found.filter((f) => !f.asks)
+      .found.filter((f) => !f.asks && !f.check)
       .map((f) => f.id),
   ).not.toContain("stock");
 });
@@ -44,9 +44,9 @@ test.each([
   expect(idsOf(vests)).toEqual(["salary", "stock"]);
 });
 
-/** The grant and the plan's discount, as shown. */
+/** The grant and the plan's discount, when they're offered as plainly stated. */
 const bothIn = (text: string) => {
-  const { found } = readPay(linesOf(text));
+  const found = readPay(linesOf(text)).found.filter((f) => !f.check);
   const of = (id: string) => found.find((f) => f.id === id);
   return { stock: of("stock"), plan: of("stockPlan")?.value };
 };

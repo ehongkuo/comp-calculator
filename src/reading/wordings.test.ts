@@ -58,7 +58,6 @@ const BLANK: Record<string, string[]> = {
     "Because your current salary is high, you will receive a sign-on bonus of $7,500 if you stay a year.",
     "In addition to what they pay, you will receive a bonus of 10% of their profits.",
     "You will earn up to one hundred twenty thousand dollars ($120,000) each year.",
-    "You'd get a salary of $158,500 if you passed the exam.",
     "You'd asked for a salary of $158,500.",
     "Target bonus (12.5%) $16,000 or $20,000",
     "Sign-on bonus (one time) $12,000 or more",
@@ -69,7 +68,6 @@ const BLANK: Record<string, string[]> = {
   ],
   "words like ones we read, that mean something else": [
     "You will receive a sign-on bonus of $20,000 one time in stock.",
-    "You will be granted RSUs worth $80,000, vesting over four years for each year of service.",
     "Your monthly salary of $25,000 will be paid on the 1st.",
     "The job pays $67,500 a year in total compensation.",
     "You will earn $90,000 a year once certified.",
@@ -200,6 +198,18 @@ for (const [what, texts] of Object.entries(BLANK))
       expect(found).toEqual({ "stock to ask about": "$60,000" });
     else expect(found).toEqual({});
   });
+
+test.each([
+  ["You'd get a salary of $158,500 if you passed the exam.", "salary", "$158,500"],
+  [
+    "You will be granted RSUs worth $80,000, vesting over four years for each year of service.",
+    "stock",
+    "$80,000",
+  ],
+])("offered to check, never as clear: %s", (text, id, value) => {
+  const { found } = readPay(linesOf(text));
+  expect(found.map((f) => [f.id, f.value, !!f.check])).toEqual([[id, value, true]]);
+});
 
 // The usual small print doesn't get in the way.
 test.each([
@@ -371,7 +381,7 @@ test.each<[string, Record<string, string>]>([
   ],
   [
     "You will work from our Denver, Colorado headquarters, and we would like you to join us on Monday, October 12, 2026.",
-    { state: "Colorado" },
+    { state: "Colorado", start: "October 12, 2026" },
   ],
   [
     "For each calendar year the Employee shall be eligible for a discretionary bonus with a target of seven percent (7%) of Base Salary.",

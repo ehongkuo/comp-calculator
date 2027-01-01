@@ -952,13 +952,27 @@ const SAMPLES: [string, Truth][] = [
   ],
 ];
 
-test("nothing wrong is ever offered", () => {
+/** In letters whose truth is blank: the amount the document gives, with a condition or words we don't know after it. */
+const TO_CHECK = [
+  "bonus $10,000",
+  "bonus 10% of salary",
+  "hsa $1,950",
+  "hsa $2,080",
+  "salary $130,000",
+  "salary $85,800",
+  "signOn $20,000",
+];
+
+test("nothing wrong is ever offered as clear, and only these doubtful ones are offered to check", () => {
   let right = 0;
+  const toCheck: string[] = [];
   for (const [text, truth] of SAMPLES)
-    for (const { id, value } of readPay(linesOf(text)).found) {
-      expect(value, `${id} in: ${text}`).toBe(truth[id]);
-      right++;
+    for (const { id, value, check } of readPay(linesOf(text)).found) {
+      if (check && !truth[id]) toCheck.push(`${id} ${value}`);
+      else expect(value, `${id} in: ${text}`).toBe(truth[id]);
+      if (!check) right++;
     }
-  // Leaving everything blank would pass the check above.
+  expect(toCheck.sort()).toEqual(TO_CHECK);
+  // Leaving everything blank would pass the checks above.
   expect(right).toBeGreaterThanOrEqual(215);
 });

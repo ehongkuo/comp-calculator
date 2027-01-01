@@ -69,49 +69,67 @@
 }
 
 .reader-found {
+  display: grid;
+  gap: var(--space-8);
   margin-top: var(--space-16);
-  border-top: 1px solid var(--color-line);
 }
 
-.reader-found > li {
-  padding: var(--space-8) 0 var(--space-16);
+.reader-option {
+  display: grid;
 }
 
-.reader-found > li + li {
-  border-top: 1px solid var(--color-line);
+.reader-option > * {
+  grid-area: 1 / 1;
 }
 
-.reader-tick {
+.reader-toggle {
   display: flex;
   align-items: center;
-  column-gap: var(--space-16);
+  width: 100%;
   min-height: 44px;
+  padding: var(--space-8) calc(var(--space-16) + var(--space-64) + var(--space-8)) var(--space-8)
+    var(--space-16);
+  border: 1px solid var(--color-selected);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.reader-found [type="checkbox"] {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--color-control);
+.reader-toggle:not(:disabled):hover {
+  border-color: var(--color-control);
 }
 
-/* The value drops below its label when there isn't room for both. */
-.reader-tick > span {
+.reader-toggle[aria-pressed="true"] {
+  border-color: var(--color-control);
+  background: color-mix(in srgb, var(--color-control) 8%, var(--color-surface));
+}
+
+.reader .reader-toggle:disabled {
+  opacity: 1;
+  color: var(--color-text-quiet);
+}
+
+.reader-value {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  justify-content: space-between;
-  column-gap: var(--space-16);
+  align-items: baseline;
+  gap: 0 var(--space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-/* In line with the words beside the box. */
-.reader-why,
-.reader-years > b,
-.reader-years > .field-error,
-.reader-found .field {
-  margin-left: 40px;
+.reader-choice {
+  align-self: center;
+  justify-self: end;
+  margin-inline-end: var(--space-16);
+  pointer-events: none;
+  color: var(--color-control);
+  text-align: right;
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
 }
 
 .reader-why,
@@ -120,42 +138,14 @@
   font-size: var(--text-14);
 }
 
-.reader-found q {
-  display: block;
-  padding-left: var(--space-8);
-  border-left: 2px solid var(--color-line);
-  overflow-wrap: anywhere;
-}
-
-.reader-found .reader-why > p {
-  margin-top: var(--space-4);
-}
-
-/* A grant with a box for its years. Its value drops below them when there isn't room for both. */
-.reader-years {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.reader-why,
+.reader-years,
+.reader-found .field {
+  margin: var(--space-4) var(--space-16) var(--space-8);
 }
 
 .reader-years > .field-line {
-  flex: 1 1 auto;
   margin: 0;
-  font-weight: inherit;
-}
-
-.reader-years > .field-error {
-  flex: 1 0 calc(100% - 40px);
-  order: 1;
-  margin-block: var(--space-4);
-}
-
-.reader-years + .reader-why {
-  margin-top: var(--space-4);
-}
-
-.reader-found .field {
-  margin-top: var(--space-16);
 }
 
 .reader-blank {

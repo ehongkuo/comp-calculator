@@ -6,7 +6,8 @@ import { linesOf } from "./lines";
 import { readPay } from "./read";
 
 // A grant whose amount is certain and whose length isn't plainly four years. The person is asked how many.
-const stockIn = (text: string) => readPay(linesOf(text)).found.find((f) => f.id === "stock");
+const stockIn = (text: string) =>
+  readPay(linesOf(text)).found.find((f) => f.id === "stock" && !f.check);
 const GRANT = "You will be granted RSUs worth $90,000.";
 
 test.each([
@@ -76,13 +77,13 @@ test.each([
     "The RSUs vest 60% in year one and 60% in year two.",
     "You will also be granted RSUs worth $30,000, vesting over two years.",
   ].map((vesting) => `${GRANT} ${vesting}`),
-])("leaves an unclear amount blank: %s", (text) => {
+])("never offers an unclear amount as clear: %s", (text) => {
   expect(stockIn(text)).toBeUndefined();
 });
 
 test.each([
   "RSUs: 6,000 shares, vesting annually over five years",
-  "Subject to Board approval, you will be granted 6,000 RSUs, vesting over three years.",
+  "You will be granted 6,000 RSUs, vesting over three years.",
   "Equity: 6,000 restricted stock units, half vesting six months after your start date and half vesting twelve months after your start date.",
   "You will be granted 6,000 RSUs, and the full amount vests three years after you start.",
   "Alder Vane Foods will award you 6,000 restricted stock units, vesting over three years.",
@@ -185,7 +186,7 @@ test.each([
   ]),
   "Subject to approval by the board of directors, which has not met yet, we plan the following.\nYou will be granted RSUs worth $70,000. The RSUs vest over three years.",
   "Once our leadership team approves, we can offer the following.\nYou will be granted RSUs worth $70,000. The RSUs vest over four years.",
-])("offers no amount: %s", (said) => {
+])("offers no amount as clear: %s", (said) => {
   const letter = `Dear Rowan,\nWe are pleased to offer you the position of Analyst. Your base salary will be $120,000 per year.\n${said}`;
-  expect(readPay(linesOf(letter)).found.find((f) => f.id === "stock")).toBeUndefined();
+  expect(stockIn(letter)).toBeUndefined();
 });

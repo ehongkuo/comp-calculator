@@ -10,7 +10,9 @@ import { readPay } from "./read";
 
 const PAY = "Your base salary will be $120,000 per year.";
 const readIn = (words: string) => readPay(linesOf(`${PAY}\n${words}`));
-const get = (id: string, words: string) => readIn(words).found.find((f) => f.id === id)?.value;
+/** Only what's offered as plainly stated. */
+const clearIn = (words: string) => readIn(words).found.filter((f) => !f.check);
+const get = (id: string, words: string) => clearIn(words).find((f) => f.id === id)?.value;
 
 test.each([
   "Your start date is June 7, 2027.",
@@ -197,8 +199,8 @@ test.each([
 const LETTER = (other: string) =>
   `Dear Hester,\n${START}\n${MATCH}\n${ESPP}\nYou will have 15 days of vacation.\n${other}\nSincerely,\nDana Orrin`;
 const leftBy = (other: string) =>
-  readIn(LETTER(other))
-    .found.map((f) => f.id)
+  clearIn(LETTER(other))
+    .map((f) => f.id)
     .filter((id) => ["start", "match", "stockPlan"].includes(id));
 
 test.each([
