@@ -21,10 +21,10 @@
 .saved-data-choices button {
   min-height: 44px;
   padding: 0 var(--space-16);
-  border: 1px solid var(--color-text-quiet);
+  border: 1px solid var(--color-selected);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  color: var(--color-control);
+  color: inherit;
   font-size: var(--text-16);
   font-weight: var(--weight-medium);
   cursor: pointer;

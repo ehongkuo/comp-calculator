@@ -36,7 +36,10 @@ test("enter pay, read both notes and find the feedback link", async ({
 
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
-  expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toEqual(["loaded"]);
+  expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toEqual([
+    "loaded",
+    "loaded",
+  ]);
   // The questions and the month view come once the page is idle, before anything is entered. Each file comes once.
   await page.waitForLoadState("networkidle");
   await expect

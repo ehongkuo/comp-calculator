@@ -21,9 +21,10 @@
 
 .home-side h2,
 .home-after h2 {
-  font-size: var(--text-20);
-  font-weight: var(--weight-semibold);
-  line-height: 1.3;
+  font-family: var(--font-serif);
+  font-size: var(--text-22);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
 }
 
 .home-quiet {
@@ -34,7 +35,7 @@
    room: not on phones, at 200% zoom or in short windows. The same condition is in money-flow.css. */
 @media (min-width: 65em) and (min-height: 30em) {
   :root:has(.home) {
-    --bar: 3.5rem;
+    --bar: 3.75rem;
     /* Tab and links stop below it. */
     scroll-padding-top: calc(var(--bar) + var(--space-16));
   }
@@ -60,14 +61,15 @@
 /* The questions stay beside the flow, and scroll on their own when they're taller than the space for them. */
 @media (min-width: 65em) {
   .home .home-side {
-    /* Space for focus outlines, which scrolling would cut off. */
-    --edge: var(--space-8);
+    --edge: var(--space-24);
     position: sticky;
-    top: calc(var(--bar, 0px) + var(--space-16) - var(--edge));
+    top: calc(var(--bar, 0px) + var(--space-16));
     /* Its place on the page before anything scrolls. */
-    max-height: calc(100vh - 6.5rem);
-    margin: calc(-1 * var(--edge));
+    max-height: calc(100vh - 6.75rem);
     padding: var(--edge);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
     overflow: auto;
     /* Tab stops above the row of buttons that stays at the bottom. */
     scroll-padding: var(--edge) 0 5rem;
@@ -78,7 +80,7 @@
     bottom: calc(-1 * var(--edge));
     margin-bottom: calc(-1 * var(--edge));
     padding: var(--space-8) 0 var(--edge);
-    background: var(--color-page);
+    background: var(--color-surface);
   }
 
   .home .field + .editor-actions {
@@ -86,7 +88,7 @@
   }
 
   .home .editor .add-pay {
-    margin-top: calc(var(--space-24) + var(--edge));
+    margin-top: var(--edge);
   }
 }
 
@@ -105,8 +107,8 @@
 
 .home-layout {
   display: grid;
-  grid-template-columns: 19rem minmax(0, 1fr);
-  gap: var(--space-48);
+  grid-template-columns: 21rem minmax(0, 1fr);
+  gap: var(--space-24);
   align-items: start;
   margin-top: var(--space-32);
 }
@@ -131,7 +133,6 @@
 
 /* What they've told us */
 .answers ul {
-  border-top: 1px solid var(--color-line);
   list-style: none;
 }
 
@@ -332,11 +333,11 @@
 }
 
 .field-units label:last-child b {
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 9px 9px 0;
 }
 
 .field-units input:checked + b {
-  background: var(--hover);
+  background: var(--color-selected);
   color: var(--color-text);
   font-weight: var(--weight-semibold);
 }
@@ -348,14 +349,14 @@
   padding: 0 var(--space-16);
   border: 0;
   border-left: 1px solid var(--color-line);
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 9px 9px 0;
   background: none;
   color: var(--color-control);
   font-weight: var(--weight-medium);
 }
 
 .field-max[data-on] {
-  background: var(--hover);
+  background: var(--color-selected);
   color: var(--color-text);
   font-weight: var(--weight-semibold);
 }
@@ -464,17 +465,18 @@
 .add-pay button {
   min-height: 44px;
   padding: 0 var(--space-16);
-  border: 1px solid var(--color-text-quiet);
+  border: 1px solid var(--color-selected);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  color: var(--color-control);
+  color: inherit;
   font-weight: var(--weight-medium);
 }
 
 .add-pay button::before {
   margin-right: var(--space-8);
+  color: var(--color-control);
   content: "+" / "";
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-semibold);
 }
 
 .add-pay button:hover {
@@ -500,9 +502,12 @@
   border-radius: var(--space-4);
   background: none;
   color: var(--color-control);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
   text-underline-offset: 3px;
+}
+
+.home-link:hover {
+  text-decoration: underline;
 }
 
 .home > .home-foot {
@@ -522,9 +527,10 @@
 
 /* The one suggested question, and what else to add */
 .next h2 {
-  font-size: var(--text-20);
-  font-weight: var(--weight-semibold);
-  line-height: 1.3;
+  font-family: var(--font-serif);
+  font-size: var(--text-22);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
   text-wrap: balance;
 }
 
@@ -533,6 +539,8 @@
 }
 
 .next .add-pay .home-link {
+  color: var(--color-control);
+  font-weight: var(--weight-semibold);
   padding: 0;
   border: 0;
   background: none;
@@ -562,12 +570,30 @@
     opacity: 0;
   }
 }
+/* What's being asked about, in the soft color of its flow. */
+.editor {
+  --side: var(--edge);
+}
+
+.editor > :is(h2, p) {
+  margin-inline: calc(-1 * var(--side));
+  padding-inline: var(--side);
+  background: var(--kind-flow, var(--color-selected));
+  color: var(--color-text);
+}
+
 .editor > h2 {
-  font-size: var(--text-24);
+  margin-top: calc(-1 * var(--edge));
+  padding-block: var(--space-16);
+  font-size: var(--text-25);
+}
+
+.editor > h2:has(+ p) {
+  padding-bottom: 0;
 }
 
 .editor > p {
-  margin-top: var(--space-4);
+  padding-block: var(--space-4) var(--space-16);
 }
 
 .editor form {
@@ -591,8 +617,8 @@
   padding: 0 var(--space-24);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-control);
-  color: var(--color-surface);
+  background: var(--color-button);
+  color: white;
   font-weight: var(--weight-semibold);
 }
 
@@ -601,12 +627,25 @@
 }
 
 .next .home-main {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
   margin: var(--space-16) 0 var(--space-8);
 }
 
+/* A thin arrow */
+.next .home-main::after {
+  width: 22px;
+  height: 13px;
+  background: currentColor;
+  content: "";
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 13' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M0 6.5h20.5M15 1l5.8 5.5L15 12'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 .home-main:hover {
-  background: var(--color-cash);
+  background: color-mix(in srgb, var(--color-button), black 15%);
 }
 
 .editor .add-pay {
@@ -621,12 +660,12 @@
 
 @media (max-width: 64.99em) {
   .home {
-    padding: var(--space-24) var(--space-16) var(--space-48);
+    padding: var(--space-16) var(--space-16) var(--space-48);
   }
 
   .home-layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-24);
+    gap: var(--space-16);
     margin-top: var(--space-24);
   }
 
@@ -663,9 +702,11 @@
     overflow: auto;
     /* Tab stops above the row of buttons that stays at the bottom. */
     scroll-padding-bottom: 5rem;
-    padding: var(--space-16) max(var(--space-16), 50vw - 15rem) var(--below);
-    border-top: 2px solid var(--color-control);
-    background: var(--color-page);
+    --edge: var(--space-16);
+    --side: max(var(--space-16), 50vw - 15rem);
+    padding: var(--edge) var(--side) var(--below);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
   }
 
   .home[data-editing] {
@@ -673,7 +714,7 @@
   }
 
   .editor > h2 {
-    font-size: var(--text-20);
+    font-size: var(--text-22);
   }
 
   .editor form {
@@ -686,7 +727,7 @@
     bottom: calc(-1 * var(--below));
     margin-bottom: calc(-1 * var(--below));
     padding: var(--space-8) 0 var(--below);
-    background: var(--color-page);
+    background: var(--color-surface);
   }
 
   .field + .editor-actions {
@@ -708,7 +749,7 @@
 
 @media (max-width: 620px) {
   .home h1 {
-    font-size: var(--text-24);
+    font-size: var(--text-25);
   }
 }
 

@@ -3,12 +3,13 @@ import { expect, test } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const design = read("../../DESIGN.md");
-const tokens = new Map(
-  [...read("./tokens.css").matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [
-    name,
-    value,
-  ]),
-);
+const css = read("./tokens.css");
+const tokensIn = (text: string) =>
+  new Map(
+    [...text.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [name, value]),
+  );
+const [forLight = "", forDark = ""] = css.split("@media (prefers-color-scheme: dark)");
+const [tokens, dark] = [tokensIn(forLight), tokensIn(forDark)];
 
 const row = (name: string) => {
   const line = design.split("\n").find((l) => l.startsWith(`| ${name} |`));
@@ -23,19 +24,33 @@ const group = (prefix: string) =>
 test.each([
   ["Page, surface, lines", ["page", "surface", "line"]],
   ["Text, quieter text", ["text", "text-quiet"]],
-  ["Controls", ["control"]],
-  ["Cash", ["cash"]],
-  ["Stock", ["stock"]],
-  ["Savings", ["savings"]],
-  ["Taxes", ["taxes"]],
+  ["Links and selected answers", ["control"]],
+  ["Main button, with white text", ["button"]],
+  ["Selected tab", ["selected"]],
+  ["Cash: bar, flow", ["cash", "cash-flow"]],
+  ["Taxes: bar, flow", ["taxes", "taxes-flow"]],
+  ["Stock: bar, flow", ["stock", "stock-flow"]],
+  ["Savings: bar, flow", ["savings", "savings-flow"]],
+  ["Take-home and tax amounts", ["cash-amount", "taxes-amount"]],
 ])("%s colors match DESIGN.md", (name, names) => {
-  expect(names.map((n) => tokens.get(`color-${n}`))).toEqual(colors(name));
+  const used = [tokens, dark].flatMap((set) => names.map((n) => set.get(`color-${n}`)));
+  expect(used).toEqual(colors(name));
+});
+
+test("every color has a light and a dark value", () => {
+  const colorsIn = (set: typeof tokens) => [...set.keys()].filter((n) => n.startsWith("color-"));
+  expect(colorsIn(dark).sort()).toEqual(colorsIn(tokens).sort());
 });
 
 test("type, spacing and corners match DESIGN.md", () => {
-  expect(tokens.get("font")).toContain("Hanken Grotesk");
-  expect(group("weight-").map(Number)).toEqual(numbers("Typeface"));
-  expect(group("text-").map((v) => Number.parseFloat(v) * 16)).toEqual(numbers("Text sizes"));
+  const rem = (prefix: string) => group(prefix).map((v) => Number.parseFloat(v) * 16);
+  expect(row("Typefaces")).toContain("Newsreader for headlines and amounts");
+  expect(tokens.get("font-serif")).toContain("Newsreader");
+  expect(row("Typefaces")).toContain("Libre Franklin for the rest");
+  expect(tokens.get("font")).toContain("Libre Franklin");
+  expect(group("weight-").map(Number)).toEqual(numbers("Weights"));
+  expect(rem("text-")).toEqual(numbers("Text sizes"));
+  expect(rem("amount-").sort()).toEqual(numbers("Amounts at the top")?.sort());
   expect(group("space-").map((v) => Number.parseFloat(v))).toEqual(numbers("Spacing"));
   expect(group("radius-").map((v) => Number.parseFloat(v))).toEqual(numbers("Corners"));
 });

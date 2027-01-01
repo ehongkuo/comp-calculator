@@ -1,11 +1,12 @@
 /* The sample sits on the page, inside a dashed line. The person's own numbers get a solid panel. */
 .money-flow {
   container-type: inline-size;
+  --edge: var(--space-32);
   --back: var(--color-surface);
   --hover: color-mix(in srgb, var(--color-text) 5%, transparent);
   max-width: 1040px;
   margin-top: var(--space-24);
-  padding: var(--space-32);
+  padding: var(--edge);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   background: var(--back);
@@ -25,8 +26,9 @@
 }
 
 .money-flow h2 {
-  font-size: var(--text-24);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-serif);
+  font-size: var(--text-28);
+  font-weight: var(--weight-regular);
   line-height: 1.25;
   text-wrap: balance;
 }
@@ -45,44 +47,58 @@
   font-weight: var(--weight-medium);
 }
 
-.money-flow [data-kind="cash"] {
-  --kind: var(--color-cash);
-}
-
-.money-flow [data-kind="stock"] {
-  --kind: var(--color-stock);
-}
-
-.money-flow [data-kind="savings"] {
-  --kind: var(--color-savings);
-}
-
-.money-flow [data-kind="taxes"] {
-  --kind: var(--color-taxes);
-}
-
-/* Total pay, taxes and take-home */
+/* Take-home cash, then taxes, then total pay in the corner */
 .flow-totals {
+  --main: var(--amount-76);
+  --other: var(--amount-36);
+  /* How much of the panel's width each amount has, in percent */
+  --main-room: 100;
+  --other-room: 50;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, auto));
-  justify-content: start;
-  gap: var(--space-8) var(--space-48);
-  margin: var(--space-16) 0 0;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: end;
+  gap: var(--space-8) var(--space-16);
+  margin: 0 0 var(--space-16);
+}
+
+.flow-totals > :first-child {
+  grid-column: 1 / -1;
 }
 
 .flow-totals :is(dt, small) {
   color: var(--color-text-quiet);
   font-size: var(--text-14);
+  line-height: 1.3;
 }
 
 .flow-totals dd {
   margin: 0;
 }
 
+/* A digit is about half as wide as its text size, and there's a percent beside some amounts. */
 .flow-totals b {
-  font-size: var(--text-32);
-  font-weight: var(--weight-semibold);
-  line-height: 1.2;
+  display: inline-block;
+  /* Clear of the name above it */
+  margin-top: var(--space-4);
+  font-family: var(--font-serif);
+  font-size: min(var(--other), (var(--other-room) * 1cqi - 2.5rem) / (0.52 * var(--length)));
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flow-totals > :first-child {
+  --other: var(--main);
+  --other-room: var(--main-room);
+}
+
+.flow-totals > [data-taxes] {
+  color: var(--color-taxes-amount);
+}
+
+.flow-totals > [data-home] {
+  color: var(--color-cash-amount);
 }
 
 .flow-totals span {
@@ -99,24 +115,58 @@
 
 .flow-totals small {
   display: block;
-  max-width: 24rem;
-  line-height: 1.3;
+  min-height: var(--line);
+}
+
+/* Keeps its line with nothing in it, so the slider holds still as the words change. */
+.money-flow[data-stock] {
+  --line: 1.3em;
+}
+
+.money-flow[data-sample] .flow-totals {
+  margin-top: var(--above, var(--space-8));
+}
+
+/* Side by side, with a line across the panel below them. */
+@container (min-width: 35rem) {
+  .flow-totals {
+    /* Here so the three amounts line up too. */
+    --line: 1.3em;
+    --above: var(--space-24);
+    --main: var(--amount-96);
+    --other: var(--amount-46);
+    --main-room: 44;
+    --other-room: 28;
+    grid-template-columns: 1.9fr 1.2fr 1.1fr;
+    margin-bottom: var(--space-24);
+  }
+
+  .flow-totals > :first-child {
+    grid-column: auto;
+  }
+
+  .money-flow:not([data-sample]) .flow-totals {
+    margin-inline: calc(-1 * var(--edge));
+    padding: 0 var(--edge) var(--space-16);
+    border-bottom: 1px solid var(--color-line);
+  }
 }
 
 /* Between these widths some words need a second line. Room for it keeps the flow still as they change. */
 @container (min-width: 35rem) and (max-width: 48rem) {
   .money-flow:not([data-sample]) .flow-story {
-    min-height: calc(2 * 1.25 * var(--text-24) + var(--space-4) + 1.5 * var(--text-16));
+    min-height: calc(2 * 1.25 * var(--text-28) + var(--space-4) + 1.5 * var(--text-16));
   }
 
   .money-flow:not([data-sample]) .flow-totals {
-    min-height: calc(1.5 * var(--text-14) + 1.2 * var(--text-32) + 2 * 1.3 * var(--text-14));
+    --line: 2.6em;
   }
 }
 
-/* With much larger text, three amounts don't fit side by side. */
+/* With much larger text, two amounts don't fit side by side. */
 @container (max-width: 17rem) {
   .flow-totals {
+    --other-room: 100;
     grid-template-columns: 1fr;
   }
 }
@@ -149,8 +199,7 @@
   border-radius: var(--space-4);
   background: none;
   color: var(--color-control);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
   text-underline-offset: 3px;
 }
 
@@ -160,8 +209,6 @@
 
 .flow-switch {
   display: flex;
-  border-radius: var(--radius-control);
-  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 
 .flow-switch button {
@@ -169,15 +216,14 @@
   min-height: 44px;
   padding: 0 var(--space-16);
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 22px;
   background: none;
   color: var(--color-text-quiet);
   white-space: nowrap;
 }
 
 .flow-switch button[aria-pressed="true"] {
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-text-quiet);
+  background: var(--color-selected);
   color: var(--color-text);
   font-weight: var(--weight-semibold);
 }
@@ -187,13 +233,13 @@
 }
 
 .flow-years span {
-  padding: 0 var(--space-8) 0 var(--space-16);
+  padding-right: var(--space-8);
   color: var(--color-text-quiet);
 }
 
 /* "All of 2026" comes before the years of the job. On the narrowest desktops it only fits beside the title closer up. */
 @container (max-width: 44rem) {
-  .money-flow-controls:has(.flow-years button + span) {
+  .money-flow-controls {
     column-gap: var(--space-8);
   }
 
@@ -246,8 +292,50 @@
   width: 100%;
   height: 44px;
   margin: 0;
-  accent-color: var(--color-control);
+  appearance: none;
+  background: none;
   cursor: pointer;
+}
+
+/* A thin line and a round handle, in the color of stock */
+.flow-price input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-selected);
+}
+
+.flow-price input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-selected);
+}
+
+.flow-price input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  appearance: none;
+  border: 4px solid var(--back);
+  border-radius: 50%;
+  outline: 1px solid var(--color-stock);
+  background: var(--color-stock);
+}
+
+.flow-price input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 4px solid var(--back);
+  border-radius: 50%;
+  outline: 1px solid var(--color-stock);
+  background: var(--color-stock);
+}
+
+/* The device's own slider, where the person has chosen their own colors. */
+@media (forced-colors: active) {
+  .flow-price input {
+    appearance: auto;
+  }
 }
 
 .flow-price output {
@@ -267,8 +355,7 @@
 .flow-price button > span {
   margin-left: var(--space-8);
   color: var(--color-control);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
   text-underline-offset: 3px;
 }
 
@@ -291,12 +378,12 @@
 }
 
 .flow-diagram path {
-  fill-opacity: 0.42;
+  fill: var(--kind-flow);
   cursor: pointer;
 }
 
 .flow-diagram path[data-off] {
-  fill-opacity: 0.08;
+  fill-opacity: 0.3;
 }
 
 .flow-diagram rect[data-off] {
@@ -330,12 +417,16 @@
 /* The amount leads, with its percent beside it. */
 .flow-diagram small {
   grid-column: 1 / 3;
-  font-size: var(--text-20);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-serif);
+  font-size: var(--text-22);
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.015em;
 }
 
 .flow-diagram :is(em, i) {
   color: var(--color-text-quiet);
+  font-family: var(--font);
+  letter-spacing: normal;
   font-size: var(--text-14);
   font-style: normal;
   font-weight: var(--weight-regular);
@@ -612,8 +703,7 @@
 
 .guesses b {
   color: var(--color-control);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
   text-underline-offset: 3px;
 }
 
@@ -678,47 +768,22 @@
 @media (max-width: 620px) {
   /* Edge to edge */
   .money-flow {
+    --back: var(--color-page);
     display: flex;
     flex-direction: column;
     margin-inline: calc(-1 * var(--space-16));
-    padding: var(--space-24) var(--space-16);
-    border-inline: 0;
+    padding: 0 var(--space-16) var(--space-24);
+    border: 0;
     border-radius: 0;
   }
 
   .money-flow h2 {
-    font-size: var(--text-20);
-  }
-
-  .flow-totals {
-    justify-content: space-between;
-    gap: var(--space-16);
-    margin-top: var(--space-16);
-  }
-
-  .flow-totals b {
-    font-size: var(--text-20);
-  }
-
-  .flow-totals span {
-    font-size: var(--text-14);
-  }
-
-  .flow-totals em {
-    display: block;
-  }
-
-  .flow-totals em::before {
-    content: none;
+    font-size: var(--text-25);
   }
 
   /* Room for the longest words, so the slider holds still as they change. */
   .money-flow[data-stock] .flow-story {
-    min-height: calc(2 * 1.25 * var(--text-20) + var(--space-4) + 2 * 1.5 * var(--text-16));
-  }
-
-  .money-flow[data-stock] .flow-totals {
-    min-height: calc(1.5 * var(--text-14) + 1.5 * var(--text-20) + 3 * 1.3 * var(--text-14));
+    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 2 * 1.5 * var(--text-16));
   }
 
   .money-flow-controls {

@@ -19,14 +19,17 @@
   border-radius: var(--space-4);
   background: none;
   color: var(--color-control);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
   text-underline-offset: 3px;
+}
+
+.site-notes :is(button, a):hover {
+  text-decoration: underline;
 }
 
 .site-notes [aria-expanded="true"] {
   color: var(--color-text);
-  text-decoration: none;
 }
 
 /* Clear of the focus outline around what's above. */

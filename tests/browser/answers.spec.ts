@@ -880,7 +880,7 @@ test("the three totals follow the year, the time period and the share price", as
   };
   // $12,500 of salary, $4,170 of stock and $2,000 of sign-on cash.
   const month = await read();
-  expect(month[0]).toBe(18670);
+  expect(month[2]).toBe(18670);
   await button(page, "Yearly").click();
   await expect(total(page, "Total pay")).toContainText("$224,000 a year");
   await button(page, "Average month").click();

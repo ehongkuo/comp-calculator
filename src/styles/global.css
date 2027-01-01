@@ -1,7 +1,14 @@
 @font-face {
-  font-family: "Hanken Grotesk";
-  src: url("../fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-family: "Libre Franklin";
+  src: url("../fonts/libre-franklin-latin-wght-normal.woff2") format("woff2");
   font-weight: 400 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("../fonts/newsreader-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 500;
   font-display: swap;
 }
 
@@ -18,15 +25,41 @@ body {
   font-family: var(--font);
   font-size: var(--text-16);
   font-weight: var(--weight-regular);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: 1.5;
 }
 
 h1 {
   margin: 0;
-  font-size: var(--text-32);
-  font-weight: var(--weight-semibold);
-  line-height: 1.25;
+  font-family: var(--font-serif);
+  font-size: var(--text-34);
+  font-weight: var(--weight-regular);
+  line-height: 1.2;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-cash) 30%, transparent);
+}
+
+/* The colors of each kind of money */
+[data-kind="cash"] {
+  --kind: var(--color-cash);
+  --kind-flow: var(--color-cash-flow);
+}
+
+[data-kind="stock"] {
+  --kind: var(--color-stock);
+  --kind-flow: var(--color-stock-flow);
+}
+
+[data-kind="savings"] {
+  --kind: var(--color-savings);
+  --kind-flow: var(--color-savings-flow);
+}
+
+[data-kind="taxes"] {
+  --kind: var(--color-taxes);
+  --kind-flow: var(--color-taxes-flow);
 }
 
 input,

@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import type { PartId } from "../flow/flow";
+import { PARTS, type PartId } from "../flow/flow";
 import { MoneyFlow, type View } from "../flow/MoneyFlow";
 import { sampleJob, samplePerson } from "../flow/sample";
 import type { Last } from "../flow/story";
@@ -418,7 +418,7 @@ export function Home() {
     />
   );
   const panel = open && (
-    <div key="editor" ref={editor}>
+    <div key="editor" ref={editor} data-kind={open.part ? PARTS[open.part].kind : undefined}>
       {!editors ? (
         <Waiting hasFailed={hasFailed} heading={heading} onRetry={load} onClose={close} />
       ) : open.dates ? (
