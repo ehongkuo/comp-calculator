@@ -3,7 +3,7 @@ import { payDefaults } from "./compensation";
 import { savingsFor } from "./mostSaved";
 import { monthsInto, overlap, payShares, placeAt, taxesPayEarnedThere } from "./places";
 import { isFederalEstimate, isStateEstimate, limits } from "./taxEngine";
-import type { CashPayment, Espp, Grant, PayInput, WorkPlace } from "./types";
+import type { CashPayment, Espp, Grant, PayInput, VestStep, WorkPlace } from "./types";
 import { addMonths, isoDate, merge, monthOf, utcDate, yearOf } from "./util";
 
 // Turns what someone entered (src/model/pay.ts) into what the math takes in. Percents become fractions here.
@@ -88,6 +88,8 @@ export type Translation =
       places: Place[];
       /** Each state that taxes pay earned there before a move, and which pay. */
       earnedBefore: EarnedBefore[];
+      /** Pay whose date decides how much of it a state they left still taxes, whenever this year it's paid. */
+      dateDecides: EarnedPay[];
       /** The math has one bonus amount. This is what's in it. */
       cash: { bonus: number; oneTimeCash: number };
       yearlySpending: number | null;
@@ -118,7 +120,8 @@ function monthsUntil(start: string, date: string): number {
   const part = daysTo(date) / daysTo(addMonths(start, through));
   // Stock that vests on an anniversary comes on the last day of a calendar month, so any earlier move is before it.
   const days = new Date(Date.UTC(TAX_YEAR, ((through - 1) % 12) + 1, 0)).getUTCDate();
-  return through - 1 + Math.min(part, (days - 1) / days);
+  // Counted from a later January 1, two equal times can come out a hair apart, so this one is clearly earlier.
+  return through - 1 + Math.min(part, (days - 1) / days - 1e-6);
 }
 
 /** Whole months from one date to another, rounded up, so an exact anniversary is 12 and a day later is 13. */
@@ -290,7 +293,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
 
   /** Every grant, with the steps that vest in the year, or in the one before it when `year` is -1. */
   const grantsIn = (year: 0 | -1) =>
-    pieces("stockGrant").map((g): Grant & { steps: { elapsed: number; fraction: number }[] } => {
+    pieces("stockGrant").map((g): Grant & { steps: VestStep[] } => {
       const price = job.sharePrice?.value ?? g.grantPrice?.value;
       const grantPrice = g.grantPrice?.value ?? price ?? 1;
       const { unit, amount } = g.total.value;
@@ -298,6 +301,15 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       const from = startOf(g.start);
       const jobStart = job.start?.value ?? "";
       const granted = g.start && g.start.value > jobStart ? g.start.value : jobStart;
+      /**
+       * A year of the job counts stock at the end of a month of the job. It really vests earlier when its grant starts
+       * partway through one, and a move can come between the two.
+       */
+      const vestsAt = (months: number, counted: number) => {
+        if (isTaxYear || !job.start) return undefined;
+        const real = calendar.moved(addMonths(granted, months));
+        return real === counted ? undefined : real;
+      };
       return {
         name: g.id,
         value: unit === "shares" ? amount * grantPrice : amount,
@@ -307,7 +319,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
         months: 12,
         interval: 1,
         saleMode: saleModes[person.choices.whenSharesVest.value],
-        earnedFrom: from,
+        earnedFrom: isTaxYear ? from : startOf(g.start, calendar.moved),
         steps: g.vesting.value.flatMap((s) => {
           const month = calendar.vested(from, s.monthsAfterStart, g.start?.value);
           const fraction = s.percent / 100;
@@ -315,7 +327,8 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
           const isIn = isTaxYear
             ? month >= 12 * year && month < 12 * year + 12
             : month > 12 * year && month <= 12 * year + 12;
-          return isIn ? [{ elapsed: isTaxYear ? s.monthsAfterStart : month, fraction }] : [];
+          const elapsed = isTaxYear ? s.monthsAfterStart : month;
+          return isIn ? [{ elapsed, fraction, vestsAt: vestsAt(s.monthsAfterStart, month) }] : [];
         }),
       };
     });
@@ -442,6 +455,7 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
     input,
     places: places.taxing,
     earnedBefore: places.earnedBefore,
+    dateDecides: places.dateDecides,
     cash: {
       bonus: add(bonuses.map((p) => p.amount)),
       oneTimeCash: add(oneTimeCash.map((p) => p.amount)),
@@ -511,7 +525,9 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       }),
       ...grants.flatMap((g) =>
         g.steps.map((s) => {
-          const to = isTaxYear ? monthsInto(addMonths(g.start, s.elapsed), taxYear) : s.elapsed;
+          const to = isTaxYear
+            ? monthsInto(addMonths(g.start, s.elapsed), taxYear)
+            : (s.vestsAt ?? s.elapsed);
           // An anniversary belongs to the year just finished, so it comes before a move that day.
           const paidAt = isTaxYear ? to : to - 0.01;
           return {
@@ -598,7 +614,28 @@ function translate(person: Person, job: Job, calendar: Calendar): Translation {
       payments.some((p) => all.some((a, i) => isCa(a) && shareOf(i, p) > 0))
     )
       assumptions.add("californiaWithholdingRateEstimated");
+    // A bonus is earned over the 12 months before it's paid. In another month, it could reach back to a state they left
+    // even when the one we count doesn't. Not if they've moved back by then: that state taxes all of it.
+    const couldReachBack = work.some(
+      (left, i) =>
+        taxesPayEarnedThere(left) &&
+        until(i) > start &&
+        work.some((home, j) => {
+          const paidFrom = Math.max(home.from, start, 0);
+          return (
+            j > i &&
+            home.state !== left.state &&
+            paidFrom < Math.min(until(j), 12) &&
+            paidFrom - 12 < until(i)
+          );
+        }),
+    );
+    const dateDecides: EarnedPay[] = [
+      ...(couldReachBack && bonuses.some((p) => p.amount > 0) ? (["bonus"] as const) : []),
+      ...(earnedBefore.some((e) => e.pay.includes("stock")) ? (["stock"] as const) : []),
+    ];
     return {
+      dateDecides,
       work: taxing.length > 1 ? work : taxing.map((p) => p.work),
       taxing: taxing.map((p) => (p.hasRules ? { ...p.place, taxRatePercent: null } : p.place)),
       earnedBefore,

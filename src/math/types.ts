@@ -8,7 +8,15 @@ export type PayFrequency = "weekly" | "biweekly" | "semimonthly" | "monthly";
 export type SaleMode = "cover" | "sell" | "hold";
 
 /** Months after the grant starts, and the part of it that vests, from 0 to 1. */
-export type VestStep = { elapsed: number; fraction: number };
+export type VestStep = {
+  elapsed: number;
+  fraction: number;
+  /**
+   * When it vests, to the day, in months after the tax year starts. Only needed when that isn't the day `elapsed` gives,
+   * and only for which side of a move it's on.
+   */
+  vestsAt?: number | undefined;
+};
 
 export type Grant = {
   name?: string | undefined;
@@ -294,6 +302,7 @@ export type RsuVest = {
   value: number;
   mode: SaleMode;
   earnedFrom?: number | undefined;
+  vestsAt?: number | undefined;
 };
 
 export type { Limits, TaxSettings };
