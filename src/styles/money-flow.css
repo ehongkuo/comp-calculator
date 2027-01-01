@@ -53,7 +53,9 @@
   --other: var(--amount-36);
   /* How much of the panel's width each amount has, in percent */
   --main-room: 100;
-  --other-room: 50;
+  --other-room: 53;
+  /* Less the percent beside it, and the gap after that */
+  --beside: 2.9rem;
   display: grid;
   grid-template-columns: 1.15fr 1fr;
   align-items: end;
@@ -73,19 +75,24 @@
 
 .flow-totals dd {
   margin: 0;
+  white-space: nowrap;
 }
 
-/* A digit is about half as wide as its text size, and there's a percent beside some amounts. */
+/* A digit is about half as wide as its text size. Each line is as tall as a 7-character amount would make it, so the
+   flow holds still when $9,990 becomes $10,000. */
 .flow-totals b {
   display: inline-block;
   /* Clear of the name above it */
   margin-top: var(--space-4);
   font-family: var(--font-serif);
-  font-size: min(var(--other), (var(--other-room) * 1cqi - 2.5rem) / (0.52 * var(--length)));
+  font-size: min(
+    var(--other),
+    (var(--other-room) * 1cqi - var(--beside)) /
+    (0.515 * var(--length))
+  );
   font-weight: var(--weight-medium);
   letter-spacing: -0.03em;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: min(var(--other), (var(--other-room) * 1cqi - var(--beside)) / (0.515 * 7));
 }
 
 .flow-totals > :first-child {
@@ -116,6 +123,7 @@
 .flow-totals small {
   display: block;
   min-height: var(--line);
+  white-space: normal;
 }
 
 /* Keeps its line with nothing in it, so the slider holds still as the words change. */
@@ -135,13 +143,14 @@
     --above: var(--space-24);
     --main: var(--amount-96);
     --other: var(--amount-46);
-    --main-room: 44;
-    --other-room: 28;
-    grid-template-columns: 1.9fr 1.2fr 1.1fr;
+    --main-room: 46;
+    --other-room: 27;
+    grid-template-columns: 2fr 1.2fr 1.1fr;
     margin-bottom: var(--space-24);
   }
 
   .flow-totals > :first-child {
+    --beside: 3.5rem;
     grid-column: auto;
   }
 
@@ -160,6 +169,13 @@
 
   .money-flow:not([data-sample]) .flow-totals {
     --line: 2.6em;
+  }
+}
+
+/* On the smallest phones, so the headline keeps to two lines. */
+@container (max-width: 19rem) {
+  .money-flow .flow-story h2 {
+    font-size: var(--text-22);
   }
 }
 
@@ -247,7 +263,7 @@
     padding-inline: var(--space-8);
   }
 
-  .money-flow-controls:has(.flow-years button + span) .flow-chart {
+  .money-flow .flow-chart {
     padding-inline: 0;
   }
 
@@ -769,10 +785,11 @@
   /* Edge to edge */
   .money-flow {
     --back: var(--color-page);
+    --edge: var(--space-16);
     display: flex;
     flex-direction: column;
-    margin-inline: calc(-1 * var(--space-16));
-    padding: 0 var(--space-16) var(--space-24);
+    margin-inline: calc(-1 * var(--edge));
+    padding: 0 var(--edge) var(--space-24);
     border: 0;
     border-radius: 0;
   }
@@ -783,7 +800,7 @@
 
   /* Room for the longest words, so the slider holds still as they change. */
   .money-flow[data-stock] .flow-story {
-    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 2 * 1.5 * var(--text-16));
+    min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 3 * 1.5 * var(--text-16));
   }
 
   .money-flow-controls {

@@ -65,9 +65,7 @@ test("has no accessibility problems axe can find", async ({ page }) => {
   expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes[0]?.html})`)).toEqual([]);
 });
 
-test("a result in light and dark has no accessibility problems, and its amounts fit however long", async ({
-  page,
-}) => {
+test("a result in light and dark has no accessibility problems", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Yearly salary").fill("180000");
   await page.getByLabel("State you work in").selectOption("CA");
@@ -79,23 +77,65 @@ test("a result in light and dark has no accessibility problems, and its amounts 
       colorScheme,
     ).toEqual([]);
   }
+});
 
-  await page.getByLabel("Yearly salary").fill("9000000");
-  await page.getByRole("button", { name: "Yearly", exact: true }).click();
-  const amounts = page.locator(".flow-totals b");
-  await expect(amounts.last()).toHaveText("$9,000,000");
+test("at every size, the amounts at the top fit and the flow holds still as the share price moves", async ({
+  page,
+}) => {
   const { width = 0 } = page.viewportSize() ?? {};
-  // 1040 is the narrowest window with the questions beside the flow.
-  for (const size of width < 1040 ? [320, width] : [1040, width]) {
-    await page.setViewportSize({ width: size, height: 800 });
-    const over = await amounts.evaluateAll((all) =>
+  // Edges of each layout, from the smallest phones to the widest page.
+  const sizes = width < 600 ? [320, 375, 430, 600, 620] : [640, 800, 1040, 1100, 1280, 1440];
+  await page.goto("/");
+  await page.getByLabel("Yearly salary").fill("180000");
+  await page.getByLabel("State you work in").selectOption("CA");
+  await page.getByRole("button", { name: "Add stock" }).click();
+  await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("200000");
+  await page.getByRole("button", { name: "Done with stock" }).click();
+  const price = page.getByLabel("Share price", { exact: true });
+  const totals = page.locator(".flow-totals dd");
+  /** The first line of each total, which is its amount and percent, against the room it has. */
+  const tooWide = () =>
+    totals.evaluateAll((all) =>
       all
-        .filter((e) => {
-          const cell = e.closest("div")?.getBoundingClientRect().right ?? 0;
-          return e.getBoundingClientRect().right > cell + 0.5;
+        .filter((dd) => {
+          const [amount, percent] = [dd.querySelector("b"), dd.querySelector("span")];
+          const right = (percent ?? amount)?.getBoundingClientRect().right ?? 0;
+          return right > dd.getBoundingClientRect().right + 0.5;
         })
-        .map((e) => e.textContent),
+        .map((dd) => dd.textContent),
     );
-    expect(over, `amounts wider than their place at ${size}px`).toEqual([]);
+  const look = async (period: string) => {
+    await page.getByRole("button", { name: period, exact: true }).click();
+    for (const size of sizes) {
+      await page.setViewportSize({ width: size, height: 800 });
+      const at = `${period} at ${size}px`;
+      const places = new Set<number>();
+      // Take-home cash goes from $9,990 to $10,000 a month between the second and third.
+      for (const change of ["-50", "-40", "-35", "50"]) {
+        await price.fill(change);
+        places.add(
+          await price.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY)),
+        );
+        expect(await tooWide(), at).toEqual([]);
+      }
+      const moved = Math.max(...places) - Math.min(...places);
+      expect(moved, `pixels the slider moved, ${at}`).toBeLessThanOrEqual(4);
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(sideways, `sideways scroll, ${at}`).toBe(0);
+    }
+  };
+  await look("Average month");
+  await look("Yearly");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Yearly salary").fill("9000000");
+  await page.getByLabel("State you work in").selectOption("CA");
+  await page.getByRole("button", { name: "Yearly", exact: true }).click();
+  await expect(totals.last()).toContainText("$9,000,000");
+  for (const size of sizes) {
+    await page.setViewportSize({ width: size, height: 800 });
+    expect(await tooWide(), `$9,000,000 at ${size}px`).toEqual([]);
   }
 });
