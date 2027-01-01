@@ -25,7 +25,7 @@ explaining it.
 | `MoneyFlow.tsx`                           | The whole view                                                                                |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                                |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                                    |
-| `YearDates.tsx`                           | The real dates a year covers, and any move in it                                              |
+| `YearDates.tsx`                           | The real dates a year covers, any move in it, and when a stock grant ends                     |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are                    |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                          |
 | `RatesSection.tsx`                        | Loads the rates when they're opened, so the first load stays small                            |
@@ -62,6 +62,8 @@ explaining it.
 - **Total pay** counts a match and a stock plan's discount once each, as they come in. Shares someone paid for aren't pay,
   and neither is money from savings.
 - **New York City's tax** is its own part. When living there is a guess, `cityChanges` lists every amount it changes.
+- **When a stock grant ends before the last year shown,** the line under the switches says after which year. It reads the
+  years at today's price, so trying another price never changes it.
 - **The three totals** use the same amounts as the flow, for the same year, period and share price.
 - **Before there's a state, or its rate,** the numbers leave state tax out and say so. Nothing stands in for it.
 - **"Your next $1,000"** is that much more cash, run through the same math, for the chosen year and share price.

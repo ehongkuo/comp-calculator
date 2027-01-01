@@ -335,6 +335,28 @@ test.describe("a grant that doesn't last four years", () => {
     await expect(percent(page, 2)).toHaveValue("30");
   });
 
+  test("says when it ends, in every year and until it lasts four", async ({ page }) => {
+    const ends = page.getByText("Your stock grant ends after year 3.");
+    await start(page);
+    await open(page, "Stock");
+    await field(page, STOCK).fill("120000");
+    await expect(part(page, "vesting")).toBeVisible();
+    await expect(page.getByText("Your stock grant ends")).toHaveCount(0);
+    await years(page).fill("3");
+    await doneButton(page).click();
+    for (const n of [1, 2, 3, 4]) {
+      if (n > 1) await go(page, n);
+      await expect(ends).toBeVisible();
+    }
+    // It's beside the switch that moves between years.
+    const [line, switches] = await Promise.all(
+      [ends, page.locator(".money-flow-controls")].map((e) => e.boundingBox()),
+    );
+    const gap = (line?.y ?? 0) - (switches?.y ?? 0) - (switches?.height ?? 0);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(24);
+  });
+
   test("going back to a length brings back how it arrived", async ({ page }) => {
     await start(page);
     await open(page, "Stock");

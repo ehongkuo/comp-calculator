@@ -10,10 +10,26 @@ const dayBefore = (date: IsoDate) => {
   return isoDate(day);
 };
 
-/** The real dates a year covers, and any move in it. Nothing until they've entered a start date. */
-export function YearDates({ job, year, number }: { job: Job; year: Year; number: number }) {
+type Props = {
+  job: Job;
+  year: Year;
+  number: number;
+  /** The last year with stock from their grant, when the years go on without it. */
+  grantEnds: number | null;
+};
+
+/** The real dates a year covers and any move in it, once there's a start date, and when the stock grant ends. */
+export function YearDates({ job, year, number, grantEnds }: Props) {
+  const says = [
+    ...datesIn(job, year, number),
+    ...(grantEnds ? [`Your stock grant ends after year ${grantEnds}.`] : []),
+  ];
+  return says.length > 0 && <p className="money-flow-quiet year-dates">{says.join(" ")}</p>;
+}
+
+function datesIn(job: Job, year: Year, number: number): string[] {
   const start = job.start?.value;
-  if (!start) return null;
+  if (!start) return [];
   const [from, to] = year.isCalendar
     ? [start, `${year.taxYear}-12-31`]
     : [addMonths(start, 12 * (number - 1)), dayBefore(addMonths(start, 12 * number))];
@@ -23,10 +39,7 @@ export function YearDates({ job, year, number }: { job: Job; year: Year; number:
   const covers = year.isCalendar
     ? `January to December ${year.taxYear}: your earlier job, then this one from ${dateText(from)}.`
     : `${dateText(from)} to ${dateText(to)}.`;
-  return (
-    <p className="money-flow-quiet year-dates">
-      {covers}
-      {moves.length > 0 && ` You move to ${new Intl.ListFormat("en-US").format(moves)}.`}
-    </p>
-  );
+  return moves.length
+    ? [covers, `You move to ${new Intl.ListFormat("en-US").format(moves)}.`]
+    : [covers];
 }
