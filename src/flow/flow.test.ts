@@ -8,6 +8,7 @@ import {
   between,
   type Flow,
   flowYears,
+  grantEndsAfter,
   INS,
   income,
   isShown,
@@ -703,6 +704,28 @@ test("tracing follows a part both ways", () => {
   expect([...trace(flow, "federal")].sort()).toEqual(
     ["bonus", "cashPay", "federal", "salary", "taxes", "vesting"].sort(),
   );
+});
+
+describe("the year a stock grant ends after", () => {
+  const ends = (p: Partial<Package>, changes: Partial<Job> = {}, person: Partial<Person> = {}) => {
+    const [who, job] = build({ salary: 180000, ...p });
+    const years = flowYears({ ...who, ...person }, { ...job, ...changes });
+    return years.ok ? grantEndsAfter(years.years) : years.problems;
+  };
+  test("is its last one with stock, when more years follow", () => {
+    expect(ends({ stock: 90000, steps: yearly(34, 33, 33) })).toBe(3);
+    expect(ends({ stock: 90000, steps: yearly(100) })).toBe(1);
+  });
+  test("isn't said when stock arrives in every year shown, or there's none", () => {
+    expect(ends({ stock: 90000 })).toBe(null);
+    expect(ends({ stock: 90000, steps: yearly(20, 20, 20, 20, 20) })).toBe(null);
+    expect(ends({ signOn: 5000 })).toBe(null);
+  });
+  test("counts years of the job, not the calendar year before them", () => {
+    const earned = { earnedElsewhere: typed({ taxYear: 2026, amount: 60000 }) };
+    const start = { start: typed("2026-09-01") };
+    expect(ends({ stock: 90000, steps: yearly(34, 33, 33) }, start, earned)).toBe(3);
+  });
 });
 
 describe("how many years there are", () => {

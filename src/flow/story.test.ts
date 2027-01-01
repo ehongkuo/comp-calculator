@@ -309,9 +309,36 @@ describe("what the last answer did", () => {
     expect(stockLess).toBeGreaterThan(0);
     expect(story.title).toContain(`${money(stockLess + cashLess)} less`);
     expect(story.text).toContain(`${money(stockLess)} less in stock`);
-    expect(story.text).toMatch(/ and \$[\d,]+ (less|more) in cash\.$/);
+    expect(story.text).toMatch(/ \$[\d,]+ (less|more) in cash\.$/);
     // The title is the one comparison. A second one beside take-home could point the other way.
     expect(story.note).toBeNull();
+  });
+});
+
+describe("cash that moves the other way from stock", () => {
+  const at = (price: number, sale: Person["choices"]["whenSharesVest"]["value"]) => {
+    const who = { ...person, choices: { ...person.choices, whenSharesVest: typed(sale) } };
+    return told(who, job("CA", salary(250000), stock), { price }).story.text;
+  };
+  test("says why", () => {
+    for (const sale of ["sellForTax", "keepAll"] as const) {
+      expect(at(-40, sale)).toMatch(
+        /^That’s \$[\d,]+ less in stock, but lower tax leaves \$[\d,]+ more in cash\.$/,
+      );
+      expect(at(40, sale)).toMatch(
+        /^That’s \$[\d,]+ more in stock, but higher tax leaves \$[\d,]+ less in cash\.$/,
+      );
+    }
+  });
+  test("doesn't blame tax for a step of rounding", () => {
+    // Texas, 22% bracket: 22% and 7.65% are withheld from the shares, which is the tax owed. Cash doesn't change.
+    const grant = { ...stock, total: typed({ unit: "dollars", amount: 40000 }) } as Piece;
+    const { story } = told(person, job("TX", salary(75000), grant), { price: -40 });
+    expect(story.text).toBe("That’s $240 less in stock and $10 more in cash.");
+  });
+  test("says nothing when there's nothing odd to explain", () => {
+    // Sold as it arrives, stock is all cash, so a lower price only lowers cash.
+    expect(at(-40, "sellAll")).toMatch(/^That’s \$[\d,]+ less in cash\.$/);
   });
 });
 
@@ -335,6 +362,13 @@ describe("two typed share prices that differ", () => {
     expect(story.note).toBeNull();
     expect(told(person, at(120, 80), { last, isTyped: true }).story.title).toMatch(
       /^At \$120 a share, you keep \$[\d,]+ more a month than at \$80$/,
+    );
+  });
+  test("say why cash moved the other way from stock", () => {
+    const what = at(45, 80);
+    const paidMore = { ...what, pay: [salary(250000), ...what.pay.slice(1)] };
+    expect(told(person, paidMore, { last, isTyped: true }).story.text).toMatch(
+      /^After tax, that’s \$[\d,]+ less in stock, but lower tax leaves \$[\d,]+ more in cash\.$/,
     );
   });
   test("say nothing when they match, one is missing, or a price is tried on top", () => {

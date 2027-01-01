@@ -19,6 +19,7 @@ import {
   atGrantPrices,
   type Flow,
   flowYears,
+  grantEndsAfter,
   INS,
   isShown,
   keepOfNext,
@@ -422,7 +423,9 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       <div role="status">
         {hasFailed && "That didn’t load. Check your connection and try again."}
       </div>
-      {!isSample && <YearDates job={job} year={year} number={at + first} />}
+      {!isSample && (
+        <YearDates job={job} year={year} number={at + first} grantEnds={grantEndsAfter(base)} />
+      )}
       {picked != null && months && byMonth && size && (
         <byMonth.Months
           months={months}

@@ -1,25 +1,25 @@
 # Baseline
 
-Measured December 22, 2026, on `main` at commit `b12b385`, with `sonnet` visitors and `opus` judges.
+Measured January 1, 2027, on commit `c40a54d` of pull request 106, with `sonnet` visitors and `opus` judges.
 
-**77.5 out of 100.** One run of five visitors, scored 78 by each of two judges.
+**88.1 out of 100.** One run of five visitors, scored 88 and 89 by two judges. The same judges gave `main` before it
+(`7da0592`) 85 and 86. The last baseline was 77.5, on `b12b385`, from other judges, so the two can't be compared closely.
 
 | Score | Average of 20 |
 |---|---|
-| Understands it | 15 |
-| Gets value fast | 17 |
-| Next question answered | 14.5 |
-| Wants to explore | 15.5 |
+| Understands it | 17.5 |
+| Gets value fast | 19.5 |
+| Next question answered | 16 |
+| Wants to explore | 17.5 |
 
 ## Three biggest problems
 
-1. **"Guess" beside most amounts costs trust.** It doesn't say why, or how far off a number may be. The newcomer wasn't
-   sure $6,990 a month was safe to plan rent on. The doubter also found an assumed age of 30 in the fine print, and no
-   sources.
-2. **Take-home cash moves when stock changes, and nothing says why.** For the visitor in a hurry it fell from $9,800 to
-   $9,760 a month when stock was added. For the one whose stock fell, it rose as the share price dropped.
-3. **The share price moves only by percent.** Someone who knows both prices has to work out the percentage, then
-   subtract taxes from a small line under the chart to get the real loss.
+1. **Several take-home figures compete.** The headline is an average that no real paycheck may match. The newcomer had to
+   work out which of three was the real one, and the visitor in a hurry ended on a $9,760 average.
+2. **What the stock is worth in a month is below the first screen.** The visitor with an offer had to pick December and
+   scroll to find it.
+3. **The promise about privacy goes away once a salary is typed.** One line at the very bottom is left. The doubter
+   noticed.
 
 The hard limits also record a miss: 39 of the 51 places in the list still show no result until a tax rate is entered. No
 visitor lives in one of them now.
