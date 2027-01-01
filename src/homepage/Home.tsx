@@ -60,6 +60,8 @@ type Open = {
   part: PartId | null;
   isAdding: boolean;
   from: string;
+  /** Where to go when `from` is gone: the cell a part is in, on phones. */
+  near?: string;
 };
 
 const LISTED: Form[] = [
@@ -211,6 +213,7 @@ export function Home() {
       const more = before.dates ? ["[data-more]"] : [];
       const places = [
         before.from,
+        ...(before.near ? [before.near] : []),
         row,
         "[data-all-answers]",
         ...more,
@@ -489,7 +492,8 @@ export function Home() {
                           part,
                           isAdding: false,
                           // On phones, a cell holds a button that opens its questions.
-                          from: `[data-change="${part}"], [data-part="${part}"]:not([aria-expanded])`,
+                          from: `[data-parts~="${part}"] [data-change], [data-part="${part}"]:not([aria-expanded])`,
+                          near: `[data-parts~="${part}"] > button`,
                         })
                       : setOpen(null),
                 onTopic: (topic) => {

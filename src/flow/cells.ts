@@ -15,7 +15,13 @@ import { label } from "./words";
 // On phones, each place money goes is a cell that opens to what it's made of.
 
 /** One line inside an open cell. Its parts are what it's about, when something else shows them too. */
-export type Line = { name: string; value: number; id?: PartId };
+export type Line = {
+  name: string;
+  value: number;
+  id?: PartId;
+  /** What explains it, when the cell holds several kinds of saving. */
+  about?: PartId;
+};
 export type Cell = {
   id: PartId;
   /** Every part it stands for. Retirement savings are one cell, whoever puts them in. */
@@ -47,14 +53,20 @@ export function cellsOut(flow: Flow, now: Amounts, period: Period): Cell[] {
         string,
         string
       >;
-      const lines = parts.map((x): Line => ({ name: names[x] ?? label(x, flow), value: now[x] }));
+      const lines = parts.map(
+        (x): Line => ({
+          name: names[x] ?? label(x, flow),
+          value: now[x],
+          ...(parts.length > 1 && { about: x }),
+        }),
+      );
       cells.push({ id: "k401", parts, lines });
     } else if (id === "cash") {
       cells.push({ id, parts: [id], lines: toCash(flow, now, stock, less) });
     } else if (id === "stock") {
       const lines = [
         { name: "Stock that vested", value: now.vesting },
-        { name: "Sold to pay tax on it", value: -stock.forTax },
+        { name: "Sold to pay tax", value: -stock.forTax },
         { name: "Sold for cash", value: -stock.forCash },
       ];
       cells.push({ id, parts: [id], lines: lines.filter((l) => l.value) });
@@ -63,7 +75,7 @@ export function cellsOut(flow: Flow, now: Amounts, period: Period): Cell[] {
   return cells;
 }
 
-/** The stock that didn't stay stock: what paid its own tax, and the rest. */
+/** The stock that didn't stay stock: what paid taxes, and the rest. */
 function soldStock(flow: Flow, now: Amounts, period: Period) {
   const { months, unit } = ROUNDING[period];
   const sold = now.vesting - now.stock;
@@ -93,7 +105,7 @@ function toCash(
     ...into.map((id) => ({ name: label(id, flow), value: now[id] })),
     { name: "Stock sold for cash", value: stock.forCash },
     ...from.map(less),
-    { name: "Taxes on your cash pay", value: stock.forTax - now.taxes },
+    { name: "Taxes paid from cash", value: stock.forTax - now.taxes },
   ];
   return lines.filter((l) => l.value);
 }

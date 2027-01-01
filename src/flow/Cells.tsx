@@ -3,7 +3,7 @@ import "../styles/cells.css";
 import { type Cell, cellsOut } from "./cells";
 import type { Drawn } from "./Diagram";
 import { type Amounts, INS, PARTS, type PartId, shown as shownParts } from "./flow";
-import { amount, dollars, label, per, shareOf } from "./words";
+import { amount, dollars, label, per, share, shareOf } from "./words";
 
 /** What the button inside an open cell says. Each tax is a button of its own, and some parts can't be changed. */
 const CHANGE: Partial<Record<PartId, string>> = {
@@ -31,8 +31,8 @@ export function Cells(
     /** The cells they've opened. */
     open: readonly PartId[];
     onOpen: (open: PartId[]) => void;
-    /** What a part is, in a sentence. Null while the words load. */
-    reason: (id: PartId) => string | null;
+    /** What a part is, in a sentence. */
+    reason: (id: PartId) => string;
     /** The chosen part's explanation, when choosing one doesn't open its questions. */
     about: string | null;
     canChange: boolean;
@@ -59,7 +59,7 @@ export function Cells(
           {amount(value, period)}
           <span className="visually-hidden"> {per(period)}</span>
         </small>{" "}
-        <em>{shareOf(parts, flow)}</em>
+        <em>{parts.length > 1 || id === "taxes" ? shareOf(parts, flow) : share(id, flow)}</em>
         <i
           data-kind={PARTS[id].kind}
           style={{ "--part": Math.max(0.006, sum(flow.parts) / longest) } as CSSProperties}
@@ -77,10 +77,14 @@ export function Cells(
     const isOpen = open.includes(id);
     const isTaxes = id === "taxes";
     const isSelected = selected != null && (selected === id || parts.includes(selected));
-    const why = isTaxes || id === "cash" ? null : reason(id);
+    const why = isTaxes || id === "cash" || parts.length > 1 ? null : reason(parts[0] ?? id);
     const change = id === "cash" ? !shown.spending && "Add your spending" : CHANGE[id];
     return (
-      <section key={id} data-selected={isSelected || undefined}>
+      <section
+        key={id}
+        data-parts={[id, ...parts].join(" ")}
+        data-selected={isSelected || undefined}
+      >
         <button
           type="button"
           data-part={id}
@@ -95,7 +99,7 @@ export function Cells(
             <>
               {lines.length > 0 && (
                 <ul>
-                  {lines.map(({ id: part, name, value }) => (
+                  {lines.map(({ id: part, about: kind, name, value }) => (
                     <li key={name}>
                       {part ? (
                         <button
@@ -114,6 +118,7 @@ export function Cells(
                         </>
                       )}
                       {part && about(part)}
+                      {kind && <p className="money-flow-quiet">{reason(kind)}</p>}
                     </li>
                   ))}
                 </ul>
@@ -122,7 +127,8 @@ export function Cells(
               {props.canChange && change && (
                 <button
                   type="button"
-                  data-change={parts[0]}
+                  data-change={id}
+                  aria-pressed={isSelected}
                   onClick={() => onSelect(parts[0] ?? id)}
                 >
                   {change}

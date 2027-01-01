@@ -366,7 +366,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           {...drawn}
           open={view.cells}
           onOpen={(cells) => look({ cells })}
-          reason={(id) => explain?.(id, explained, true) ?? null}
+          reason={(id) => explain?.(id, explained, true) ?? "One moment…"}
           about={edit ? null : about}
           canChange={edit != null}
         />

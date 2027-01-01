@@ -1343,6 +1343,50 @@ test("the title and time period stay on screen, and never cover what Tab reaches
   }
 });
 
+test.describe("cells on phones", () => {
+  test.beforeEach(({ page }) => test.skip(!isPhone(page), "Only phones have cells"));
+
+  test("focus stays at the cell when what opened the questions is gone", async ({ page }) => {
+    await start(page);
+    // Spending has a cell of its own once it's added, so the button that added it goes.
+    await choose(page, "cash");
+    await field(page, "Monthly spending").fill("3000");
+    await doneButton(page).click();
+    await expect(page.locator('[data-change="cash"]')).toHaveCount(0);
+    await expect(part(page, "cash")).toBeFocused();
+    // They can close the cell while its questions are open.
+    await choose(page, "state");
+    await part(page, "taxes").click();
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    await expect(part(page, "taxes")).toBeFocused();
+  });
+
+  test("each kind of saving says what it is, and money from savings has no percent", async ({
+    page,
+  }) => {
+    await start(page);
+    await open(page, "401(k)");
+    await field(page, "Extra after-tax 401(k), per year").fill("6000");
+    await doneButton(page).click();
+    const cell = page.locator('section[data-parts~="k401"]');
+    await openCell(page, "k401");
+    await expect(cell).toContainText("Saved from money that’s already taxed.");
+    await expect(cell).not.toContainText("Lowers income tax");
+    await choose(page, "k401");
+    await field(page, "Share of salary you put in").fill("8");
+    await doneButton(page).click();
+    for (const why of ["Saved from money that’s already taxed.", "Lowers income tax now"])
+      await expect(cell).toContainText(why);
+    await choose(page, "cash");
+    await field(page, "Monthly spending").fill("15000");
+    await doneButton(page).click();
+    await expect(part(page, "fromSavings")).toContainText("$");
+    for (const id of ["fromSavings", "spending"])
+      await expect(part(page, id)).not.toContainText("%");
+  });
+});
+
 test("money from savings isn't pay", async ({ page }) => {
   await start(page, "150000", "TX");
   await choose(page, "cash");

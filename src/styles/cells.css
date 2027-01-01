@@ -61,6 +61,7 @@
 }
 
 .flow-cells li small {
+  white-space: nowrap;
   font-size: var(--text-16);
   font-weight: var(--weight-medium);
 }
@@ -81,6 +82,16 @@
 .flow-cells i > b {
   flex: 1 1 0;
   background: var(--kind);
+}
+
+/* A note under its line */
+.flow-cells li:has(> p):not(:has(button)) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.flow-cells li > p {
+  flex-basis: 100%;
 }
 
 .flow-cells section > p {
@@ -178,6 +189,11 @@
   margin: 0;
 }
 
+.flow-cells li > button[aria-pressed="true"] > :is(span, small) {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
 /* In line with the cell's own arrow */
 .flow-cells li > button::after {
   margin-right: var(--space-4);
@@ -198,7 +214,7 @@
     grid-column: 2;
   }
 
-  .flow-cells :is(h3, li:not(:has(button)), li > button) {
+  .flow-cells :is(h3, li:not(:has(button))) {
     flex-wrap: wrap;
     gap: 0 var(--space-16);
   }
