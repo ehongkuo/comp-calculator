@@ -12,8 +12,8 @@ export function NextQuestion(props: {
   canGoBack: boolean;
   /** There's a lot on screen already, so only the question. What it's about is said once they open it. */
   isBrief: boolean;
-  /** They've only given their salary and state, so everything else still waits behind the button. */
-  isFirstResult: boolean;
+  /** How many other kinds of pay there's room to show. The rest wait behind the button. */
+  room: number;
   onAdd: (form: Form) => void;
   /** Dates and moves they could add. Never suggested, only listed. */
   dates: ReturnType<typeof offers>;
@@ -25,7 +25,7 @@ export function NextQuestion(props: {
   const [isOpen, setOpen] = useState(false);
   const next = nextQuestion(answers, tried, props.canGoBack);
   const ask = next && askFor(next, answers);
-  const { shown, rest } = alsoOffered(answers, tried, next, !props.isFirstResult);
+  const { shown, rest } = alsoOffered(answers, tried, next, props.room);
   const adding = (form: Form & Next) => ({
     name: form === "signOn" ? "Sign-on" : NAMES[form].name,
     label: askFor(form, answers).button,

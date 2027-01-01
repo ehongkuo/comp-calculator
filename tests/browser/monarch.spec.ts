@@ -63,3 +63,11 @@ for (const [id, change] of Object.entries(FLIPS))
     );
     expect(flipped).toEqual([id]);
   });
+
+test("the longest list of answers still leaves the first screen calm", async ({ page }) => {
+  const [bonus, stock, k401, match] = STORIES.find(
+    (s: { id: string }) => s.id === "every-kind",
+  ).adds;
+  const found = await measure(page, { ...FULL_PAY, adds: [bonus, stock, k401, match] });
+  expect(MARKS.filter((m) => !m.isMet(found)).map((m) => m.id)).toEqual([]);
+});

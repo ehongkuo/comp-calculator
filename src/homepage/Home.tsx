@@ -360,6 +360,8 @@ export function Home() {
   // On phones they're at the end of the page, where there's room.
   const isFull = isWide && count > MOST_LISTED;
   const isShort = isFull && !showsAll;
+  /** Every answer is listed beside the flow, and there are as many as that holds. */
+  const isLongList = isWide && count >= MOST_LISTED && !isShort;
   const listed = !asksBasics && (
     <section key="answers" className="answers">
       <h2 className="visually-hidden">Your pay</h2>
@@ -401,7 +403,7 @@ export function Home() {
       // With the slider elsewhere, going back could be a rise or a fall.
       canGoBack={hasPriceGap && !price}
       isBrief={isFull}
-      isFirstResult={isFirstResult}
+      room={isFirstResult ? 0 : isLongList ? 1 : 2}
       onAdd={add}
       dates={hasState ? offers(record) : []}
       onDates={openDates}

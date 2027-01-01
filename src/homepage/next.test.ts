@@ -61,7 +61,7 @@ test("someone without stock isn't asked again, or asked about its price", () => 
 test("the next two kinds of pay show beside the suggestion, in the same order", () => {
   const beside = (some: Partial<Answers>, ...tried: Next[]) => {
     const [a, all] = [answers(some), new Set(tried)];
-    return alsoOffered(a, all, nextQuestion(a, all));
+    return alsoOffered(a, all, nextQuestion(a, all), 2);
   };
   expect(beside(stock)).toEqual({
     shown: ["bonus", "k401"],
@@ -79,5 +79,6 @@ test("the next two kinds of pay show beside the suggestion, in the same order", 
   });
   const all = { ...stock, bonus: 10, k401: 8, signOn: 20000, hsa: 3000, match: 50, matchLimit: 6 };
   expect(beside({ ...all, plan: 10 }, "price")).toEqual({ shown: [], rest: [] });
-  expect(alsoOffered(answers(stock), new Set(), "price", false).shown).toEqual([]);
+  expect(alsoOffered(answers(stock), new Set(), "price", 0).shown).toEqual([]);
+  expect(alsoOffered(answers(stock), new Set(), "price", 1).shown).toEqual(["bonus"]);
 });

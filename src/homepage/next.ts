@@ -36,23 +36,20 @@ export function nextQuestion(
   return ORDER.find((id) => fits(id) && !tried.has(id)) ?? null;
 }
 
-/** How many kinds of pay show beside the suggestion. The first screen has room for no more. */
-const SHOWN = 2;
-
 /** The kinds of pay to show beside the suggestion, and the ones that wait behind "More". */
 export function alsoOffered(
   a: Answers,
   tried: ReadonlySet<Next>,
   next: Next | null,
-  /** Beside a first result there's no room for any (first-visit.spec.ts). */
-  hasRoom = true,
+  /** How many there's room for. A first screen never has room for more than two (principles.mjs). */
+  room: number,
 ) {
   const place = (form: Next) => ORDER.indexOf(form) + (tried.has(form) ? ORDER.length : 0);
   const left = offered(a)
     .filter((form) => form !== next)
     .sort((one, other) => place(one) - place(other));
   // Something they said they don't get isn't put in front of them again.
-  const count = Math.min(hasRoom ? SHOWN : 0, left.filter((form) => !tried.has(form)).length);
+  const count = Math.min(room, left.filter((form) => !tried.has(form)).length);
   return { shown: left.slice(0, count), rest: left.slice(count) };
 }
 

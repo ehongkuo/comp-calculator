@@ -533,9 +533,13 @@
 }
 
 .next .add-pay .home-link {
-  padding: 0 var(--space-8);
+  padding: 0;
   border: 0;
   background: none;
+}
+
+.next .add-pay .home-link:not(:first-child) {
+  padding: 0 var(--space-8);
 }
 
 .next .add-pay .home-link::before {
@@ -575,7 +579,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 var(--space-16);
+  gap: var(--space-8) var(--space-16);
 }
 
 .field + .editor-actions {

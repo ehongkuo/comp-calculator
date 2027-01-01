@@ -51,8 +51,8 @@ Dates and moves have their own files, since their answers depend on each other:
 - **Beside the flow, tall questions scroll on their own,** and the button that finishes them stays on screen.
 - **That button names its group,** as in "Done with stock", since "Done" sounds like the end of everything.
 - **The next two kinds of pay show beside the suggestion,** in the order `next.ts` suggests them. More would pass the
-  word limit in [principles.mjs](../../tests/monarch/principles.mjs). A first result has no room for any, so there they're
-  behind "Add something else".
+  word limit in [principles.mjs](../../tests/monarch/principles.mjs). Beside the longest list of answers there's room for
+  one. A first result has no room for any, so there they're behind "Add something else".
 - **"Start over" shows once something is entered,** and asks nothing first. On a first visit it waits until they go past
   the first two answers, since a first result has no room for it.
 - **With more than six answers beside the flow, only the salary and state are listed.** The rest are behind "Show 5 more",
