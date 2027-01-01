@@ -258,7 +258,7 @@ const QUESTIONS: Record<
     ...BASICS.rate({ ...a, state: a.home }),
     id: "homeRate",
     label: `${stateName(a.home ?? "")}’s income tax rate`,
-    hint: "We use one flat rate for this state. Leave out any credit for another state’s tax, since we work that out.",
+    hint: "Enter the share of your pay this state would take, not its top rate. Leave out any credit for another state’s tax, since we work that out.",
   }),
   homeCity: (a) => ({ ...BASICS.city({ ...a, city: a.homeCity }), id: "homeCity" }),
   worksAtHome: (a) => ({
