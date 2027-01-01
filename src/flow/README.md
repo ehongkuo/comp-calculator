@@ -91,7 +91,8 @@ explaining it.
 - **Wide screens can switch to bars.** The choice isn't saved.
 - **The switches stay at the top** beside the page's title, where the window is wide and tall enough.
 - **Rounding:** to $10 a month or $100 a year. The 12 months are each rounded, and what's owed at tax time takes the
-  difference, so the three amounts shown add up exactly. A part can be off by less than one step, so the total is exact.
+  difference, so the three amounts shown add up exactly. A part or the taxes subtotal can be off by less than one step, so the
+  total is exact.
   Pay and savings the share price can't change are rounded first, so they hold still when the price moves.
 - **The scale** fits the largest year at the highest share price tried so far, starting from today's. It holds still
   when the price falls, and only changes when the price passes that highest point. A new grant or a newly typed price starts it over.

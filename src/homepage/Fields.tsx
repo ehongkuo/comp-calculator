@@ -1,5 +1,15 @@
-import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import {
+  type ComponentType,
+  Fragment,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
+import { fillsSoFar } from "../lookup/fills";
 import type { Answers, Form } from "./answers";
 import { NO_NEXT_MATCH } from "./matchAndPlan";
 import type { SplitProps } from "./Split";
@@ -29,6 +39,11 @@ type Props = {
   /** Goes up each time they press Done, which shows what still needs fixing. */
   attempt?: number;
 };
+
+/** Only in `npm run dev` with a key. Every use asks for the flag itself, so a build leaves all of it out. */
+const PriceLookup = import.meta.env.PRICE_LOOKUP
+  ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
+  : null;
 
 /** A group of questions in one column, each with its label above it. */
 export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Props) {
@@ -71,10 +86,12 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
         ? `rate ${answers.state}`
         : q.id === "homeRate"
           ? `rate ${answers.home}`
-          : q.id;
+          : import.meta.env.PRICE_LOOKUP && q.id === "price"
+            ? `price ${fillsSoFar()}`
+            : q.id;
     const answer = answers[q.id];
     const value = answer === "max" ? (q.max?.fills ?? null) : answer;
-    return (
+    const field = (
       <NumberField
         key={key}
         q={q}
@@ -94,6 +111,15 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
             : undefined
         }
       />
+    );
+    if (!import.meta.env.PRICE_LOOKUP || !PriceLookup || q.id !== "price") return field;
+    return (
+      <Fragment key={q.id}>
+        {field}
+        <Suspense>
+          <PriceLookup price={answers.price} onPrice={(price) => change({ price })} />
+        </Suspense>
+      </Fragment>
     );
   });
   return form === "match" ? (

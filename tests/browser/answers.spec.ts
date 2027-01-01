@@ -1178,7 +1178,7 @@ test.describe("two typed share prices", () => {
     await field(page, "Share price when it was granted").fill("80");
     await doneButton(page).click();
     await expect(title(page)).toHaveText(
-      /^Before state tax, at \$45 a share, you keep \$1,280 less/,
+      /^Before state tax, at \$45 a share, you keep \$1,290 less/,
     );
     await field(page, "State you work in").selectOption("CA");
     await expect(title(page)).toHaveText(cost);

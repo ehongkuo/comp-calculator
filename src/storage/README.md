@@ -9,6 +9,7 @@ The only code that reads or writes the browser's storage. It keeps one record, s
 | `payStore.ts` | Saves, loads and clears. Keeps open tabs in step                                           |
 | `check.ts`    | Tells a good record from a damaged one                                                     |
 | `upgrades.ts` | The version number, and the steps from older versions                                      |
+| `company.ts`  | The company a share price was looked up for. Only in `npm run dev`                         |
 
 ## Rules
 
@@ -18,6 +19,8 @@ The only code that reads or writes the browser's storage. It keeps one record, s
   clears it. `problem` says why saving is off.
 - **A clear can be undone only if the screen asked for that,** and says how much can be entered before it can't. The copy is
   only in the tab's memory. `undo` is there exactly as long as it works, so show the button whenever it is.
+- **The looked-up company is kept beside the record,** under its own key, since the public site has no lookup. Clearing
+  their data clears it too, and undoing that doesn't bring it back.
 - **Don't promise it lasts.** Browsers may delete it after a period without visits.
 
 ## Changing what's saved

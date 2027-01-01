@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -156,4 +156,15 @@ test("the feedback form exists and warns people off sharing their pay", () => {
   expect(form).toContain("Please don't include your real pay");
   expect(form).toContain("What did you try?");
   expect(form).toContain("What confused you?");
+});
+
+test("the share price lookup isn't in the built site", () => {
+  const files = readdirSync("dist", { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile())
+    .map((file) => `${file.parentPath}/${file.name}`);
+  expect(files.length).toBeGreaterThan(5);
+  const found = files.filter((file) =>
+    /twelve.?data|\/local\//i.test(readFileSync(file, "latin1")),
+  );
+  expect(found).toEqual([]);
 });

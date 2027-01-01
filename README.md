@@ -15,6 +15,17 @@ npx playwright install --only-shell chromium         # once, the browser the che
 npm run dev                                          # opens the app at the address it prints
 ```
 
+### Look up a share price
+
+With a key from [Twelve Data](https://twelvedata.com), `npm run dev` can fill in a share price from a company's name.
+Put the key in a file called `.env.local` beside this one, and start `npm run dev` again:
+
+```sh
+TWELVE_DATA_KEY=your-key
+```
+
+Git ignores that file. The public site has no lookup and no key. [More about it](src/lookup/README.md).
+
 ## Check it
 
 `npm run check` runs everything below, in order, and stops at the first problem. Pull requests run the same command.
@@ -71,6 +82,7 @@ If the app starts to send, load or save anything new, or the host changes, updat
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/reading/` | [Reading a paystub or offer letter](src/reading/README.md), in the browser |
+| `src/lookup/` | [Looking up a share price](src/lookup/README.md), only in `npm run dev` |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |
