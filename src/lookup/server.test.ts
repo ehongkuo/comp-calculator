@@ -2,17 +2,17 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import config from "../../vite.config";
 import { answer, COMPANIES, PRICE } from "./server";
 
-// Every company and price here is made up. The shape of each reply is from Twelve Data's documentation.
+// Every company and price here is made up. Each reply is shaped like a real one from Twelve Data, seen January 1, 2027.
 
 const KEY = "made-up-key";
 const SEARCH = `${COMPANIES}?search=example`;
-const CLOSE = `${PRICE}?symbol=EXMP&mic=XNAS`;
+const CLOSE = `${PRICE}?symbol=EXMP&mic=XNGS`;
 
 const company = (changes = {}) => ({
   symbol: "EXMP",
   instrument_name: "Example Corp",
   exchange: "NASDAQ",
-  mic_code: "XNAS",
+  mic_code: "XNGS",
   exchange_timezone: "America/New_York",
   instrument_type: "Common Stock",
   country: "United States",
@@ -22,7 +22,7 @@ const company = (changes = {}) => ({
 const close = (changes = {}) => ({
   symbol: "EXMP",
   exchange: "NASDAQ",
-  mic_code: "XNAS",
+  mic_code: "XNGS",
   currency: "USD",
   datetime: "2026-12-31",
   close: "50.24900",
@@ -42,11 +42,11 @@ describe("finding a company", () => {
   test("sends only the search, with the key kept out of the address", async () => {
     const { get, sent } = service({ data: [company()], status: "ok" });
     expect(await answer(`${COMPANIES}?search=%20example%20&salary=180000`, KEY, get)).toEqual({
-      companies: [{ symbol: "EXMP", name: "Example Corp", exchange: "NASDAQ", mic: "XNAS" }],
+      companies: [{ symbol: "EXMP", name: "Example Corp", exchange: "NASDAQ", mic: "XNGS" }],
     });
     expect(sent).toHaveLength(1);
     expect(sent[0]?.url.href).toBe(
-      "https://api.twelvedata.com/symbol_search?symbol=example&outputsize=60",
+      "https://api.twelvedata.com/symbol_search?symbol=example&outputsize=120",
     );
     expect(sent[0]?.headers.get("Authorization")).toBe(`apikey ${KEY}`);
   });
@@ -65,6 +65,22 @@ describe("finding a company", () => {
     });
   });
 
+  test("leaves out parts of a share sold abroad, and lists each share once", async () => {
+    const data = [
+      company({ symbol: "EXMPD", exchange: "BCBA", mic_code: "XBUE", country: "Argentina" }),
+      company(),
+      company({ exchange: "IEX", mic_code: "IEXG" }),
+      company({ symbol: "EXMPB" }),
+      company({ exchange: "BVS", mic_code: "XSGO", country: "Chile" }),
+    ];
+    expect(await answer(SEARCH, KEY, service({ data }).get)).toMatchObject({
+      companies: [
+        { symbol: "EXMP", mic: "XNGS" },
+        { symbol: "EXMPB", mic: "XNGS" },
+      ],
+    });
+  });
+
   test("finding none isn't a problem", async () => {
     for (const reply of [service({ data: [] }), service({ status: "error", code: 404 }, 404)])
       expect(await answer(SEARCH, KEY, reply.get)).toEqual({ companies: [] });
@@ -75,7 +91,7 @@ describe("the latest price", () => {
   test("comes to the cent, with its day", async () => {
     const { get, sent } = service(close());
     expect(await answer(CLOSE, KEY, get)).toEqual({ price: 50.25, date: "2026-12-31" });
-    expect(sent[0]?.url.href).toBe("https://api.twelvedata.com/eod?symbol=EXMP&mic_code=XNAS");
+    expect(sent[0]?.url.href).toBe("https://api.twelvedata.com/eod?symbol=EXMP&mic_code=XNGS");
   });
 
   test.each([

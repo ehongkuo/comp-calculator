@@ -3,7 +3,7 @@ import type { Plugin } from "vite";
 // Runs inside `npm run dev`, on the owner's computer. It holds the Twelve Data key, so the browser never does.
 // Nothing here is part of a build. See the README beside this.
 
-/** A company whose shares trade in US dollars. */
+/** A company whose shares trade in the US, in dollars. */
 export type Company = { symbol: string; name: string; exchange: string; mic: string };
 /** What a share closed at, and the day it did: "2026-12-31". */
 export type Close = { price: number; date: string };
@@ -55,8 +55,13 @@ async function ask(
   return { body };
 }
 
+/**
+ * Only what trades in the US. Elsewhere, something priced in dollars can be a small part of a share, such as Argentina's
+ * CEDEARs, or even a bond listed as a stock.
+ */
 function readCompany(x: unknown): Company[] {
-  if (!isDetails(x) || x.currency !== "USD" || !SHARES.has(text(x.instrument_type))) return [];
+  if (!isDetails(x) || x.country !== "United States" || x.currency !== "USD") return [];
+  if (!SHARES.has(text(x.instrument_type))) return [];
   const company = {
     symbol: text(x.symbol),
     name: text(x.instrument_name),
@@ -71,11 +76,15 @@ export async function findCompanies(
   key: string,
   get: typeof fetch = fetch,
 ): Promise<Answer> {
-  const reply = await ask("/symbol_search", { symbol: search, outputsize: "60" }, key, get);
+  const reply = await ask("/symbol_search", { symbol: search, outputsize: "120" }, key, get);
   if ("trouble" in reply) return reply.trouble === "none" ? { companies: [] } : reply;
   const { data } = reply.body;
   if (!Array.isArray(data)) return { trouble: "down" };
-  return { companies: data.flatMap(readCompany).slice(0, MOST_MATCHES) };
+  // The same share is listed again for each place it trades, with its own exchange first.
+  const companies = data
+    .flatMap(readCompany)
+    .filter(({ symbol }, i, all) => all.findIndex((other) => other.symbol === symbol) === i);
+  return { companies: companies.slice(0, MOST_MATCHES) };
 }
 
 export async function latestClose(

@@ -18,7 +18,8 @@ The company is remembered by [`company.ts`](../storage/README.md).
 - **The key stays out of the browser.** Only `server.ts` has it. Don't give it a name starting with `VITE_`, since those
   are put in the page.
 - **Only the search, or the company they picked, is sent,** and only when they press a button. Never pay.
-- **Only shares priced in US dollars** are offered. Funds and other currencies are left out.
+- **Only shares that trade in the US, in dollars,** are offered, each once. Some listed abroad in dollars are only part of a
+  share, so their price would be wrong. Funds are left out too.
 - **Anything they type in the price while a lookup is on its way wins,** even half a price.
 - **The search takes the price's place while it's open,** so the stock group still asks four things at most.
 - **The date shows only while the price is the one we looked up.**
