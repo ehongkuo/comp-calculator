@@ -35,7 +35,7 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
     bars show where it goes, then what comes in.
 12. Order and colors stay the same across years, share prices and offers.
 13. When the share price falls, the scale holds still, so stock and its taxes visibly shrink.
-14. Selecting a part of the flow traces it from start to finish. On phones, it highlights that bar.
+14. Selecting a part of the flow traces it from start to finish. On phones, each category opens to show what it's made of.
 15. The same numbers are available as text.
 
 ### Trust

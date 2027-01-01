@@ -25,6 +25,7 @@ explaining it.
 | `MoneyFlow.tsx`                           | The whole view                                                                                |
 | `Totals.tsx`                              | Total pay, taxes and take-home, above the flow                                                |
 | `Diagram.tsx`, `Bars.tsx`, `Controls.tsx` | Its pieces                                                                                    |
+| `Cells.tsx`, `cells.ts`                   | The bars on phones, and what each one opens to                                                |
 | `YearDates.tsx`                           | The real dates a year covers, any move in it, and when a stock grant ends                     |
 | `moves.ts`                                | Every move after the job starts, leaving out one to where they already are                    |
 | `GuessList.tsx`                           | What we assumed, as buttons that open the question behind each guess                          |

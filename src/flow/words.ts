@@ -75,7 +75,14 @@ export function share(id: PartId, flow: Flow): string | null {
     id === "fromSavings" ||
     (isShown(flow.parts.fromSavings) && (id === "cashPay" || id === "spending"));
   if (usesSavings) return null;
-  const text = percent(flow.parts[id], flow);
+  return shareOf([id], flow);
+}
+/** The percent of the pay several parts make together. */
+export function shareOf(ids: PartId[], flow: Flow): string {
+  const text = percent(
+    ids.reduce((n, id) => n + flow.parts[id], 0),
+    flow,
+  );
   return text === "0%" ? "<1%" : text;
 }
 

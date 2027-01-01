@@ -49,10 +49,12 @@ function payrollText({ payrollStates }: Year): string {
   return `Social Security, Medicare, and ${own}.`;
 }
 
-/** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. */
+/** What a part is, and how much of the pay it is. Two sentences: the amount, then one more. `isShort` is for where the
+ * amount is already in sight, and leaves out the first. */
 export function explain(
   id: PartId,
   { job, year, shown, period, person, whose }: Explained,
+  isShort = false,
 ): string {
   const { flow, places, taxYear } = year;
   const { parts, links } = flow;
@@ -117,6 +119,7 @@ export function explain(
   if (period === "oneMonth")
     for (const tax of ["federal", "state", "city"] as const)
       why[tax] = "What the employer takes out, which can be more or less than the tax due.";
+  if (isShort) return why[id];
   const part = share(id, flow);
   const ofPay = part ? `, ${part} of ${whose} ${pool(flow)}` : "";
   return `${amount(shown[id], period)} ${per(period)}${ofPay}. ${why[id]}`;

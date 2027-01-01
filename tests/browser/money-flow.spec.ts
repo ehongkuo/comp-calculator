@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { TAX_YEAR } from "../../src/math/fromPay";
+import { openCell } from "./cells";
 
 /** The unbuilt app with the sample's numbers as someone's own job. The sample itself has no controls. */
 const FULL_JOB = "http://127.0.0.1:4318/tests/browser/money-flow.html#full-job";
@@ -53,6 +54,7 @@ async function expectSound(page: Page) {
 
 /** What the diagram or bars show, and what the table shows. */
 async function readAmounts(page: Page) {
+  await openCell(page, "taxes");
   const parts = await flow(page)
     .locator("button")
     .evaluateAll((all) =>
@@ -65,8 +67,8 @@ async function readAmounts(page: Page) {
     );
   const drawn = Object.fromEntries(
     parts.map((p) => {
-      const [, name = "", value = ""] = p.match(/^(.*?)((?:Under )?\$[\d,]+) a (month|year)/) ?? [];
-      return [name, value];
+      const [, name = "", value = ""] = p.match(/^(.*?)((?:Under )?\$[\d,]+)/) ?? [];
+      return [name.trim(), value];
     }),
   );
   const rows = await page
@@ -119,6 +121,7 @@ test.describe("the sample", () => {
   test("marks California's tax as a guess and says why", async ({ page }) => {
     await page.goto("/");
     await expect(total(page, "Taxes")).toContainText("estimate");
+    await openCell(page, "taxes");
     await expect(part(page, "State income tax")).not.toContainText("estimate");
     await part(page, "State income tax").click();
     await expect(
@@ -126,14 +129,53 @@ test.describe("the sample", () => {
     ).toBeVisible();
   });
 
+  test("opens a cell on phones, by touch and by keyboard", async ({ page }) => {
+    test.skip(!isPhone(page), "Wider screens show everything at once");
+    await page.goto("/");
+    const cells = flow(page).locator("[aria-expanded]");
+    expect(await cells.count()).toBeGreaterThan(3);
+    await expect(flow(page).locator('[aria-expanded="true"]'), "closed at first").toHaveCount(0);
+    await expect(part(page, "Federal income tax")).toHaveCount(0);
+
+    // What's inside adds up to the cell's amount.
+    const value = (text: string | null) => dollars(text) * (text?.includes("−") ? -1 : 1);
+    for (const cell of await cells.all()) {
+      await cell.click();
+      await expect(cell).toHaveAttribute("aria-expanded", "true");
+      const inside = page.locator(`[id="${await cell.getAttribute("aria-controls")}"]`);
+      await expect(inside).toBeVisible();
+      const lines = await inside.locator("li small").allTextContents();
+      expect(lines.length).toBeGreaterThan(0);
+      const sum = lines.reduce((n, text) => n + value(text), 0);
+      const face = await cell.locator("small").textContent();
+      expect(sum, face ?? "").toBe(dollars(face));
+    }
+    await expect(page.getByText("What’s left after some shares are sold").first()).toBeVisible();
+    await picture(page, "cells-open");
+    await expectSound(page);
+
+    const taxes = flow(page).locator('[data-part="taxes"]');
+    await taxes.focus();
+    await page.keyboard.press("Space");
+    await expect(taxes).toHaveAttribute("aria-expanded", "false");
+    await expect(part(page, "Federal income tax")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    const federal = part(page, "Federal income tax");
+    await expect(federal).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(federal).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(`Based on ${TAX_YEAR} tax brackets.`).first()).toBeVisible();
+  });
+
   test("traces a part, by mouse and by keyboard", async ({ page }) => {
+    test.skip(isPhone(page), "Phones have cells instead");
     await page.goto("/");
     await part(page, "Stock you keep").click();
     await expect(part(page, "Stock you keep")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText("What’s left after some shares are sold").first()).toBeVisible();
     await expect(part(page, "Salary")).toHaveAttribute("data-off", "true");
-    if (!isPhone(page))
-      await expect(part(page, "Stock vesting")).not.toHaveAttribute("data-off", "true");
+    await expect(part(page, "Stock vesting")).not.toHaveAttribute("data-off", "true");
     await picture(page, "traced");
     await expectSound(page);
     await page.keyboard.press("Escape");
@@ -187,7 +229,7 @@ test.describe("the sample", () => {
     await slider.focus();
     for (const [width, picture] of [
       [1000, ".flow-diagram"],
-      [500, ".flow-bars"],
+      [500, ".flow-cells"],
       [1000, ".flow-diagram"],
     ] as const) {
       await page.setViewportSize({ width, height: 800 });
@@ -296,6 +338,7 @@ test.describe("hard cases", () => {
   test("guesses are marked beside their amounts and listed", async ({ page }) => {
     await open(page, "huge-grant");
     await expect(total(page, "Taxes")).toContainText("estimate");
+    await openCell(page, "taxes");
     await expect(part(page, "Federal income tax")).not.toContainText("estimate");
     await expect(part(page, "Stock vesting")).toContainText("estimate");
     await expect(part(page, "Salary")).not.toContainText("estimate");
@@ -306,6 +349,7 @@ test.describe("hard cases", () => {
 
   test("New York City's tax is its own amount, and living there is a guess", async ({ page }) => {
     await open(page, "new-york-city");
+    await openCell(page, "taxes");
     await expect(part(page, "New York City tax")).toBeVisible();
     await expect(total(page, "Taxes")).toContainText("estimate");
     await expect(page.getByText(/you live in New York City/)).toBeVisible();

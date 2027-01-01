@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { choose, openCell } from "./cells";
 
 // Answers are never lost, misread or hidden. Every number is made up.
 
@@ -56,7 +57,7 @@ test.describe("a grant switched to shares", () => {
   test.beforeEach(async ({ page }) => {
     await start(page);
     await add(page, "Stock", STOCK, "200000");
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await page.getByRole("radio", { name: "Shares" }).check();
   });
   const total = { total: { value: { unit: "dollars", amount: 200000 }, source: "typed" } };
@@ -129,12 +130,14 @@ test.describe("behind the open questions", () => {
       test.skip(!isPhone(page), "Questions sit beside the flow on wide screens");
       await page.setViewportSize({ width: 375, height });
       await fullJob(page);
+      await openCell(page, "taxes");
       const ids = await page
-        .locator("[data-part]")
+        // The taxes as a whole have nothing to change. Each one does.
+        .locator('[data-part]:not([data-part="taxes"])')
         .evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.part ?? ""));
-      expect(ids.length).toBeGreaterThan(11);
+      expect(ids).toHaveLength(11);
       for (const id of ids) {
-        await part(page, id).click();
+        await choose(page, id);
         await expect(editor(page)).toContainText("a month");
         await expect(async () => {
           const [bar, panel] = [
@@ -151,7 +154,7 @@ test.describe("behind the open questions", () => {
   test("Tab never lands on something hidden", async ({ page }) => {
     if (!isPhone(page)) await page.setViewportSize({ width: 640, height: 400 });
     await fullJob(page);
-    await part(page, "salary").click();
+    await choose(page, "salary");
     let outside = 0;
     for (let i = 0; i < 60; i++) {
       await page.keyboard.press("Tab");
@@ -179,7 +182,7 @@ test("two tabs can answer the same questions without undoing each other", async 
   await add(page, "401(k)", "Share of salary you put in", "8");
   const other = await context.newPage();
   await other.goto("/");
-  for (const tab of [page, other]) await part(tab, "k401").click();
+  for (const tab of [page, other]) await choose(tab, "k401");
   await field(page, "Extra after-tax 401(k), per year").fill("6000");
   await other.getByRole("radio", { name: "Roth, taxed now" }).click();
   const { choices } = (await saved(page)).person;
@@ -197,7 +200,7 @@ test.describe("more going out than comes in", () => {
     await page.getByRole("radio", { name: "None are sold" }).click();
     await doneButton(page).click();
     await expect(part(page, "cash")).toHaveCount(0);
-    await part(page, "fromSavings").click();
+    await choose(page, "fromSavings");
     await field(page, "Monthly spending").fill("3000");
     await expect(part(page, "spending")).toContainText("$3,000");
     await page.getByRole("radio", { name: "All are sold" }).click();
@@ -273,7 +276,7 @@ test("the first click after a mistake counts", async ({ page }) => {
 
 test("a number that could be read two ways is questioned", async ({ page }) => {
   await start(page);
-  await part(page, "salary").click();
+  await choose(page, "salary");
   await field(page, "Yearly salary").fill("180.000,50");
   await doneButton(page).click();
   await expect(page.getByText("Enter a number, like 150,000 or 150k.")).toBeVisible();
@@ -293,7 +296,7 @@ test("a salary can be erased and typed again without losing the field", async ({
 
 test("Escape keeps a small salary", async ({ page }) => {
   await start(page);
-  await part(page, "salary").click();
+  await choose(page, "salary");
   await field(page, "Yearly salary").fill("9000");
   await page.keyboard.press("Escape");
   await expect(editor(page)).toHaveCount(0);
@@ -331,7 +334,7 @@ test.describe("a grant that doesn't last four years", () => {
     await go(page, 4);
     await expect(part(page, "vesting")).toHaveCount(0);
     await page.reload();
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await expect(percent(page, 2)).toHaveValue("30");
   });
 
@@ -378,7 +381,7 @@ test.describe("a grant that doesn't last four years", () => {
     await percent(page, 3).fill("20");
     await doneButton(page).click();
     await page.reload();
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await years(page).fill("4");
     await expect(percent(page, 4)).toHaveValue("");
     await years(page).fill("3");
@@ -484,7 +487,7 @@ test.describe("a grant that doesn't last four years", () => {
   test("a mistake after a new number of years keeps the new one", async ({ page }) => {
     await start(page);
     await add(page, "Stock", STOCK, "120000");
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     const total = (n: number) => field(page, `Stock grant, total over ${n} years`);
     for (const [good, bad] of [
       [3, "7"],
@@ -538,7 +541,7 @@ test.describe("a grant that doesn't last four years", () => {
     await start(page);
     await add(page, "Stock", STOCK, "120000");
     const before = await piece(page, "stockGrant");
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     const word = page.locator(".field-line > span");
     for (const next of ["", "7", "15"]) {
       await years(page).click();
@@ -561,7 +564,7 @@ test.describe("a grant that doesn't last four years", () => {
     await page.keyboard.press("Escape");
     await expect(editor(page)).toHaveCount(0);
     expect(await piece(page, "stockGrant")).toEqual(before);
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await years(page).fill("three");
     await expect(word).toHaveText("years");
   });
@@ -580,7 +583,7 @@ test.describe("a grant that doesn't last four years", () => {
         await start(page);
         await add(page, "Stock", STOCK, "120000");
         if (had === 8) await makeLong(page);
-        await part(page, "vesting").click();
+        await choose(page, "vesting");
         if (had === 5) await years(page).fill("5");
         await years(page).click();
         await page.keyboard.type(typed);
@@ -603,7 +606,7 @@ test.describe("a grant that doesn't last four years", () => {
     await add(page, "Stock", STOCK, "120000");
     await makeLong(page);
     const before = await piece(page, "stockGrant");
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await expect(years(page)).toHaveValue("");
     await expect(field(page, "Stock grant, total over more than 6 years")).toBeVisible();
     await years(page).focus();
@@ -611,7 +614,7 @@ test.describe("a grant that doesn't last four years", () => {
     await doneButton(page).click();
     await expect(editor(page)).toHaveCount(0);
     expect(await piece(page, "stockGrant")).toEqual(before);
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await years(page).click();
     await page.keyboard.type("1");
     await page.keyboard.press("Backspace");
@@ -751,7 +754,7 @@ test("a move saved before the page asked about them is explained, and another fi
   await page.reload();
   await page.getByText("How we worked this out").click();
   await expect(page.getByText(/^We also assumed .*built up evenly/)).toBeVisible();
-  await part(page, "state").click();
+  await choose(page, "state");
   await expect(editor(page)).toContainText("after a move");
   await field(page, "State you work in").selectOption("TX");
   await expect(part(page, "state")).toHaveCount(0);
@@ -781,6 +784,7 @@ test("New York City is asked about in New York only, and not sure is a marked gu
   });
   await pick("Yes");
   await expect(page.locator('[data-topic="state"]')).toHaveCount(0);
+  await openCell(page, "taxes");
   await expect(part(page, "city")).toBeVisible();
   await pick("No");
   await expect(part(page, "city")).toHaveCount(0);
@@ -791,6 +795,7 @@ test("New York City is asked about in New York only, and not sure is a marked gu
   await field(page, "State you work in").selectOption("NY");
   await expect(city.getByRole("radio", { name: "No", exact: true })).toBeChecked();
   await page.reload();
+  await openCell(page, "taxes");
   await expect(part(page, "city")).toHaveCount(0);
   await expect(part(page, "state")).toBeVisible();
 });
@@ -799,12 +804,14 @@ test("tapping the guess about New York City asks the question", async ({ page })
   await start(page, "150000", "NY");
   await page.locator('[data-topic="state"]').click();
   await expect(editor(page).getByText("Do you live in New York City?")).toBeVisible();
-  await expect(part(page, "state")).toBeInViewport();
+  // On phones, its cell is closed until they open it.
+  await expect(part(page, isPhone(page) ? "taxes" : "state")).toBeInViewport();
   await page.screenshot({
     path: `screenshots/home-new-york-asked-${page.viewportSize()?.width}px.png`,
   });
   await page.getByRole("radio", { name: "No", exact: true }).click();
   await doneButton(page).click();
+  await openCell(page, "taxes");
   await expect(part(page, "city")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /^State New York, outside the city$/ }),
@@ -825,6 +832,7 @@ test("answers saved before New York had rules still load, and use them", async (
   });
   await page.reload();
   await expect(part(page, "vesting")).toBeVisible();
+  await openCell(page, "taxes");
   await expect(part(page, "city")).toBeVisible();
   await expect(page.locator('[data-topic="state"]')).toBeVisible();
   await expect(page.getByRole("button", { name: /^State New York$/ })).toBeVisible();
@@ -850,7 +858,7 @@ test("the question about clearing stays when the screen turns with other questio
 }) => {
   await start(page);
   await add(page, "Bonus", BONUS, "10");
-  await part(page, "bonus").click();
+  await choose(page, "bonus");
   await button(page, "Clear my data").click();
   for (const width of [900, 1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
@@ -900,11 +908,11 @@ test("a share price they tried stays when other answers change", async ({ page }
   await button(page, "Try 30% lower").click();
   const slider = page.getByRole("slider", { name: "Share price" });
   await expect(slider).toHaveAttribute("aria-valuetext", "30% lower");
-  await part(page, "state").click();
+  await choose(page, "state");
   await field(page, "State you work in").selectOption("NY");
   await doneButton(page).click();
   await add(page, "Bonus", BONUS, "10");
-  await part(page, "salary").click();
+  await choose(page, "salary");
   await field(page, "Yearly salary").fill("160000");
   await doneButton(page).click();
   await expect(slider).toHaveAttribute("aria-valuetext", "30% lower");
@@ -953,7 +961,7 @@ test("a new grant starts at its own price", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "200000");
   await button(page, "Try 30% lower").click();
-  await part(page, "vesting").click();
+  await choose(page, "vesting");
   await button(page, "Remove stock").click();
   await expect(part(page, "vesting")).toHaveCount(0);
   await add(page, "Stock", STOCK, "200000");
@@ -1044,7 +1052,7 @@ test("a very full result lists only the salary and state, with the rest one tap 
     ["match", "How much your employer adds", "50"],
     ["purchasePlan", "Share of salary you put in", "10"],
   ] as const) {
-    await part(page, id).click();
+    await choose(page, id);
     await expect(editor(page).getByLabel(label, { exact: true })).toHaveValue(amount);
     await doneButton(page).click();
   }
@@ -1124,7 +1132,7 @@ test.describe("two typed share prices", () => {
     await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "$4");
     await expect.poll(width).toBeCloseTo(tried, 0);
     // An answer about something else keeps it too.
-    await part(page, "salary").click();
+    await choose(page, "salary");
     await field(page, "Yearly salary").fill("151000");
     await doneButton(page).click();
     await expect.poll(width).toBeLessThan(before / 2);
@@ -1141,7 +1149,7 @@ test.describe("two typed share prices", () => {
     await price(page, "20", "80");
     await button(page, "Try $80 a share").click();
     const width = await salaryBar(page);
-    await part(page, "vesting").click();
+    await choose(page, "vesting");
     await button(page, "Remove stock").click();
     await add(page, "Stock", STOCK, "200000");
     const again = await width();
@@ -1175,14 +1183,14 @@ test.describe("two typed share prices", () => {
     await expect(title(page)).toHaveText(cost);
     const inCalifornia = await title(page).textContent();
     // Another state, whose rate they have to type.
-    await part(page, "state").click();
+    await choose(page, "state");
     await field(page, "State you work in").selectOption("NJ");
     await field(page, "Your state income tax rate").fill("6");
     await doneButton(page).click();
     await expect(title(page)).toHaveText(cost);
     expect(await title(page).textContent()).not.toBe(inCalifornia);
     // A state whose city has its own tax.
-    await part(page, "state").click();
+    await choose(page, "state");
     await field(page, "State you work in").selectOption("NY");
     const city = page.getByRole("group", { name: "Do you live in New York City?" });
     await city.getByRole("radio", { name: "Yes", exact: true }).click();
@@ -1196,7 +1204,7 @@ test.describe("two typed share prices", () => {
   test("give way to the state when they're trying another price", async ({ page }) => {
     await price(page, "45", "80");
     await page.getByRole("slider").fill("20");
-    await part(page, "state").click();
+    await choose(page, "state");
     await field(page, "State you work in").selectOption("TX");
     await doneButton(page).click();
     await expect(title(page)).not.toHaveText(/than at \$80/);
@@ -1288,7 +1296,7 @@ test("bars show the same numbers as the flow, and everything still works in them
   await page.getByRole("slider").focus();
   await page.keyboard.press("ArrowLeft");
   await expect(part(page, "vesting")).toContainText("$47,500");
-  await part(page, "bonus").click();
+  await choose(page, "bonus");
   await expect(part(page, "bonus")).toHaveAttribute("aria-pressed", "true");
   await expect(editor(page)).toContainText("a year");
   await doneButton(page).click();
@@ -1304,7 +1312,7 @@ test("the title and time period stay on screen, and never cover what Tab reaches
   test.skip(isPhone(page), "Only where there's room");
   test.slow();
   await fullJob(page);
-  await part(page, "vesting").click();
+  await choose(page, "vesting");
   // The last two are 200% zoom and a short window, where nothing stays put.
   for (const [width, height, stays] of [
     [1280, 800, true],
@@ -1337,7 +1345,7 @@ test("the title and time period stay on screen, and never cover what Tab reaches
 
 test("money from savings isn't pay", async ({ page }) => {
   await start(page, "150000", "TX");
-  await part(page, "cash").click();
+  await choose(page, "cash");
   await field(page, "Monthly spending").fill("12000");
   await doneButton(page).click();
   await expect(part(page, "fromSavings")).toBeVisible();
@@ -1375,10 +1383,10 @@ test("an erased 401(k) percent asks for a number, even with an after-tax amount"
 }) => {
   await start(page);
   await add(page, "401(k)", "Share of salary you put in", "8");
-  await part(page, "k401").click();
+  await choose(page, "k401");
   await field(page, "Extra after-tax 401(k), per year").fill("5000");
   await doneButton(page).click();
-  await part(page, "k401").click();
+  await choose(page, "k401");
   await field(page, "Share of salary you put in").fill("");
   await doneButton(page).click();
   await expect(page.getByText("Enter a number, or 0 if you put in nothing.")).toBeVisible();
@@ -1434,11 +1442,11 @@ test("closing without an amount keeps none of the other choices", async ({ page 
 test("a bonus removed in another tab stays removed", async ({ page, context }) => {
   await start(page);
   await add(page, "Bonus", BONUS, "10");
-  await part(page, "bonus").click();
+  await choose(page, "bonus");
   await field(page, BONUS).fill("12");
   const other = await context.newPage();
   await other.goto("/");
-  await part(other, "bonus").click();
+  await choose(other, "bonus");
   await button(other, "Remove bonus").click();
   await expect(part(page, "bonus")).toHaveCount(0);
   await field(page, BONUS).press("End");
@@ -1450,7 +1458,7 @@ test("a bonus removed in another tab stays removed", async ({ page, context }) =
 test("a grant switched to shares and back shows its saved amount", async ({ page }) => {
   await start(page);
   await add(page, "Stock", STOCK, "200000");
-  await part(page, "vesting").click();
+  await choose(page, "vesting");
   await page.getByRole("radio", { name: "Shares" }).check();
   await expect(field(page, STOCK)).toHaveValue("");
   await page.getByRole("radio", { name: "Dollars" }).check();
@@ -1462,7 +1470,8 @@ test("a grant switched to shares and back shows its saved amount", async ({ page
 test("tapping a bar that barely shows above the questions opens it", async ({ page }) => {
   test.skip(!isPhone(page), "Questions sit beside the flow on wide screens");
   await fullJob(page);
-  await part(page, "cash").click();
+  await openCell(page, "taxes");
+  await choose(page, "cash");
   await expect(editor(page)).toContainText("a month");
   const target = part(page, "federal");
   await expect(async () => {
@@ -1485,7 +1494,7 @@ test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) 
   await field(page, "Extra after-tax 401(k), per year").fill("29000");
   await doneButton(page).click();
   await add(page, "HSA", "What you put in, per year", "4000");
-  await part(page, "fromSavings").click();
+  await choose(page, "fromSavings");
   await expect(field(page, "Monthly spending")).toBeVisible();
   await field(page, "What you put in an HSA, per year").fill("3000");
   // Emptying a field doesn't take its question away.
@@ -1500,6 +1509,12 @@ test("from savings asks about an after-tax 401(k) and an HSA", async ({ page }) 
 test.describe("a 401(k) match", () => {
   const ADDS = "How much your employer adds";
   const LIMIT = "Up to how much of your salary";
+  /** On phones, it's a line in the 401(k)'s cell. */
+  const expectMatchSaved = async (page: Page, amount: string) => {
+    await openCell(page, "matchSaved");
+    const line = page.locator(".flow-cells li", { hasText: "Employer match" });
+    await expect(isPhone(page) ? line : part(page, "matchSaved")).toContainText(amount);
+  };
   test("is offered after a 401(k), and never changes take-home cash", async ({ page }) => {
     await start(page);
     await more(page).click();
@@ -1517,7 +1532,8 @@ test.describe("a 401(k) match", () => {
     await field(page, LIMIT).fill("6");
     await expect(page.getByText("At most $4,500 a year from your employer.")).toBeVisible();
     await doneButton(page).click();
-    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$380");
+    await expect(part(page, "match")).toContainText("$380");
+    await expectMatchSaved(page, "$380");
     expect(await dollars()).toBe(cash);
     await expect(total(page, "Take-home")).toContainText(cash ?? "");
     // $12,500 of salary and $375 of match, counted once.
@@ -1542,9 +1558,10 @@ test.describe("a 401(k) match", () => {
     ).toBeVisible();
     await doneButton(page).click();
     await button(page, "Yearly").click();
-    for (const id of ["match", "matchSaved"]) await expect(part(page, id)).toContainText("$4,000");
+    await expect(part(page, "match")).toContainText("$4,000");
+    await expectMatchSaved(page, "$4,000");
     await page.reload();
-    await part(page, "match").click();
+    await choose(page, "match");
     await expect(field(page, more)).toHaveValue("2");
     await button(page, "Remove second step").click();
     await expect(field(page, next)).toHaveCount(0);
@@ -1588,7 +1605,7 @@ test.describe("a 401(k) match", () => {
       await field(page, NEXT).fill("50");
       await limit(page, 1).fill("2");
       await doneButton(page).click();
-      await part(page, "match").click();
+      await choose(page, "match");
     });
 
     test("a typed $ or % changes both limits", async ({ page }) => {
@@ -1614,7 +1631,7 @@ test.describe("a 401(k) match", () => {
       await page.reload();
       await button(page, "Yearly").click();
       await expect(part(page, "match")).toContainText("$4,000");
-      await part(page, "match").click();
+      await choose(page, "match");
       await expect(both(page)).toBeVisible();
       // Another answer keeps them too.
       await limit(page, 0).fill("4%");
@@ -1703,7 +1720,7 @@ test.describe("a 401(k) match", () => {
     test("a limit changed in another tab keeps its own unit", async ({ page, context }) => {
       const tab = await context.newPage();
       await tab.goto("/");
-      await part(tab, "match").click();
+      await choose(tab, "match");
       await limit(page, 0).fill("$4,000");
       await expect(limit(tab, 1)).toHaveValue("2,000");
       await limit(tab, 1).fill("1,000");
@@ -1727,7 +1744,7 @@ test.describe("a 401(k) match", () => {
     await expect(field(page, "Up to how much of what you put in")).toHaveValue("9,000");
     await expect(part(page, "match")).toContainText("$380");
     await doneButton(page).click();
-    await part(page, "matchSaved").click();
+    await part(page, isPhone(page) ? "match" : "matchSaved").click();
     await button(page, "Remove 401(k) match").click();
     await expect(part(page, "match")).toHaveCount(0);
     expect(await piece(page, "employerSavings")).toBeUndefined();
@@ -1740,7 +1757,7 @@ test.describe("a stock purchase plan", () => {
     await add(page, "Stock purchase plan", "Share of salary you put in", "10");
     await expect(part(page, "purchasePlan")).toContainText("$220");
     await expect(part(page, "planShares")).toHaveCount(0);
-    await part(page, "purchasePlan").click();
+    await choose(page, "purchasePlan");
     await page.getByRole("radio", { name: "Kept" }).check();
     await expect(part(page, "planShares")).toContainText("$1,470");
     await field(page, "Discount on the share price").fill("20");
@@ -1797,7 +1814,7 @@ test("Max fills in the most allowed, and follows the age until an amount is type
   await page.getByRole("button", { name: /^(Your age|you’re 30)/ }).click();
   await page.getByRole("textbox", { name: "Your age" }).fill("52");
   await doneButton(page).click();
-  await part(page, "k401").click();
+  await choose(page, "k401");
   await expect(share).toHaveValue("18.889");
   await share.fill("10");
   await expect(share).not.toHaveAccessibleDescription(/IRS limit/);

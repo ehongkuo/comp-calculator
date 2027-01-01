@@ -488,7 +488,8 @@ export function Home() {
                           form: BEHIND[part],
                           part,
                           isAdding: false,
-                          from: `[data-part="${part}"]`,
+                          // On phones, a cell holds a button that opens its questions.
+                          from: `[data-change="${part}"], [data-part="${part}"]:not([aria-expanded])`,
                         })
                       : setOpen(null),
                 onTopic: (topic) => {
@@ -548,7 +549,9 @@ const calm = () =>
 
 /** On phones the questions cover the bottom of the screen, so move what they change above them. */
 function keepInView(covered: number, isPart: boolean) {
-  const part = isPart && document.querySelector('[data-part][aria-pressed="true"]');
+  const find = (selector: string) => document.querySelector(selector);
+  const part =
+    isPart && (find('[data-part][aria-pressed="true"]') ?? find("[data-selected] [data-part]"));
   const shown = part || document.querySelector(".money-flow-picture");
   if (!shown) return;
   const { top, height } = shown.getBoundingClientRect();
