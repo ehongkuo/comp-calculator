@@ -431,7 +431,8 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
                   {tick}
                   <span>
                     <span>
-                      {labelOf(f)} {mark}
+                      {labelOf(f)}
+                      {mark && <> {mark}</>}
                     </span>
                     <b>{f.value}</b>
                   </span>
