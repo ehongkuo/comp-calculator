@@ -11,7 +11,7 @@ const limits = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? PHONE 
 
 /** GOALS.md: "a few answers show where the money goes". The salary alone does, and the state makes it complete. */
 const MOST_ANSWERS = 2;
-/** DESIGN.md rules 26 and 27. */
+/** DESIGN.md rules 25 and 26. */
 const RESULT_MS = 100;
 const LOAD_MS = 2500;
 

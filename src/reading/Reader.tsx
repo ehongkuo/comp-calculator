@@ -16,15 +16,7 @@ import { Years } from "../homepage/Years";
 import type { PayRecord } from "../model/pay";
 import { payStore, usePay } from "../storage/usePay";
 import { confirm, startError } from "./confirm";
-import {
-  type Doubt,
-  type Found,
-  type Id,
-  isUnsettled,
-  LABELS,
-  labelOf,
-  type Reading,
-} from "./found";
+import { type Doubt, type Found, type Id, isUnsettled, LABELS, type Reading } from "./found";
 import type { Line } from "./lines";
 import type { Trouble } from "./pdf";
 import { readAway } from "./readAway";
@@ -82,7 +74,7 @@ export function Reader({ onClose }: { onClose: (added: number, isTyping: boolean
       onClose={() => onClose(added.current, isTyping.current)}
     >
       <h2 id={title} ref={heading} tabIndex={-1}>
-        {reading ? "Check each value" : "Fill in from a paystub or offer letter"}
+        {reading ? "Review your pay" : "Fill in from a paystub or offer letter"}
       </h2>
       {reading ? (
         <Review
@@ -282,10 +274,6 @@ const isIn = (now: Answers, answers: Partial<Answers>) =>
 /** What can only be added with another. */
 const NEEDS: Partial<Record<Id, Id>> = { vesting: "stock", start: "salary" };
 
-/** It leads into the line that caused the doubt, when there is one. */
-const reasonOf = ({ why, line }: NonNullable<Found["check"]>) =>
-  line ? why.replace(/\.$/, ":") : why;
-
 /** What confirming this would take the place of. */
 function replaces({ id, answers, start }: Found, now: Answers, record: PayRecord): string | null {
   if (start) {
@@ -313,7 +301,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const { found, blank } = props.reading;
   const { record } = usePay();
   const now = useMemo(() => read(record), [record]);
-  const [ticked, setTicked] = useState<Id[]>([]);
+  const [selected, setSelected] = useState<Id[]>([]);
   const [price, setPrice] = useState("");
   const [years, setYears] = useState<Answers["grantYears"]>(null);
   const [plan, setPlan] = useState("");
@@ -324,7 +312,7 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   const planField = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  const chosen = found.filter((f) => ticked.includes(f.id));
+  const chosen = found.filter((f) => selected.includes(f.id));
   /** With the years they typed. A new grant starts as the same amount each year. The one they have keeps its split. */
   const answersOf = (f: Found): Partial<Answers> => {
     if (!f.asks) return f.answers;
@@ -367,92 +355,71 @@ function Review(props: { reading: Reading; onBack: () => void; onAdd: (count: nu
   };
   return (
     <>
-      <p className="home-quiet">Tick the ones that are right. Only those are added to your pay.</p>
+      <p className="home-quiet">Select the values that match your document.</p>
       <ul className="reader-found">
         {found.map((f) => {
           const note = replaces({ ...f, answers: answersOf(f) }, now, record);
           const dateError = f.start && startError(record, f.start);
           const waitsFor =
             f.id === "vesting" && !hasStock
-              ? "Tick the stock grant first."
+              ? "Select the stock grant first."
               : f.start && !hasJob
-                ? "Tick your salary first."
+                ? "Select your salary first."
                 : dateError
                   ? "It doesn’t fit the moves or earlier pay you’ve added."
                   : null;
-          const tick = (
-            <input
-              id={`${id}-${f.id}-tick`}
-              type="checkbox"
-              disabled={!!waitsFor}
-              checked={ticked.includes(f.id) && !waitsFor}
-              aria-label={
-                f.asks &&
-                `Stock grant, total${overYears(years)}, ${f.value}${f.check ? ", check this" : ""}`
-              }
-              aria-describedby={`${id}-${f.id}`}
-              onChange={(e) =>
-                setTicked(
-                  e.target.checked
-                    ? [...ticked, f.id]
-                    : // What needs it goes with it.
-                      ticked.filter((t) => t !== f.id && NEEDS[t] !== f.id),
-                )
-              }
-            />
-          );
-          const mark = f.check && <span className="reader-check">Check this</span>;
+          const isSelected = selected.includes(f.id) && !waitsFor;
+          const label = f.asks ? `Stock grant, total${overYears(years)}` : LABELS[f.id];
+          const matchHint = f.id === "match" && !now.k401;
+          const details = `${id}-${f.id}`;
           return (
             <li key={f.id}>
-              {f.asks ? (
+              <div className="reader-option">
+                <button
+                  type="button"
+                  className="reader-toggle"
+                  disabled={!!waitsFor}
+                  aria-pressed={isSelected}
+                  aria-describedby={note || matchHint || waitsFor ? details : undefined}
+                  onClick={() =>
+                    setSelected((current) =>
+                      current.includes(f.id)
+                        ? current.filter((value) => value !== f.id && NEEDS[value] !== f.id)
+                        : [...current, f.id],
+                    )
+                  }
+                >
+                  <span className="reader-value">
+                    <span>{label}</span>
+                    <b>{f.value}</b>
+                  </span>
+                </button>
+                <span className="reader-choice" aria-hidden="true">
+                  {isSelected ? "Selected" : waitsFor ? null : "Use"}
+                </span>
+              </div>
+              {f.asks && (
                 <div className="reader-years">
                   <Years
-                    label={
-                      <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
-                        {tick}
-                        {labelOf(f)}
-                      </label>
-                    }
+                    label="Grant covers"
                     value={years}
                     attempt={attempt}
-                    isNeeded={ticked.includes(f.id)}
+                    isNeeded={isSelected}
                     field={yearsField}
                     onChange={(typed) => {
                       setYears(typed);
-                      // Saying how long it is means they want it.
-                      if (typed && !ticked.includes(f.id)) setTicked([...ticked, f.id]);
+                      if (typed && !isSelected) setSelected((current) => [...current, f.id]);
                     }}
                   />
-                  {mark}
-                  <b>{f.value}</b>
                 </div>
-              ) : (
-                <label className="reader-tick" htmlFor={`${id}-${f.id}-tick`}>
-                  {tick}
-                  <span>
-                    <span>
-                      {labelOf(f)}
-                      {mark && <> {mark}</>}
-                    </span>
-                    <b>{f.value}</b>
-                  </span>
-                </label>
               )}
-              <div className="reader-why" id={`${id}-${f.id}`}>
-                <q>{f.words}</q>
-                {f.how && <p>{f.how}</p>}
-                {f.check && <p className="reader-doubt">{reasonOf(f.check)}</p>}
-                {f.check?.line && <q>{f.check.line}</q>}
-                {f.asks && (
-                  <p>
-                    Enter how many years it covers, from 1 to 6. It starts as the same amount each
-                    year.
-                  </p>
-                )}
-                {note && <p>{note}</p>}
-                {f.id === "match" && !now.k401 && <p>Counts once you put money in a 401(k).</p>}
-                {waitsFor && <p>{waitsFor}</p>}
-              </div>
+              {(note || matchHint || waitsFor) && (
+                <div className="reader-why" id={details}>
+                  {note && <p>{note}</p>}
+                  {matchHint && <p>Counts once you put money in a 401(k).</p>}
+                  {waitsFor && <p>{waitsFor}</p>}
+                </div>
+              )}
               {f.id === "stock" && needsPrice && (
                 <Needed
                   label="Share price today"

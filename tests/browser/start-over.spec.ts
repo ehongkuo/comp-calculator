@@ -233,7 +233,7 @@ const pasteFiling = async (page: Page) => {
     .getByLabel("Or paste its text")
     .fill("Pay period 03/01/2027 - 03/14/2027\nPay date 03/19/2027\nFederal filing status: Single");
   await button(page, "Read this text").click();
-  await dialog.getByRole("checkbox", { name: "How you file taxes" }).check();
+  await dialog.getByRole("button", { name: "How you file taxes" }).click();
   await dialog.getByRole("button", { name: /^Add 1 value$/ }).click();
   await expect(dialog).toHaveCount(0);
 };

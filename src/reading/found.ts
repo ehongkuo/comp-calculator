@@ -56,9 +56,6 @@ export type Check = { id: Id; check: string; line?: string };
 export type Reading = { found: Found[]; blank: Doubt[] };
 export type Finding = Found | Doubt | Check;
 
-/** One that asks for the years ends in a box for them. */
-export const labelOf = ({ id, asks }: Found) => (asks ? "Stock grant, total over" : LABELS[id]);
-
 export const isFound = (f: Finding): f is Found => "value" in f;
 const isDoubt = (f: Finding): f is Doubt => "why" in f;
 const isCheck = (f: Finding): f is Check => !isFound(f) && !isDoubt(f);

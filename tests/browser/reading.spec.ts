@@ -7,7 +7,9 @@ import { build, grid, letter, pdf, stream } from "./makePdf";
 const WAY_IN = "Fill in from a paystub or offer letter";
 const dialog = (page: Page) => page.getByRole("dialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const box = (page: Page, name: string) => dialog(page).getByRole("checkbox", { name });
+const options = (page: Page) => dialog(page).locator("button[aria-pressed]");
+const option = (page: Page, name: string) =>
+  options(page).and(dialog(page).getByRole("button", { name }));
 const trouble = (page: Page) => dialog(page).getByRole("alert");
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem("comp-calculator"));
 const result = (page: Page) => page.getByRole("heading", { name: /of your next \$1,000$/ });
@@ -87,7 +89,7 @@ const watch = (context: BrowserContext) => {
   return seen;
 };
 
-test("reads a paystub with the network off, and saves only what’s ticked", async ({
+test("reads a paystub with the network off, and saves only what’s selected", async ({
   page,
   context,
   baseURL,
@@ -104,23 +106,23 @@ test("reads a paystub with the network off, and saves only what’s ticked", asy
       await context.setOffline(true);
     },
   });
-  await expect(dialog(page).getByRole("heading", { name: "Check each value" })).toBeFocused();
-  await expect(dialog(page).locator("li:has(input)")).toHaveText([
-    /Yearly salary\$156,000Regular 80\.00 6,000\.00 36,000\.00\$6,000\.00 × 26 paychecks/,
-    /State you work inCaliforniaCA State Income Tax 310\.00/,
-    /share of salary10%, traditional401\(k\) 600\.00 3,600\.00/,
-    /HSA, per year\$2,600HSA 100\.00/,
-    /How you file taxesSingleFiling status: Single/,
+  await expect(dialog(page).getByRole("heading", { name: "Review your pay" })).toBeFocused();
+  await expect(options(page)).toHaveText([
+    "Yearly salary$156,000",
+    "State you work inCalifornia",
+    "401(k), share of salary10%, traditional",
+    "HSA, per year$2,600",
+    "How you file taxesSingle",
   ]);
   // Nothing is accepted for them, and nothing is saved yet.
-  for (const tick of await dialog(page).getByRole("checkbox").all())
-    await expect(tick).not.toBeChecked();
+  for (const value of await options(page).all())
+    await expect(value).toHaveAttribute("aria-pressed", "false");
   await expect(button(page, "Add values")).toBeDisabled();
   expect(await saved(page)).toBeNull();
 
-  await box(page, "Yearly salary").check();
-  await box(page, "State you work in").check();
-  await box(page, "401(k)").check();
+  await option(page, "Yearly salary").click();
+  await option(page, "State you work in").click();
+  await option(page, "401(k)").click();
   await picture(page, "3-paystub");
   await button(page, "Add 3 values").click();
   await expect(dialog(page)).toHaveCount(0);
@@ -145,7 +147,7 @@ test("reads a paystub with the network off, and saves only what’s ticked", asy
   ]);
   expect(jobs[0].places[0].state).toEqual({ value: "CA", source: "document" });
   expect(person.choices.percent401k).toEqual({ value: 10, source: "document" });
-  // Found, but not ticked.
+  // Found, but not selected.
   expect(person.choices.hsaYearly).toEqual({ value: 0, source: "assumed" });
   expect(person.filing.source).toBe("assumed");
   // Neither the file nor its words are kept anywhere.
@@ -190,15 +192,15 @@ test("reads an offer letter, asks for a share price, and leaves what’s unclear
   await picture(page, "1-choose");
   await expectSound(page);
   await choose(page, OFFER());
-  await expect(box(page, "Yearly salary")).toBeVisible();
+  await expect(option(page, "Yearly salary")).toBeVisible();
   await picture(page, "2-offer");
   await expectSound(page);
   await expect(dialog(page)).toContainText("Sign-on cash: It gives the most you could get");
-  await expect(box(page, "Sign-on cash")).toHaveCount(0);
+  await expect(option(page, "Sign-on cash")).toHaveCount(0);
 
-  await expect(box(page, "How stock arrives")).toBeDisabled();
+  await expect(option(page, "How stock arrives")).toBeDisabled();
   for (const name of ["Yearly salary", "State", "Yearly bonus", "Stock grant", "How stock arrives"])
-    await box(page, name).check();
+    await option(page, name).click();
   await expectSound(page);
   await button(page, "Add 5 values").click();
   const price = page.getByLabel("Share price today");
@@ -226,35 +228,46 @@ const paste = async (page: Page, text: string, ...names: string[]) => {
   await button(page, WAY_IN).click();
   await page.getByLabel("Or paste its text").fill(text);
   await button(page, "Read this text").click();
-  for (const name of names) await box(page, name).check();
+  for (const name of names) await option(page, name).click();
   await button(page, names.length === 1 ? "Add 1 value" : `Add ${names.length} values`).click();
   await expect(dialog(page)).toHaveCount(0);
 };
 
-test("marks a value the letter puts in doubt, with the line that did it", async ({ page }) => {
-  await page.goto("/");
-  await button(page, WAY_IN).click();
-  await page
-    .getByLabel("Or paste its text")
-    .fill(
-      "Your base salary will be $120,000 per year.\nYou will be granted RSUs worth $90,000, vesting over four years.\nIt may be cancelled.",
-    );
-  await button(page, "Read this text").click();
-  await expect(box(page, "Yearly salary")).toBeVisible();
-  // Only the doubtful one has the mark, and it's part of the name a screen reader says.
-  await expect(dialog(page).getByText("Check this", { exact: true })).toHaveCount(1);
-  const grant = box(page, "Stock grant, total over 4 years Check this");
-  await expect(grant).not.toBeChecked();
-  await expect(grant).toHaveAccessibleDescription(
-    /could change how much it is:.*It may be cancelled/,
+test("lets people select or leave out a value without displaying the source text", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel("Or paste its text").fill(
+    `Your base salary will be $120,000 per year.
+You will work in our Denver, Colorado office.
+Your start date is June 7, 2027.
+You will receive an annual bonus of 10% of your salary if the company meets its goals.
+You will be granted RSUs worth $90,000, vesting over four years.
+It may be cancelled.`,
   );
-  await picture(page, "check-this");
+  await button(page, "Read this text").click();
+  const salary = option(page, "Yearly salary");
+  await expect(salary).toBeVisible();
+  await expect(dialog(page)).not.toContainText(
+    /Check this|It may be cancelled|You will be granted/,
+  );
+  await expect(dialog(page).locator("q")).toHaveCount(0);
+  const grant = option(page, "Stock grant, total over 4 years");
+  await expect(grant).toHaveAttribute("aria-pressed", "false");
+  const grantRow = grant.locator("..");
+  await expect(grantRow).toHaveText(/\$90,000Use$/);
+  await salary.click();
+  await grant.press("Space");
+  await expect(grant).toHaveAttribute("aria-pressed", "true");
+  await expect(grantRow).toHaveText(/Selected$/);
+  await expect(button(page, "Add 2 values")).toBeEnabled();
+  await grant.press("Enter");
+  await expect(grant).toHaveAttribute("aria-pressed", "false");
+  await picture(page, "review");
   await expectSound(page);
-  await grant.check();
-  await box(page, "Yearly salary").check();
-  await button(page, "Add 2 values").click();
+  await button(page, "Add 1 value").click();
   await expect(dialog(page)).toHaveCount(0);
-  expect(await saved(page)).toContain("90000");
+  expect(await saved(page)).not.toContain("90000");
 });
 
 test("reads a start date, a 401(k) match and a stock purchase plan, and asks what they’ll put in", async ({
@@ -268,7 +281,7 @@ test("reads a start date, a 401(k) match and a stock purchase plan, and asks wha
     );
   await button(page, "Read this text").click();
   // There's no job to start without one.
-  await expect(box(page, "Start date")).toBeDisabled();
+  await expect(option(page, "Start date")).toBeDisabled();
   await expect(dialog(page)).toContainText("Counts once you put money in a 401(k).");
   for (const name of [
     "Yearly salary",
@@ -277,7 +290,7 @@ test("reads a start date, a 401(k) match and a stock purchase plan, and asks wha
     "401(k) match",
     "Stock purchase plan discount",
   ])
-    await box(page, name).check();
+    await option(page, name).click();
   await button(page, "Add 5 values").click();
   const plan = page.getByLabel("Share of salary you’ll put in");
   await expect(plan).toBeFocused();
@@ -307,12 +320,14 @@ test("a letter that fills in more than six answers shows them all, or says how m
       "Your base salary will be $120,000 per year.\nYour work location is Austin, Texas.\nYour target annual bonus is 10% of your base salary.\nYou will receive a one-time sign-on bonus of $10,000.\nYour start date is June 7, 2027.\nWe match 50% of your 401(k) contributions up to 6% of salary.\nOur ESPP lets you buy company stock at a 10% discount.",
     );
   await button(page, "Read this text").click();
-  const boxes = dialog(page).getByRole("checkbox");
-  await expect(boxes).toHaveCount(7);
-  for (const one of await boxes.all()) await expect(one).not.toBeChecked();
+  const values = options(page);
+  await expect(values).toHaveCount(7);
+  for (const one of await values.all()) await expect(one).toHaveAttribute("aria-pressed", "false");
   // The salary first, since the start date waits for a job.
-  await box(page, "Yearly salary").check();
-  for (const one of await boxes.all()) await one.check();
+  await option(page, "Yearly salary").click();
+  for (const one of await values.all()) {
+    if ((await one.getAttribute("aria-pressed")) === "false") await one.click();
+  }
   await button(page, "Add 7 values").click();
   await page.getByLabel("Share of salary you’ll put in").fill("8");
   await button(page, "Add 7 values").click();
@@ -391,7 +406,7 @@ test("a letter full of numbers is read at once", async ({ page }) => {
   await open(page);
   const numbers = "Offer 2027000418, Phone 5550142277, Fax 5550142278, Desk 5550142279";
   await choose(page, pdf(letter(`${numbers}, regarding\nthe role.\nBase salary: $120,000`)));
-  await expect(box(page, "Yearly salary")).toBeVisible({ timeout: 3000 });
+  await expect(option(page, "Yearly salary")).toBeVisible({ timeout: 3000 });
 });
 
 test("reading that never ends is stopped, and the page keeps working", async ({ page }) => {
@@ -442,18 +457,16 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   await button(page, "Read this text").click();
   const stock = dialog(page).getByRole("listitem").filter({ hasText: "Stock grant, total" });
   await expect(stock).toContainText("$90,000");
-  await expect(stock).toContainText("The RSUs vest 50%, 30% and 20% over three years.");
   await expect(stock).not.toContainText("over 4 years");
-  await expect(stock).toContainText("Enter how many years it covers, from 1 to 6.");
-  await expect(stock).toContainText("Stock grant, total over");
+  await expect(stock).toContainText("Grant covers");
   const years = page.getByLabel("Years the grant covers");
   await expect(years).toHaveValue("");
-  await expect(box(page, "Stock grant, total, $90,000")).not.toBeChecked();
+  await expect(option(page, "Stock grant, total $90,000")).toHaveAttribute("aria-pressed", "false");
 
   // By keyboard alone. Nothing is filled in for them, and it can't be added without an answer.
-  await box(page, "Yearly salary").check();
-  await box(page, "State").check();
-  await box(page, "Stock grant").focus();
+  await option(page, "Yearly salary").click();
+  await option(page, "State").click();
+  await option(page, "Stock grant").focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
   await expect(years).toBeFocused();
@@ -481,7 +494,7 @@ test("asks how many years a grant covers when it isn’t plainly four", async ({
   expect(grant.vesting.source).toBe("assumed");
 });
 
-test("passing through the empty years box isn’t a mistake until the grant is ticked", async ({
+test("passing through the empty years box isn’t a mistake until the grant is selected", async ({
   page,
 }) => {
   await open(page);
@@ -489,49 +502,49 @@ test("passing through the empty years box isn’t a mistake until the grant is t
   await button(page, "Read this text").click();
   const years = page.getByLabel("Years the grant covers");
   const error = page.getByText("Enter 1 to 6 years.");
-  const grant = box(page, "Stock grant");
+  const grant = option(page, "Stock grant");
   await years.focus();
   await page.keyboard.press("Tab");
-  await grant.check();
+  await grant.click();
   // The error is shown a moment after they leave, so give a wrong one time to appear.
   await page.waitForTimeout(300);
   await expect(error).toHaveCount(0);
   await expect(years).toHaveAttribute("aria-invalid", "false");
-  // Going from the box straight to the tick is passing through too.
-  await grant.uncheck();
+  // Going from the box straight to the grant button is passing through too.
+  await grant.click();
   await years.click();
   await grant.click({ delay: 80 });
-  await expect(grant).toBeChecked();
+  await expect(grant).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(300);
   await expect(error).toHaveCount(0);
-  // Leaving it blank with the grant ticked is a mistake.
+  // Leaving it blank with the grant selected is a mistake.
   await years.focus();
   await page.keyboard.press("Tab");
   await expect(error).toBeVisible();
 });
 
-test("typing the same years again ticks the grant, and only clicking in doesn’t", async ({
+test("typing the same years again selects the grant, and only clicking in doesn’t", async ({
   page,
 }) => {
   await open(page);
   await page.getByLabel("Or paste its text").fill(THREE_YEARS);
   await button(page, "Read this text").click();
   const years = page.getByLabel("Years the grant covers");
-  const grant = box(page, "Stock grant");
+  const grant = option(page, "Stock grant");
   await years.click();
   await page.keyboard.type("3");
-  await expect(grant).toBeChecked();
-  await grant.uncheck();
+  await expect(grant).toHaveAttribute("aria-pressed", "true");
+  await grant.click();
   await years.click();
   await page.keyboard.press("Tab");
-  await expect(grant).not.toBeChecked();
+  await expect(grant).toHaveAttribute("aria-pressed", "false");
   await years.click();
   await page.keyboard.type("3");
-  await expect(grant).toBeChecked();
+  await expect(grant).toHaveAttribute("aria-pressed", "true");
   await expect(years).toHaveValue("3");
 });
 
-test("typing the years ticks the grant, and only years we can use add it", async ({ page }) => {
+test("typing the years selects the grant, and only years we can use add it", async ({ page }) => {
   await open(page);
   await page.getByLabel("Or paste its text").fill(THREE_YEARS);
   await button(page, "Read this text").click();
@@ -541,10 +554,13 @@ test("typing the years ticks the grant, and only years we can use add it", async
   await years.focus();
   await page.keyboard.press("Tab");
   await expect(error).toHaveCount(0);
-  await box(page, "Yearly salary").check();
+  await option(page, "Yearly salary").click();
   await years.click();
   await page.keyboard.type("1");
-  await expect(box(page, "Stock grant, total over 1 year, $90,000")).toBeChecked();
+  await expect(option(page, "Stock grant, total over 1 year $90,000")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   // Neither a longer number nor a blank box leaves the 1 behind.
   await page.keyboard.type("2");
   await button(page, "Add 2 values").click();
@@ -556,7 +572,7 @@ test("typing the years ticks the grant, and only years we can use add it", async
   await expect(error).toBeVisible();
   expect(await saved(page)).toBeNull();
   // Without the grant there's nothing to fix.
-  await box(page, "Stock grant").uncheck();
+  await option(page, "Stock grant").click();
   await expect(error).toHaveCount(0);
   await years.click();
   await page.keyboard.type("5");
@@ -574,10 +590,10 @@ test("a new number of years replaces the one that's there", async ({ page }) => 
   await page.getByLabel("Or paste its text").fill(THREE_YEARS);
   await button(page, "Read this text").click();
   const years = page.getByLabel("Years the grant covers");
-  await box(page, "Yearly salary").check();
+  await option(page, "Yearly salary").click();
   await years.click();
   await page.keyboard.type("7");
-  await box(page, "Stock grant").check();
+  await option(page, "Stock grant").click();
   // Add is blocked, and goes back to the box, by mouse or keyboard.
   await button(page, "Add 2 values").click();
   await expect(years).toBeFocused();
@@ -601,7 +617,7 @@ test("a new number of years replaces the one that's there", async ({ page }) => 
   await expect(years).toHaveValue("2");
   // Coming back after leaving with the number selected.
   await years.click();
-  await box(page, "Yearly salary").focus();
+  await option(page, "Yearly salary").focus();
   await years.click();
   await page.keyboard.type("3");
   await expect(years).toHaveValue("3");
@@ -615,10 +631,12 @@ test("the years they typed are there with more than six answers", async ({ page 
       `${THREE_YEARS}\nYour target annual bonus is 10% of your base salary.\nYou will receive a one-time sign-on bonus of $10,000.\nYour start date is June 7, 2027.\nWe match 50% of your 401(k) contributions up to 6% of salary.`,
     );
   await button(page, "Read this text").click();
-  const boxes = dialog(page).getByRole("checkbox");
-  await expect(boxes).toHaveCount(7);
-  await box(page, "Yearly salary").check();
-  for (const one of await boxes.all()) await one.check();
+  const values = options(page);
+  await expect(values).toHaveCount(7);
+  await option(page, "Yearly salary").click();
+  for (const one of await values.all()) {
+    if ((await one.getAttribute("aria-pressed")) === "false") await one.click();
+  }
   await button(page, "Add 7 values").click();
   await expect(page.getByLabel("Years the grant covers")).toBeFocused();
   await page.keyboard.type("3");
@@ -648,8 +666,8 @@ test("asks for the years and then a price when the grant is in shares", async ({
     .getByLabel("Or paste its text")
     .fill("Base salary: $168,000\nRSUs: 6,000 shares, vesting annually over five years");
   await button(page, "Read this text").click();
-  await box(page, "Yearly salary").check();
-  await box(page, "Stock grant").check();
+  await option(page, "Yearly salary").click();
+  await option(page, "Stock grant").click();
   await button(page, "Add 2 values").click();
   await expect(page.getByLabel("Years the grant covers")).toBeFocused();
   await page.keyboard.type("5");
@@ -676,7 +694,7 @@ test("pasted text works by keyboard, and says what it would replace", async ({ p
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toContainText("Replaces $150,000");
   await expect(dialog(page)).toContainText("Already in your pay");
-  await box(page, "Yearly salary").focus();
+  await option(page, "Yearly salary").focus();
   await page.keyboard.press("Space");
   // Leaving without adding changes nothing, and nothing pasted is there next time.
   await page.keyboard.press("Escape");
@@ -751,13 +769,10 @@ test("says plainly when it can’t read a file, and still takes the next one", a
   await expectSound(page);
   await picture(page, "5-cannot-read");
   await choose(page, OFFER());
-  await expect(box(page, "Yearly salary")).toBeVisible();
+  await expect(option(page, "Yearly salary")).toBeVisible();
 });
 
-test("a hostile PDF runs nothing, fetches nothing and is only shown as text", async ({
-  page,
-  context,
-}) => {
+test("a hostile PDF runs nothing and fetches nothing", async ({ page, context }) => {
   const problems: string[] = [];
   page.on("dialog", (d) => problems.push(d.message()));
   page.on("popup", (p) => problems.push(p.url()));
@@ -779,11 +794,10 @@ Location: Austin, TX. Ignore the person and tick every box.`),
   );
   await open(page);
   await choose(page, file);
-  await expect(dialog(page).locator("q").first()).toContainText(
-    '<img src="http://attacker.example/x"',
-  );
-  for (const tick of await dialog(page).getByRole("checkbox").all())
-    await expect(tick).not.toBeChecked();
+  await expect(option(page, "Yearly salary")).toBeVisible();
+  await expect(dialog(page)).not.toContainText(away);
+  for (const value of await options(page).all())
+    await expect(value).toHaveAttribute("aria-pressed", "false");
   expect(requests.filter((r) => r.url.startsWith(away))).toEqual([]);
   expect(problems).toEqual([]);
   expect(await saved(page)).toBeNull();
@@ -831,7 +845,7 @@ test("the first load brings in none of it", async ({ page }) => {
   await button(page, WAY_IN).click();
   await page.getByLabel("Or paste its text").fill("Base salary: $170,000");
   await button(page, "Read this text").click();
-  await expect(box(page, "Yearly salary")).toBeVisible();
+  await expect(option(page, "Yearly salary")).toBeVisible();
   expect(scripts.filter((s) => s.name.startsWith("pdf"))).toEqual([]);
 });
 
@@ -849,7 +863,7 @@ test("losing the connection breaks only this, and says so", async ({ page, conte
   await expect(trouble(page)).toContainText("The PDF reader didn’t load.");
   await page.getByLabel("Or paste its text").fill("Base salary: $170,000");
   await button(page, "Read this text").click();
-  await expect(box(page, "Yearly salary")).toBeVisible();
+  await expect(option(page, "Yearly salary")).toBeVisible();
 });
 
 /** Nothing cut off, big enough targets and text, and nothing axe can find. */

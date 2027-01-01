@@ -45,22 +45,20 @@ explain why in the pull request, and the owner decides. Sources and reasoning ar
 18. Amounts are rounded, with no cents.
 19. Stock value always shows the share price it assumes.
 20. No invented reviews, user counts, logos, badges or urgency.
-21. A value read from a document that isn't plainly stated is marked "Check this", with the reason and the line that
-    caused it.
 
 ### Access and speed
-22. Controls are at least 44 by 44px. Input text is at least 16px, and other text at least 14px.
-23. Text contrast is at least 4.5 to 1. Color is never the only signal.
-24. Everything works by keyboard, with a visible focus outline.
-25. Nothing is cut off or scrolls sideways at 375px wide or 200% zoom.
-26. Results update within 0.1 seconds, with no Calculate button.
-27. Main content loads within 2.5 seconds, and the page doesn't jump while loading.
-28. Motion shows what changed, and turns off with the device's reduced-motion setting.
+21. Controls are at least 44 by 44px. Input text is at least 16px, and other text at least 14px.
+22. Text contrast is at least 4.5 to 1. Color is never the only signal.
+23. Everything works by keyboard, with a visible focus outline.
+24. Nothing is cut off or scrolls sideways at 375px wide or 200% zoom.
+25. Results update within 0.1 seconds, with no Calculate button.
+26. Main content loads within 2.5 seconds, and the page doesn't jump while loading.
+27. Motion shows what changed, and turns off with the device's reduced-motion setting.
 
 ### Words
-29. Plain words first, technical term second. Sentence case everywhere.
-30. Buttons say what happens: "Add stock", not "Submit" or "Get started".
-31. Explanations are two sentences at most. No sales words such as "unlock", "seamless" or "powerful".
+28. Plain words first, technical term second. Sentence case everywhere.
+29. Buttons say what happens: "Add stock", not "Submit" or "Get started".
+30. Explanations are two sentences at most. No sales words such as "unlock", "seamless" or "powerful".
 
 ## The look
 
