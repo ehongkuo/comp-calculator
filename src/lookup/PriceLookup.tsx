@@ -7,12 +7,13 @@ import { countFill } from "./fills";
 import { type Answer, COMPANIES, type Company, PRICE, type Trouble } from "./server";
 
 const TROUBLE: Record<Trouble, string> = {
-  limit: "That’s all the lookups for now. Wait a minute, or type the price above.",
-  key: "Twelve Data didn’t accept the key in .env.local. You can still type the price above.",
-  none: "There’s no price for that company. You can type it above.",
-  down: "The lookup didn’t work. Try again, or type the price above.",
+  limit: "That’s all the lookups for now. Wait a minute, or type the price.",
+  key: "Twelve Data didn’t accept the key in .env.local. You can still type the price.",
+  none: "There’s no price for that company. You can type it.",
+  down: "The lookup didn’t work. Try again, or type the price.",
 };
-const NO_MATCH = "No company found. Try its ticker, or type the price above.";
+const NO_MATCH = "No company found. Try its ticker, or type the price.";
+const LATEST = "That’s the latest price.";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
@@ -27,7 +28,8 @@ async function ask(path: string, query: Record<string, string>, signal: AbortSig
 }
 
 /**
- * Fills in a share price from a company's name, below the question that asks for one. Only in `npm run dev`. Nothing is
+ * Fills in a share price from a company's name, below the question that asks for one. The search takes that question's
+ * place while it's open, so a group never asks more than four things. Only in `npm run dev`. Nothing is
  * sent until they press a button, and then only what they searched for or the company they picked.
  */
 export function PriceLookup(props: { price: number | null; onPrice: (price: number) => void }) {
@@ -39,6 +41,7 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
   const [companies, setCompanies] = useState<Company[]>([]);
   const [said, setSaid] = useState("");
   const [isBusy, setBusy] = useState(false);
+  const lookup = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const main = useRef<HTMLButtonElement>(null);
@@ -51,6 +54,20 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
   // Closing the questions calls off a lookup that's still on its way.
   useEffect(() => () => asking.current?.abort(), []);
 
+  // A button that checks the answers, such as Done, needs the price back in sight to point out what's wrong with it.
+  useEffect(() => {
+    const editor = lookup.current?.closest(".editor");
+    if (!isOpen || !editor) return;
+    const onClick = ({ target }: Event) => {
+      const isOther = target instanceof Element && !lookup.current?.contains(target);
+      if (isOther && target.closest("button")) flushSync(() => setOpen(false));
+    };
+    editor.addEventListener("click", onClick, true);
+    return () => editor.removeEventListener("click", onClick, true);
+  }, [isOpen]);
+
+  /** The question above, which starts over with each price filled in. */
+  const question = () => lookup.current?.previousElementSibling;
   /** The answer, or null once something newer was asked. */
   const send = async (path: string, query: Record<string, string>) => {
     asking.current?.abort();
@@ -78,9 +95,18 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
   const fill = async (company: Company) => {
     const before = latest.current.price;
     const { symbol, name, exchange, mic } = company;
+    // What they've typed isn't always saved, such as half a price.
+    let isEdited = false;
+    const onInput = () => {
+      isEdited = true;
+    };
+    const field = question();
+    field?.addEventListener("input", onInput);
     const answer = await send(PRICE, { symbol, mic });
+    field?.removeEventListener("input", onInput);
     if (!answer || !("price" in answer)) return;
-    if (latest.current.price !== before) return setSaid("You typed a price, so we kept it.");
+    if (isEdited || latest.current.price !== before)
+      return setSaid("You changed the price, so we left it alone.");
     const next: Remembered = {
       symbol,
       name,
@@ -90,17 +116,20 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
       date: answer.date,
     };
     rememberCompany(next);
-    const hadFocus = document.activeElement?.closest("[data-lookup]");
+    const hadFocus = lookup.current?.contains(document.activeElement);
+    const wasInQuestion = question()?.contains(document.activeElement);
     flushSync(() => {
       setKnown(next);
       setOpen(false);
       setCompanies([]);
       setSearch("");
+      setSaid(LATEST);
       countFill();
       latest.current.onPrice(answer.price);
     });
     // The company they picked is gone from the page, so go to what took its place.
     if (hadFocus) main.current?.focus();
+    if (wasInQuestion) question()?.querySelector("input")?.focus();
   };
   const open = () => {
     asking.current?.abort();
@@ -109,9 +138,17 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
     flushSync(() => setOpen(true));
     input.current?.focus();
   };
+  const typeInstead = () => {
+    asking.current?.abort();
+    setBusy(false);
+    setSaid("");
+    setCompanies([]);
+    flushSync(() => setOpen(false));
+    question()?.querySelector("input")?.focus();
+  };
 
   return (
-    <div className="lookup" data-lookup>
+    <div className="lookup" ref={lookup} data-lookup data-open={isOpen || undefined}>
       {isOpen ? (
         <Field
           id={id}
@@ -165,7 +202,7 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
         </button>
       )}
       <p className="field-hint" role="status" aria-busy={isBusy}>
-        {said}
+        {said === LATEST && known?.price !== price ? "" : said}
       </p>
       {isOpen && companies.length > 0 && (
         <ul ref={list} aria-label="Companies">
@@ -180,6 +217,11 @@ export function PriceLookup(props: { price: number | null; onPrice: (price: numb
             </li>
           ))}
         </ul>
+      )}
+      {isOpen && (
+        <button type="button" className="home-link" onClick={typeInstead}>
+          Type the price instead
+        </button>
       )}
     </div>
   );

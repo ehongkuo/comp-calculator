@@ -143,6 +143,8 @@ test("typing still works when a lookup doesn't", async ({ page }) => {
   await button(page, "Search").click();
   await pick(page).click();
   await expect(status(page)).toHaveText(/^There’s no price for that company\./);
+  await button(page, "Type the price instead").click();
+  await expect(price(page)).toBeFocused();
   await expect(price(page)).toHaveValue("50");
   await price(page).fill("55");
   expect(await savedPrice(page)).toBe(55);
@@ -160,17 +162,13 @@ test("a lookup on its way never undoes what they do meanwhile", async ({ page })
   await withShares(page);
   await find(page);
   await pick(page).click();
-  await price(page).fill("61");
-  release();
-  await expect(status(page)).toHaveText("You typed a price, so we kept it.");
-  await expect(price(page)).toHaveValue("61");
-
   // Another answer changed while waiting stays, along with the new price.
-  await pick(page).click();
-  await expect.poll(() => asked.length).toBe(3);
-  await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("2000");
+  const grant = page.getByLabel("Stock grant, total over 4 years", { exact: true });
+  await expect.poll(() => asked.length).toBe(2);
+  await grant.fill("2000");
   release();
   await expect(price(page)).toHaveValue("80");
+  await expect(grant).toBeFocused();
   const total = () =>
     page.evaluate(
       () =>
@@ -180,14 +178,60 @@ test("a lookup on its way never undoes what they do meanwhile", async ({ page })
     );
   expect(await total()).toBe(2000);
 
-  // Closing the questions calls it off.
-  await button(page, "Update price for Example Corp").click();
-  await expect.poll(() => asked.length).toBe(4);
+  // Anything typed in the price wins, even when it's blank or can't be read.
+  for (const typed of ["61", "", "61,5,"]) {
+    const before = asked.length;
+    await button(page, "Update price for Example Corp").click();
+    await expect.poll(() => asked.length).toBe(before + 1);
+    await price(page).fill(typed);
+    release();
+    await expect(status(page)).toHaveText("You changed the price, so we left it alone.");
+    await expect(price(page)).toHaveValue(typed);
+    await expect(price(page)).toBeFocused();
+  }
+
+  // Only being in the field doesn't count, and they stay in it.
   await price(page).fill("70");
-  await page.keyboard.press("Escape");
+  await button(page, "Update price for Example Corp").click();
+  await expect.poll(() => asked.length).toBe(6);
+  await price(page).focus();
   release();
+  await expect(price(page)).toHaveValue("80");
+  await expect(price(page)).toBeFocused();
+  await expect(status(page)).toHaveText("That’s the latest price.");
+
+  // Closing the questions calls it off.
+  await price(page).fill("70");
+  await button(page, "Update price for Example Corp").click();
+  await expect.poll(() => asked.length).toBe(7);
+  await page.keyboard.press("Escape");
   await expect(page.locator(".editor")).toHaveCount(0);
+  release();
+  // Long enough for a reply that wasn't called off to be saved.
+  await page.waitForTimeout(300);
   expect(await savedPrice(page)).toBe(70);
+});
+
+test("the search takes the price's place, and Done brings back a price that's missing", async ({
+  page,
+}) => {
+  await service(page);
+  await withShares(page);
+  await price(page).fill("");
+  await button(page, "Look up the price").click();
+  await expect(price(page)).toBeHidden();
+  await button(page, "Done with stock").click();
+  await expect(price(page)).toBeFocused();
+  await expect(page.getByText("Enter a share price, like 50.")).toBeVisible();
+});
+
+test("the dev server answers its own page and no other site", async ({ request }) => {
+  // No exchange, so it answers without asking Twelve Data.
+  const ask = (from: string) =>
+    request.get(`${PRICE}?symbol=EXMP`, { headers: { "Sec-Fetch-Site": from } });
+  const own = await ask("same-origin");
+  expect([own.status(), await own.json()]).toEqual([200, { trouble: "none" }]);
+  for (const from of ["cross-site", "same-site"]) expect((await ask(from)).status()).toBe(404);
 });
 
 test("a price filled in replaces one that can't be read", async ({ page }) => {
@@ -204,5 +248,7 @@ test("a price filled in replaces one that can't be read", async ({ page }) => {
 test("the privacy note says what a lookup sends", async ({ page }) => {
   await page.goto("/");
   await button(page, "Privacy").click();
-  await expect(page.getByText("sends Twelve Data the company you search for")).toBeVisible();
+  await expect(
+    page.getByText("except a company you look up, which goes to Twelve Data"),
+  ).toBeVisible();
 });

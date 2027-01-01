@@ -1,6 +1,6 @@
 # Looking up a share price
 
-Fills in today's share price from a company's name or ticker. It's a trial to see whether that's worth having, from
+Fills in the latest closing share price from a company's name or ticker. It's a trial to see whether that's worth having, from
 [issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It works only in `npm run dev`, with a key.
 
 | File              | Does                                                                             |
@@ -19,12 +19,13 @@ The company is remembered by [`company.ts`](../storage/README.md).
   are put in the page.
 - **Only the search, or the company they picked, is sent,** and only when they press a button. Never pay.
 - **Only shares priced in US dollars** are offered. Funds and other currencies are left out.
-- **A price they type while a lookup is on its way wins.**
+- **Anything they type in the price while a lookup is on its way wins,** even half a price.
+- **The search takes the price's place while it's open,** so the stock group still asks four things at most.
 - **The date shows only while the price is the one we looked up.**
 
 ## Limits
 
 The [free plan](https://twelvedata.com/pricing) allows 8 credits a minute and 800 a day. A search costs one and a price
-costs one, so a first lookup is two and "Update price" is one. Checked January 1, 2027.
+costs one, so a first lookup is two and "Update price" is one. From its pricing page, read January 1, 2027.
 
 The price is the last day's close, from [`/eod`](https://twelvedata.com/docs/market-data/end-of-day-price).

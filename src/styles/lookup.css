@@ -3,8 +3,17 @@
   margin-top: var(--space-8);
 }
 
-.home .lookup > .field {
-  margin-top: var(--space-16);
+/* The search stands in for the price, so there's one question at a time. */
+.field:has(+ .lookup[data-open]) {
+  display: none;
+}
+
+.home .field + .lookup[data-open] {
+  margin-top: var(--space-24);
+}
+
+.home .lookup[data-open] > .field {
+  margin-top: 0;
 }
 
 .home .lookup + .field {
