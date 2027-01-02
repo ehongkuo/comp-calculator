@@ -41,9 +41,11 @@ type Props = {
 };
 
 /** Keep the lookup out of public builds. */
-const PriceLookup = import.meta.env.PRICE_LOOKUP
-  ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
-  : null;
+const canLookUp = import.meta.env.MODE !== "device" || document.querySelector("meta[name=paired]");
+const PriceLookup =
+  import.meta.env.PRICE_LOOKUP && canLookUp
+    ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
+    : null;
 
 /** A group of questions in one column, each with its label above it. */
 export function Questions({ ask, Split, Years, Waits, asking, attempt = 0 }: Props) {

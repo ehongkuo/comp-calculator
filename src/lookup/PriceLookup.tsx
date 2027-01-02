@@ -13,7 +13,10 @@ const TROUBLE: Record<Trouble, string> = {
   down: "The lookup didn’t work. Try again, or type the price.",
 };
 const NO_MATCH = "No company found. Try its ticker, or type the price.";
-const LATEST = "That’s the latest price.";
+const LATEST =
+  import.meta.env.MODE === "device"
+    ? "Prices can take up to 24 hours to refresh."
+    : "That’s the latest price.";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });

@@ -1,7 +1,7 @@
 # Looking up a share price
 
 Fills in the latest closing share price from a company's name or ticker. It's a trial to see whether that's worth having, from
-[issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It runs locally with a key or on the [private Worker](../../docs/private-lookup.md).
+[issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It runs locally, on the [private Worker](../../docs/private-lookup.md), or in a [paired browser](../../docs/device-lookup.md).
 
 | File              | Does                                                                 |
 | ----------------- | -------------------------------------------------------------------- |
@@ -14,8 +14,9 @@ The company is remembered by [`company.ts`](../storage/README.md).
 
 ## Rules
 
-- **No public lookup.** Only the private build includes the UI in production. The Worker checks a signed
-  Cloudflare Access application token and the owner's email before serving assets or answering either POST.
+- **No public lookup.** The device Worker checks the approved browser cookie on each lookup. The private
+  Worker checks a signed Cloudflare Access token and the owner's email on every request. The default static
+  build excludes lookup entirely.
 - **Keep the key on the server.** The Worker reads a runtime secret. The local Vite plugin reads a local key
   and only handles same-origin GET requests over loopback, even with `--host`.
 - **Only the search, or the company they picked, is sent,** and only when they press a button. Never pay.

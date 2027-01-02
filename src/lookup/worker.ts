@@ -65,7 +65,12 @@ async function readFields(request: Request): Promise<Record<string, unknown> | n
   return data && typeof data === "object" && !Array.isArray(data) ? data : null;
 }
 
-async function lookup(request: Request, url: URL, key: string) {
+export async function lookup(
+  request: Request,
+  url: URL,
+  key: string,
+  service = { findCompanies, latestClose },
+) {
   if (request.method !== "POST") return failure(405);
   if (request.headers.get("Origin") !== url.origin) return failure(403);
   const mediaType = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
@@ -83,7 +88,7 @@ async function lookup(request: Request, url: URL, key: string) {
     search.length <= 100 &&
     !/\p{Cc}/u.test(search)
   ) {
-    result = await findCompanies(search.trim(), key);
+    result = await service.findCompanies(search.trim(), key);
   } else if (
     url.pathname === PRICE &&
     fields === 2 &&
@@ -92,7 +97,7 @@ async function lookup(request: Request, url: URL, key: string) {
     typeof mic === "string" &&
     /^[A-Z0-9]{4}$/.test(mic)
   ) {
-    result = await latestClose(symbol, mic, key);
+    result = await service.latestClose(symbol, mic, key);
   } else return failure(400);
 
   // Never relay provider diagnostics or an echoed credential.
