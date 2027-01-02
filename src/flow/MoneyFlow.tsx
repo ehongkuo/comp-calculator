@@ -441,6 +441,8 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           at={picked}
           most={tallest}
           sum={byMonth.yearSum(year, months)}
+          assumesJanuary={!job.start}
+          onStart={edit ? () => edit.onTopic("start") : undefined}
           isPhone={isPhone}
           onChange={(next) => {
             animate();
@@ -469,7 +471,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       {edit?.next}
       {edit ? (
         <GuessList
-          guesses={guessed}
+          guesses={guessed.filter((g) => g.asks?.topic !== "start")}
           year={year}
           isPhone={isPhone}
           showsAll={view.showsAllGuesses}

@@ -14,6 +14,8 @@ export function Months(props: {
   most: number;
   sum: Sum;
   isPhone: boolean;
+  assumesJanuary: boolean;
+  onStart: (() => void) | undefined;
   onChange: (at: number) => void;
 }) {
   const { months, at, most, sum, isPhone, onChange } = props;
@@ -30,6 +32,16 @@ export function Months(props: {
   );
   return (
     <section className="flow-months" aria-label="Each month">
+      {props.assumesJanuary && (
+        <p className="money-flow-quiet">
+          We assume the job starts in January.{" "}
+          {props.onStart && (
+            <button type="button" className="home-link" data-topic="start" onClick={props.onStart}>
+              Set start date
+            </button>
+          )}
+        </p>
+      )}
       <p className="money-flow-quiet">
         <i data-kind="cash" /> Cash to your bank
         {hasStock && (
