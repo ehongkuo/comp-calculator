@@ -41,3 +41,18 @@ Use the same elapsed and summed durations, add up artifact sizes including inter
 the Browser job summary counts. Check the slowest files per shard for uneven work or new flakiness.
 Check that the PR gallery still shows both viewports on a UI change. Targets are under four minutes for
 code and under one minute for instructions. These are targets pending CI measurements.
+
+### Collect the comparison
+
+From this repository with Node 24 and an authenticated GitHub CLI, take the IDs from
+`gh run list --workflow checks.yml --event pull_request --status success`. Pass the five
+consecutive full runs after #148 and any instruction-only runs to
+`node scripts/ci-timings.mjs RUN_ID ...`. Use first attempts only to avoid mixing reruns.
+Record the table promptly, while intermediate images still exist. Keep the same IDs if
+you need to revisit the sample. Include preview and screenshot jobs as in the baseline.
+
+The report reads job timestamps, artifact metadata and per-shard counts from GitHub.
+It does not run tests or print raw logs. Older runs lack the counts line, so use the
+four Browser job summaries for any missing counts. Check missing or expired artifacts
+against upload logs. Instruction-only rows are excluded from both medians. The full-run
+classification reflects the workflow path, so confirm the sample represents code changes.
