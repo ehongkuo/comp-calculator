@@ -33,9 +33,10 @@ Git ignores that file. Static previews exclude lookup. The production key stays 
 
 ## Check it
 
-[App checks](.github/workflows/checks.yml) runs `npm run check` on pull requests. Open **Checks → App checks**
-on the PR to follow the run and inspect failures. This includes the share price tests with simulated responses.
-No Twelve Data key is needed.
+[App checks](.github/workflows/checks.yml) runs validation, unit tests, Monarch, four browser shards and
+applicable base screenshots in parallel. Open **Checks → App checks** for the required result and each
+**Browser** job summary for timings. Only edits confined to the root agent instructions take the short path.
+Privacy checks always run. [CI audit and measurement notes](docs/ci-performance.md).
 
 To reproduce the checks locally, install Chromium once with `npx playwright install --only-shell chromium`,
 then run `npm run check`. It runs the steps below in order and stops at the first problem.
@@ -71,7 +72,7 @@ and map the scene to its test title in [the base capture script](scripts/before-
 Only select examples suitable for a public preview. No images are committed.
 
 App checks retains `pr-screenshots` for 14 days, including on forks without preview access. Failure captures
-stay separate in `browser-failures` for seven days. Inline images depend on the Cloudflare preview URL remaining
+stay separate in `browser-failures-*` for seven days. Inline images depend on the Cloudflare preview URL remaining
 available. If the preview fails, use the download link in App checks.
 
 ## Publish it
