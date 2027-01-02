@@ -17,6 +17,16 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run check
+      - name: Stock lookup on phone and desktop
+        if: ${{ !cancelled() && hashFiles('screenshots/device-lookup/*.png', 'test-results/*device-lookup*/test-failed-*.png') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: stock-lookup-screenshots
+          path: |
+            screenshots/device-lookup/*.png
+            test-results/*device-lookup*/test-failed-*.png
+          retention-days: 14
+          compression-level: 0
       # Not zipped, so each one opens in the browser from the run's summary page.
       - name: Phone screenshot
         if: ${{ !cancelled() && hashFiles('screenshots/phone-375px.png') != '' }}

@@ -55,7 +55,9 @@ The browser tests include hard limits on a first visit. For an optional evaluati
 `/first-visit` in Claude Code. Its [baseline](.claude/skills/first-visit/baseline.md) records past results.
 
 Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
-"App checks" run and find them under Artifacts at the bottom of its summary.
+"App checks" run and find them under Artifacts at the bottom of its summary. Download `stock-lookup-screenshots` within 14 days
+to compare manual entry in an unpaired browser with the paired lookup button, search results and filled price.
+The test simulates pairing and uses fictional data. It also saves a screenshot if a device lookup test fails.
 
 ## Publish it
 
