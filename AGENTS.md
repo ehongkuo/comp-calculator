@@ -4,10 +4,10 @@ Read [CLAUDE.md](CLAUDE.md) in full at the start of each task. Its project and p
 
 ## Work and verify
 
-- Follow [README.md](README.md) for the architecture, development environment and release procedure. Use Node 24 or newer, install dependencies and Playwright's Chromium shell, and enable the existing Git hooks with `git config core.hooksPath .githooks` after checkout.
+- Follow [README.md](README.md) for the architecture, development environment and release procedure. Use Node 24 or newer and enable the existing Git hooks with `git config core.hooksPath .githooks` after checkout. Install dependencies only as needed.
 - Start from current main on a separate branch. Coordinate through GitHub pull requests rather than overwriting another agent's work. Production deploys automatically from main; never publish experimental branches to the live site.
 - Every tax rule needs an official source, the covered tax year, and a hand-checked example in the tests. Show information, never advice, and keep the site's privacy promises.
-- Run `npm run check` and preserve all existing checks, including the Monarch Money marks. If a mark would slip or a change to its definition is needed, ask the owner.
+- Use the [GitHub Actions testing workflow](CLAUDE.md#automated-tests). Preserve all existing checks, including the Monarch Money marks. If a mark would slip or a change to its definition is needed, ask the owner.
 - For visitor-visible changes, follow the completion checklist in DESIGN.md.
 - Before merging, update the branch from main and ensure GitHub checks pass again.
 

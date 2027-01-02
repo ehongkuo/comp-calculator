@@ -10,6 +10,16 @@
 7. `npm run check:monarch` holds the app to what makes Monarch Money easy to use. A mark the app meets can't slip. If a
    change needs one to, or needs a mark changed in [principles.mjs](tests/monarch/principles.mjs), ask the owner.
 
+## Automated tests
+
+Write or update tests with the code. Let GitHub Actions run them on the pull request. In local and cloud agent
+sessions, only install test browsers or run automated tests (including focused tests and `npm run check`) when
+the user explicitly asks. Always run the personal-data hooks below.
+
+Review the diff and share the PR link so the user can follow **Checks**. Unless asked to monitor or merge,
+report pending checks and hand off without waiting. For failures, start with the GitHub Actions logs and artifacts.
+All required checks must pass before merging.
+
 ## Personal data
 
 This repo is public, and anything pushed stays public even if it's deleted later.
