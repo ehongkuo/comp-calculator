@@ -3,12 +3,12 @@
 Fills in the latest closing share price from a company's name or ticker. It's a trial to see whether that's worth having, from
 [issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It runs locally with a key or on the [private Worker](../../docs/private-lookup.md).
 
-| File              | Does                                                                             |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `server.ts`       | Shared Twelve Data client and local Vite middleware                              |
-| `worker.ts`       | Verifies Cloudflare Access for private assets and both lookup routes              |
-| `PriceLookup.tsx` | The search and "Update price", below "Share price today"                         |
-| `fills.ts`        | Counts the prices filled in, so the field drops anything half typed              |
+| File              | Does                                                                 |
+| ----------------- | -------------------------------------------------------------------- |
+| `server.ts`       | Shared Twelve Data client and local Vite middleware                  |
+| `worker.ts`       | Verifies Cloudflare Access for private assets and both lookup routes |
+| `PriceLookup.tsx` | The search and "Update price", below "Share price today"             |
+| `fills.ts`        | Counts the prices filled in, so the field drops anything half typed  |
 
 The company is remembered by [`company.ts`](../storage/README.md).
 
