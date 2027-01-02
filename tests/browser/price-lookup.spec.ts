@@ -135,6 +135,9 @@ test("typing still works when a lookup doesn't", async ({ page }) => {
     await button(page, "Search").click();
     await expect(status(page)).toHaveText(says);
   }
+  now.companies = (route) => route.fulfill({ status: 404, body: "null" });
+  await button(page, "Search").click();
+  await expect(status(page)).toHaveText(/didn’t work/);
   now.companies = (route) => route.abort();
   await button(page, "Search").click();
   await expect(status(page)).toHaveText(/didn’t work/);
@@ -242,6 +245,7 @@ test("the dev server answers its own page and no other site", async ({ request }
   // No exchange, so it answers without asking Twelve Data.
   const ask = (from: string) =>
     request.get(`${PRICE}?symbol=EXMP`, { headers: { "Sec-Fetch-Site": from } });
+  expect((await request.get(`${PRICE}?symbol=EXMP`)).status()).toBe(404);
   const own = await ask("same-origin");
   expect([own.status(), await own.json()]).toEqual([200, { trouble: "none" }]);
   for (const from of ["cross-site", "same-site"]) expect((await ask(from)).status()).toBe(404);

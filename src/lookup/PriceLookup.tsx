@@ -21,6 +21,7 @@ const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC
 async function ask(path: string, query: Record<string, string>, signal: AbortSignal) {
   try {
     const reply = await fetch(`${path}?${new URLSearchParams(query)}`, { signal });
+    if (!reply.ok) return { trouble: "down" } satisfies Answer;
     return (await reply.json()) as Answer;
   } catch {
     return { trouble: "down" } satisfies Answer;

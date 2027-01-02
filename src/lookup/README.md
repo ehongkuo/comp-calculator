@@ -17,6 +17,7 @@ The company is remembered by [`company.ts`](../storage/README.md).
   paid plan. `vite.config.ts` turns `import.meta.env.PRICE_LOOKUP` off in every build, and a test searches the built site for it.
 - **The key stays out of the browser.** Only `server.ts` has it. Don't give it a name starting with `VITE_`, since those
   are put in the page.
+- **Only this computer can use the key.** The server requires a same-origin GET over loopback, even with `--host`.
 - **Only the search, or the company they picked, is sent,** and only when they press a button. Never pay.
 - **Only shares that trade in the US, in dollars,** are offered, each once. Some listed abroad in dollars are only part of a
   share, so their price would be wrong. Funds are left out too.
