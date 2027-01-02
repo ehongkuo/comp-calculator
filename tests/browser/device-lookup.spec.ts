@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 import { expect, type Locator, test } from "@playwright/test";
 import { begin } from "./begin";
 
-test.use({ screenshot: "only-on-failure" });
-
 // Serve the actual device build with either HTML response and stand in for both Worker calls.
 for (const paired of [false, true]) {
   test(`device build with pairing ${paired} keeps manual entry available`, async ({ page }) => {

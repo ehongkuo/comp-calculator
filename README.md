@@ -54,10 +54,20 @@ then run `npm run check`. It runs the steps below in order and stops at the firs
 The browser tests include hard limits on a first visit. For an optional evaluation with AI visitors, manually invoke
 `/first-visit` in Claude Code. Its [baseline](.claude/skills/first-visit/baseline.md) records past results.
 
-Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
-"App checks" run and find them under Artifacts at the bottom of its summary. Download `stock-lookup-screenshots` within 14 days
-to compare manual entry in an unpaired browser with the paired lookup button, search results and filled price.
-The test simulates pairing and uses fictional data. It also saves a screenshot if a device lookup test fails.
+### Reviewing UI changes
+
+On a same-repository UI pull request, look for the **Screenshots** comment and the **PR screenshots** job
+summary in App checks. The bot updates one comment per PR and leaves the description alone. Select an image
+to enlarge it. The images show the proposed UI with fictional data. Stock lookup simulates browser pairing.
+
+[The selector](scripts/pr-screenshots.mjs) matches changed paths to up to four Playwright scenes at 375px and
+1280px. It uses the opening and a filled calculator for unfamiliar UI paths and skips documentation-only changes.
+When adding a screen, capture it with fictional data in a browser test and add its path and scene to the selector.
+Only select examples suitable for a public preview. No images are committed.
+
+App checks retains `pr-screenshots` for 14 days, including on forks without preview access. Failure captures
+stay separate in `browser-failures` for seven days. Inline images depend on the Cloudflare preview URL remaining
+available. If the preview fails, use the download link in App checks.
 
 ## Publish it
 
@@ -74,11 +84,11 @@ live by itself, a few minutes later. Cloudflare builds `main` and serves `dist/`
 ### Pull request previews
 
 For a pull request from a branch in this repository, open **View deployment** on the PR or follow **Open Cloudflare
-preview** in the Cloudflare Actions run summary. Each update gets its own Worker version URL. Fork and Dependabot
+preview** in the App checks run summary. Each update gets its own Worker version URL. Fork and Dependabot
 pull requests skip the upload because they lack access to the deployment credentials.
 
-The [Cloudflare workflow](.github/workflows/cloudflare.yml) builds the site and runs `wrangler versions upload`
-for previews. On a push to `main`, its production job follows the Cloudflare Workers Builds check for that commit
+The [App checks workflow](.github/workflows/checks.yml) waits for the browser checks, adds selected screenshots
+to the preview build and runs `wrangler versions upload`. On a push to `main`, the [Cloudflare workflow](.github/workflows/cloudflare.yml) follows the Cloudflare Workers Builds check for that commit
 and links to the live site on success. Workers Builds handles the production deployment.
 
 To set up previews, enable **Preview URLs** under **Settings → Domains & Routes** on the existing Worker.
