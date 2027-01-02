@@ -118,11 +118,27 @@
   color: var(--color-text-quiet);
 }
 
-.opening-go svg {
+.opening-go svg,
+.opening-go:focus-visible::after {
+  grid-area: 1 / 1;
   width: 6rem;
+}
+
+.opening-go svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 3;
+}
+
+/* Underline the arrow itself. Forced colors restores the system outline. */
+.opening-go:focus-visible {
+  outline-color: transparent;
+}
+
+.opening-go:focus-visible::after {
+  content: "";
+  align-self: end;
+  border-bottom: 3px solid var(--color-control);
 }
 
 [data-ready] .opening-go {
@@ -191,8 +207,12 @@
     height: 3.25rem;
   }
 
-  .opening-go svg {
+  .opening-go svg,
+  .opening-go:focus-visible::after {
     width: 4rem;
+  }
+
+  .opening-go svg {
     stroke-width: 4;
   }
 
@@ -239,7 +259,7 @@
       transform 0.25s;
   }
 
-  .opening-go:hover svg {
+  .opening-go:hover:not(:focus-visible) svg {
     transform: translateX(8px);
   }
 
