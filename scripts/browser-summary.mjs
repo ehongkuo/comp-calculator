@@ -29,3 +29,5 @@ for (const [file, ms] of [...files].sort((a, b) => b[1] - a[1]).slice(0, 5)) {
   lines.push(`${file.replace(/[^a-zA-Z0-9./_-]/g, "")} | ${seconds(ms)}`);
 }
 appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+// The timing audit reads only this line from each shard log.
+console.log(`Browser counts: ${stats.expected} expected, ${stats.skipped} skipped, ${retries} retries`);
