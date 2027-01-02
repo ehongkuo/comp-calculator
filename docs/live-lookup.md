@@ -11,7 +11,18 @@ in place. No additional hostname or Worker is required. Confirm the Twelve Data 
    Protect the entire hostname, including all paths. Set one Allow policy for only the owner's exact email
    with email one-time PIN or a trusted identity provider. Remove any broader policies or bypasses.
    Confirm a signed-out browser requires login and the owner's login succeeds before proceeding.
-2. In **comp-calculator → Settings → Variables and Secrets**, add the following **Secret** values as
+2. Deploy the Worker script first. Cloudflare cannot add runtime secrets to a static-assets-only deployment.
+   In **comp-calculator → Settings → Build**, set the production commands for `main` and save both.
+
+   | Setting | Command |
+   | --- | --- |
+   | Build command | `npm run build:private` |
+   | Deploy command | `npx wrangler deploy --config wrangler.live.jsonc` |
+
+   Trigger a new production build of the latest `main`. Confirm the deploy log uses `wrangler.live.jsonc`
+   and the deployment succeeds. Keep these commands for future builds. PR previews use the default config.
+   **Expect a temporary 403 even after login** until the identity secrets below are in place.
+3. Refresh the dashboard. In **comp-calculator → Settings → Variables and Secrets**, add the following **Secret** values as
    runtime bindings. Save and deploy the settings. Never enter these in build variables, source, chat or logs.
 
    | Name | Value |
@@ -21,10 +32,6 @@ in place. No additional hostname or Worker is required. Confirm the Twelve Data 
    | `OWNER_EMAIL` | The one email allowed by the policy |
    | `TWELVE_DATA_KEY` | Provider API key entered directly in Cloudflare |
 
-3. After the change has merged, edit the existing Worker's **Settings → Build** configuration for `main`.
-   Set the build command to `npm run build:private` and the deploy command to
-   `npx wrangler deploy --config wrangler.live.jsonc`. Save both, then retry the latest main build containing
-   this config. Keep these commands for future main deployments. The public PR preview uses the default config.
 4. Open the original root URL. Sign in, enter the two initial answers if needed, then choose **Add stock →
    Shares → Look up the price**. Select a company, confirm the closing price and date, and try **Update price**.
    Verify signed-out requests to both the root and lookup routes require login. The private build refuses
@@ -35,6 +42,7 @@ Twelve Data. The calculator stores pay on this device. Signing out of Access doe
 
 ## Rollback
 
-Keep Access enabled. Restore the public build command `npm run build` and deploy command `npx wrangler deploy`.
-Rebuild main, confirm the public version has no lookup, and remove unused private runtime secrets before
-disabling Access if public access is intended. Never promote a PR preview as the private production build.
+Keep Access enabled. Remove unused lookup secrets while the Worker script is still deployed.
+Restore the public build command `npm run build` and deploy command `npx wrangler deploy`. Rebuild main
+and confirm the public version has no lookup before disabling Access if public access is intended.
+Never promote a PR preview as the private production build.
