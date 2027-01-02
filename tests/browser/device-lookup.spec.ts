@@ -15,6 +15,7 @@ test("public stock lookup keeps manual entry available", async ({ page }) => {
   expect(response.status).toBe(200);
   const html = await response.text();
   const calls: unknown[] = [];
+  let quote = 80;
   await page.route("**/*", (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
@@ -29,7 +30,7 @@ test("public stock lookup keeps manual entry available", async ({ page }) => {
     calls.push([request.method(), pathname + search, request.postDataJSON()]);
     const company = { symbol: "EXMP", name: "Example Corp", mic: "XNAS", exchange: "NASDAQ" };
     if (pathname === "/local/companies") return route.fulfill({ json: { companies: [company] } });
-    return route.fulfill({ json: { price: 80, date: "2026-12-31" } });
+    return route.fulfill({ json: { price: quote, date: "2026-12-31" } });
   });
   await page.goto("/");
   await begin(page);
@@ -64,7 +65,10 @@ test("public stock lookup keeps manual entry available", async ({ page }) => {
   await expect(price).toHaveValue("80");
   const update = page.getByRole("button", { name: /Update price/ });
   await capture("3-filled", update);
+  // Wait for the refreshed field to render before replacing its value by hand.
+  quote = 82;
   await update.click();
+  await expect(price).toHaveValue("82");
   await expect
     .poll(() => calls)
     .toEqual([
