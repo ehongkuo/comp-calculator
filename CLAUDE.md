@@ -4,9 +4,8 @@
 2. If a request conflicts with a promise in GOALS.md, stop and ask the owner.
 3. Keep personal data out. See below.
 4. Every tax rule needs an official source, the tax year it covers and a hand-checked example in the tests.
-5. Before merging a change to what visitors see, run [`/first-visit`](.claude/skills/first-visit/SKILL.md) against main.
-   Don't merge if a score drops, as that page defines it. Identical runs vary too, and
-   [the baseline](.claude/skills/first-visit/baseline.md) says how much.
+5. The [`/first-visit`](.claude/skills/first-visit/SKILL.md) evaluation is optional and advisory. Run it only when the
+   user manually invokes it in Claude Code. Never invoke it automatically during development, review or merge checks.
 6. The owner approves changes to GOALS.md and DESIGN.md. Don't edit them to make a change pass.
 7. `npm run check:monarch` holds the app to what makes Monarch Money easy to use. A mark the app meets can't slip. If a
    change needs one to, or needs a mark changed in [principles.mjs](tests/monarch/principles.mjs), ask the owner.

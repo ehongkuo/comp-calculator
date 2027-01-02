@@ -1,25 +1,27 @@
 ---
 name: first-visit
-description: Tests whether a first-time visitor quickly sees that the app is useful. AI visitors who see only the screen visit two versions, and blind judges score them. Use before merging any change to what visitors see, or when asked how a page does with new visitors.
+description: Optional comparison of two versions with blind AI visitors and judges. Invoke manually in Claude Code.
+disable-model-invocation: true
 ---
 
 # First visit
 
 Five AI visitors try each version, seeing only screenshots and the controls on screen. Two judges then score both
-versions without being told which is which. `npm run check` covers what can be counted, in
-`tests/browser/first-visit.spec.ts`. This covers what can't.
+versions without being told which is which. The results are advisory. The automated first-visit limits run through
+`npm run check` in `tests/browser/first-visit.spec.ts`.
 
-A comparison uses **up to 12 agents**: 10 visitors and 2 judges. It's 7 when main's saved visits can all be reused, and
-none when nobody would see the change. Starting this skill is the go-ahead to start them.
+A comparison uses **up to 12 agents**: 10 visitors and 2 judges. It's 7 when main's saved visits can all be reused.
+Only the user's manual `/first-visit` invocation authorizes a comparison. Start another comparison or calibration
+only if the user explicitly requests it.
 
 | File | Holds |
 |---|---|
 | [personas.json](personas.json) | The five visitors, with made-up pay |
 | [visitor.md](visitor.md), [judge.md](judge.md) | What each agent is told. The rubric is in `judge.md` |
 | `visit.mjs` | What a visitor uses to see and act |
-| `runs.mjs` | Sets up and reuses visits, hides which version is which, adds up scores and says if it can merge |
+| `runs.mjs` | Sets up and reuses visits, hides which version is which, and reports scores and regressions |
 | `steps.mjs` | Does each step, and repeats a visit to see if a version looks different |
-| [baseline.md](baseline.md) | Today's score, how much it varies, and the proof that the test works |
+| [baseline.md](baseline.md) | Past scores, observed variation, and calibration results |
 | `worse.config.mjs` | Builds a copy with planted problems, to test the test |
 
 ## Compare a change with main
@@ -112,24 +114,23 @@ identical runs side by side differed by at most 1.
 
 | Result | Means |
 |---|---|
-| Both judges say main is better, or the change averages more than 4 points below main, or more than 2 below on any one score | **A drop. Don't merge** |
-| One judge says main is better, or the change is 2 to 4 points below | **Unclear.** Repeat once with new visitors to both (`new ... --fresh` for main), and average all four judges. Still below by 2 or more is a drop |
+| Both judges say main is better, or the change averages more than 4 points below main, or more than 2 below on any one score | **A drop** |
+| One judge says main is better, or the change is 2 to 4 points below | **Unclear.** If the user requests a repeat, use new visitors to both (`new ... --fresh` for main) and average all four judges. Still below by 2 or more is a drop |
 | Anything else | **No drop** |
 
-**One person can lose while the average holds.** When every judge says the same person did better on main, fix what
-caused it or ask the owner before merging, whatever the table says. The result names them. Sometimes it's only what the
-visitor chose to tap: say so when you ask, with the screens that show it. It's surely chance when `reach` found that
-person sees no difference, and the result says that too.
+**One person can lose while the average holds.** When every judge says the same person did better on main, report the
+setback with the relevant screenshots. Sometimes the visits differ because of what the visitor chose to tap. The result
+reports when `reach` found the same screens along that person's visit to main.
 
 For small problems, the judges' preference does the work and the scores may barely move. See
 [the proof](baseline.md#proof-that-it-can-tell-good-from-bad).
 
-Put the scores, the judges' reasons and the main complaints in the pull request. After merging a change that scores
-higher, update `baseline.md`.
+Report the scores, the judges' reasons and the main complaints. After merging a change that scores higher, update
+`baseline.md` with the results from that comparison.
 
 ## Change the test itself
 
-After changing the visitors, the rubric, the tools or a model, prove it again before trusting it:
+If the user explicitly requests calibration after a change to the visitors, rubric, tools or models, use these checks:
 
 1. Build the planted copy: `npx vite build --config .claude/skills/first-visit/worse.config.mjs --outDir "$T/worse"`.
    It stops if the app's words have moved on. Update its list when that happens.

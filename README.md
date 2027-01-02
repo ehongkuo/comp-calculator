@@ -40,8 +40,8 @@ Git ignores that file. The public site has no lookup and no key. [More about it]
 | As easy to use as Monarch Money, on the built site | `npm run check:monarch` |
 | Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
 
-The browser tests include hard limits on a first visit. To test one with AI visitors, run `/first-visit` in Claude Code.
-Its [baseline](.claude/skills/first-visit/baseline.md) has today's score.
+The browser tests include hard limits on a first visit. For an optional evaluation with AI visitors, manually invoke
+`/first-visit` in Claude Code. Its [baseline](.claude/skills/first-visit/baseline.md) records past results.
 
 Screenshots at 375px and 1280px are saved in `screenshots/`, which isn't committed. On a pull request, open the
 "App checks" run and find them under Artifacts at the bottom of its summary.

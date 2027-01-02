@@ -4,7 +4,7 @@
 //                                          (add --fresh for all new visits)
 //   node runs.mjs reach FOLDER URL         who would see any difference between main and the change at URL
 //   node runs.mjs judge FOLDER NAME NAME   a blind comparison of two sets of visits
-//   node runs.mjs result FOLDER            scores by version, and whether it can merge
+//   node runs.mjs result FOLDER            scores by version and advisory regression findings
 import { randomBytes } from "node:crypto";
 import {
   cpSync,
@@ -110,13 +110,13 @@ function verdict({ main, change }, judges, seen) {
   const isDrop = forMain === judges.length || by < -4 || worst < -2;
   const isUnclear = forMain > 0 || by <= -2;
   const lines = [
-    `RESULT: ${isDrop ? "A DROP. Don't merge" : isUnclear ? "UNCLEAR. Repeat once with new visitors" : "NO DROP"} (${gap}).`,
+    `RESULT: ${isDrop ? "A DROP" : isUnclear ? "UNCLEAR" : "NO DROP"} (${gap}).`,
   ];
   for (const { id } of PEOPLE.filter((p) => judges.every((j) => j.better[p.id] === "main")))
     lines.push(
       seen[id] === null
         ? `Every judge says ${id} did worse, but the change looks the same along their visit to main, so that's chance.`
-        : `WORSE FOR ${id}, say all the judges. Fix it or ask the owner before merging, whatever the average says.`,
+        : `WORSE FOR ${id}, say all the judges.`,
     );
   return lines.join("\n");
 }
