@@ -20,8 +20,10 @@ const NOTES = {
 };
 type Note = keyof typeof NOTES;
 
-/** Only in `npm run dev` with a key, where a share price can be looked up. */
-if (import.meta.env.PRICE_LOOKUP)
+if (import.meta.env.PRICE_LOOKUP && import.meta.env.PROD)
+  NOTES.Privacy =
+    "Your pay stays on this device, and Cloudflare uses sign-in cookies and processes your email and connection details to protect this site. When you look up a company, Cloudflare sends your search or the chosen ticker and exchange to Twelve Data.";
+else if (import.meta.env.PRICE_LOOKUP)
   NOTES.Privacy = NOTES.Privacy.replace(
     "anyone else",
     "anyone else, except a company you look up, which goes to Twelve Data",

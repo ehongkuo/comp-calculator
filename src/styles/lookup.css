@@ -1,4 +1,4 @@
-/* Looking up a share price, below its question. Only in `npm run dev`. */
+/* Looking up a share price, below its question. Local or private only. */
 .home .lookup {
   margin-top: var(--space-8);
 }

@@ -40,7 +40,7 @@ type Props = {
   attempt?: number;
 };
 
-/** Only in `npm run dev` with a key. Every use asks for the flag itself, so a build leaves all of it out. */
+/** Keep the lookup out of public builds. */
 const PriceLookup = import.meta.env.PRICE_LOOKUP
   ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
   : null;

@@ -9,7 +9,7 @@ The only code that reads or writes the browser's storage. It keeps one record, s
 | `payStore.ts` | Saves, loads and clears. Keeps open tabs in step                                           |
 | `check.ts`    | Tells a good record from a damaged one                                                     |
 | `upgrades.ts` | The version number, and the steps from older versions                                      |
-| `company.ts`  | The company a share price was looked up for. Only in `npm run dev`                         |
+| `company.ts`  | The company a share price was looked up for. Local or private only                         |
 
 ## Rules
 

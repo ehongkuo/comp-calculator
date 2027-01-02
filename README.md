@@ -16,6 +16,9 @@ npm run dev                                          # opens the app at the addr
 
 ### Look up a share price
 
+For a personal site behind Cloudflare Access, follow the [private deployment guide](docs/private-lookup.md).
+It uses a separate Worker and hostname. The public deployment and its previews stay unchanged.
+
 With a key from [Twelve Data](https://twelvedata.com), `npm run dev` can fill in a share price from a company's name.
 Put the key in a file called `.env.local` beside this one, and start `npm run dev` again:
 
@@ -103,7 +106,7 @@ If the app starts to send, load or save anything new, or the host changes, updat
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/reading/` | [Reading a paystub or offer letter](src/reading/README.md), in the browser |
-| `src/lookup/` | [Looking up a share price](src/lookup/README.md), only in `npm run dev` |
+| `src/lookup/` | [Looking up a share price](src/lookup/README.md), local or private only |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |

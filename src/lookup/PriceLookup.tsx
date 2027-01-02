@@ -8,7 +8,7 @@ import { type Answer, COMPANIES, type Company, PRICE, type Trouble } from "./ser
 
 const TROUBLE: Record<Trouble, string> = {
   limit: "That’s all the lookups for now. Wait a minute, or type the price.",
-  key: "Twelve Data didn’t accept the key in .env.local. You can still type the price.",
+  key: "Twelve Data didn’t accept the key. You can still type the price.",
   none: "There’s no price for that company. You can type it.",
   down: "The lookup didn’t work. Try again, or type the price.",
 };
@@ -20,7 +20,16 @@ const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC
 
 async function ask(path: string, query: Record<string, string>, signal: AbortSignal) {
   try {
-    const reply = await fetch(`${path}?${new URLSearchParams(query)}`, { signal });
+    const reply = import.meta.env.PROD
+      ? await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(query),
+          redirect: "error",
+          mode: "same-origin",
+          signal,
+        })
+      : await fetch(`${path}?${new URLSearchParams(query)}`, { signal });
     if (!reply.ok) return { trouble: "down" } satisfies Answer;
     return (await reply.json()) as Answer;
   } catch {
@@ -30,7 +39,7 @@ async function ask(path: string, query: Record<string, string>, signal: AbortSig
 
 /**
  * Fills in a share price from a company's name, below the question that asks for one. The search takes that question's
- * place while it's open, so a group never asks more than four things. Only in `npm run dev`. Nothing is
+ * place while it's open, so a group never asks more than four things. Nothing is
  * sent until they press a button, and then only what they searched for or the company they picked.
  */
 export function PriceLookup(props: { price: number | null; onPrice: (price: number) => void }) {

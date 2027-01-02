@@ -153,7 +153,7 @@ describe("when it's there", () => {
     return hasServer;
   };
 
-  test("only `npm run dev` with a key has it, never a build or a preview of one", () => {
+  test("only keyed development runs the Vite lookup server", () => {
     vi.stubEnv("TWELVE_DATA_KEY", KEY);
     expect(isOn({ command: "serve", mode: "development" })).toBe(true);
     expect(isOn({ command: "serve", mode: "production", isPreview: true })).toBe(false);
