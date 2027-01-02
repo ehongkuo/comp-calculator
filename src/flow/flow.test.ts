@@ -886,3 +886,51 @@ test("the made-up job has four years and every main part", () => {
     80000, 60000, 40000, 20000,
   ]);
 });
+
+test("keeping every share shows the same stock coming in and going out", () => {
+  const refresher: Piece = {
+    kind: "stockGrant",
+    id: "refresher",
+    everyMonths: null,
+    cliffMonths: null,
+    total: typed({ unit: "dollars", amount: 83250 }),
+    grantPrice: typed(50),
+    start: null,
+    vesting: typed(yearly(25, 25, 25, 25)),
+  };
+  for (const salary of [406746, 129750, 212300])
+    for (const change of [0.01, -0.4, 0, 0.75])
+      for (const grants of [[], [refresher]]) {
+        const paid: Package = {
+          salary,
+          state: "TX",
+          bonus: 6,
+          stock: 1216167,
+          extras: [match(50, 6), ...grants],
+          choices: {
+            percent401k: typed(13),
+            hsaYearly: typed(3130),
+            whenSharesVest: typed("keepAll"),
+          },
+        };
+        const [year] = yearsOf(paid, change);
+        if (!year) throw new Error("expected a first year");
+        const check = (flow: Flow, period: Period) => {
+          const now = amounts(flow, period);
+          expect(now.vesting).toBeGreaterThan(0);
+          expect(now.stock).toBe(now.vesting);
+          for (const side of [INS, OUTS]) expect(sum(side.map((id) => now[id]))).toBe(now.total);
+          const cells = cellsOut(flow, now, period);
+          expect(cells.find((cell) => cell.id === "stock")?.lines).toEqual([
+            { name: "Stock that vested", value: now.vesting },
+          ]);
+          const lines = cells.flatMap((cell) => cell.lines);
+          expect(lines.some((line) => /sold/i.test(line.name))).toBe(false);
+        };
+        check(year.flow, "year");
+        check(year.flow, "month");
+        const december = toMonths(year)[11];
+        if (!december) throw new Error("expected month 12");
+        check(december.flow, "oneMonth");
+      }
+});
