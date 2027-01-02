@@ -588,8 +588,19 @@ test("the taxes subtotal is never more than a rounding step off, at any salary o
 });
 
 test("moving the share price never changes the pay or savings it doesn't affect", () => {
+  const refresher: Piece = {
+    kind: "stockGrant",
+    id: "refresher",
+    total: typed({ unit: "shares" as const, amount: 600 }),
+    grantPrice: typed(55),
+    start: null,
+    vesting: typed(yearly(50, 50)),
+    everyMonths: null,
+    cliffMonths: null,
+  };
+  const benefits = [match(50, 6), homePlan];
   for (const salary of [61300, 98700, 127450, 183250, 264900])
-    for (const extras of [[], [match(50, 6), homePlan]]) {
+    for (const extras of [[], benefits, [...benefits, refresher]]) {
       const p = {
         salary,
         bonus: 7,
@@ -598,10 +609,10 @@ test("moving the share price never changes the pay or savings it doesn't affect"
         choices: { percent401k: typed(10), hsaYearly: typed(3130) },
       };
       const still = yearsOf(p);
-      for (const change of [-90, -35, -5, 1, 4, 20, 85, 300])
+      for (const change of [-0.9, -0.35, -0.05, 0, 0.01, 0.04, 0.2, 0.85, 3])
         yearsOf(p, change).forEach((year, i) => {
           const before = still[i] as Year;
-          const where = `${salary}, year ${i + 1}, price ${change}%`;
+          const where = `${salary}, year ${i + 1}, price ${change * 100}%`;
           expectBalanced(year.flow, where);
           for (const period of ["month", "year"] as const) {
             const [was, now] = [amounts(before.flow, period), amounts(year.flow, period)];
