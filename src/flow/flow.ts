@@ -67,15 +67,16 @@ const inOrder = (side: PartId[], ...first: PartId[][]): PartId[][] => [
   ...first,
   side.filter((id) => !first.flat().includes(id)),
 ];
+const BEFORE_VESTING = INS.filter((id) => id !== "vesting");
 const IN_GROUPS = inOrder(
-  INS,
+  BEFORE_VESTING,
   ["match"],
   ["salary", "bonus", "oneTimeCash", "earlierJob", "otherIncome"],
 );
 export const TAXES = OUTS.filter((id) => PARTS[id].kind === "taxes");
 /** The taxes are rounded as one amount, then split, so their subtotal is never more than a step off. */
 const OUT_GROUPS = inOrder(
-  [...OUTS.filter((id) => !TAXES.includes(id)), "taxes"],
+  [...OUTS.filter((id) => id !== "stock" && !TAXES.includes(id)), "taxes"],
   ["matchSaved"],
   ["deductions", "k401", "afterTax401k", "hsa"],
   ["spending"],
@@ -628,9 +629,18 @@ export function amounts(flow: Flow, period: Period): Amounts {
     if (id === "taxes") return sum(TAXES.map(units));
     return isShown(flow.parts[id]) ? flow.parts[id] / months / unit : 0;
   };
-  const total = Math.round(sum(INS.map(units)));
+  // Round the same subtotal on both sides when all shares are kept. Only an actual
+  // sale can increase the amount that leaves as something other than stock.
+  const beforeVesting = sum(BEFORE_VESTING.map(units));
+  const vesting = units("vesting");
+  const sold = Math.max(0, vesting - units("stock"));
+  const total = Math.round(beforeVesting + vesting);
+  const incoming = Math.round(beforeVesting);
+  const outgoing = Math.round(beforeVesting + sold);
   const out = Object.fromEntries(PART_IDS.map((id) => [id, 0])) as Amounts;
   out.total = total * unit;
+  out.vesting = (total - incoming) * unit;
+  out.stock = (total - outgoing) * unit;
   // Round every part down, then give what's missing to the parts that lost the most.
   const split = (whole: number, ids: PartId[]) => {
     const byLoss = ids.toSorted((a, b) => (units(b) % 1) - (units(a) % 1));
@@ -638,16 +648,18 @@ export function amounts(flow: Flow, period: Period): Amounts {
     for (const id of byLoss) out[id] = (Math.floor(units(id)) + (missing-- > 0 ? 1 : 0)) * unit;
   };
   // Each side is rounded a group at a time, so a group's amounts depend only on it and the ones before it.
-  for (const groups of [IN_GROUPS, OUT_GROUPS]) {
+  const allocate = (groups: PartId[][], subtotal: number) => {
     let soFar = 0;
     let given = 0;
     groups.forEach((ids, i) => {
       soFar += sum(ids.map(units));
-      const whole = (i === groups.length - 1 ? total : Math.round(soFar)) - given;
+      const whole = (i === groups.length - 1 ? subtotal : Math.round(soFar)) - given;
       given += whole;
       split(whole, ids);
     });
-  }
+  };
+  allocate(IN_GROUPS, incoming);
+  allocate(OUT_GROUPS, outgoing);
   split(out.taxes / unit, TAXES);
   // A part that's all cash pay counts as the amount shown for it.
   out.cashPay = sum(

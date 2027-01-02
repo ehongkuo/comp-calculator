@@ -343,10 +343,34 @@ describe("cash that moves the other way from stock", () => {
       );
     }
   });
-  test("doesn't blame tax for a step of rounding", () => {
+  test("a price drop leaves cash alone when withholding covers the tax", () => {
     // Texas, 22% bracket: 22% and 7.65% are withheld from the shares, which is the tax owed. Cash doesn't change.
     const grant = { ...stock, total: typed({ unit: "dollars", amount: 40000 }) } as Piece;
-    const { story } = told(person, job("TX", salary(75000), grant), { price: -40 });
+    const what = job("TX", salary(75000), grant);
+    const before = told(person, what).now;
+    const { story, now } = told(person, what, { price: -40 });
+    expect(takeHome(now)).toBe(takeHome(before));
+    expect(story.text).toBe("That’s $230 less in stock.");
+  });
+  test("doesn't blame tax for a step of rounding", () => {
+    // Exercise the wording independently of which amounts the allocator rounds up.
+    const grant = { ...stock, total: typed({ unit: "dollars", amount: 40000 }) } as Piece;
+    const what = job("TX", salary(75000), grant);
+    const before = told(person, what).now;
+    const { now, year } = told(person, what, { price: -40 });
+    const was = { ...before, stock: before.stock + 10, cash: before.cash - 10 };
+    const story = tell({
+      person,
+      job: what,
+      year,
+      now,
+      period: "month",
+      price: { change: -40, was },
+      typed: null,
+      last: null,
+      next: null,
+      missing: null,
+    });
     expect(story.text).toBe("That’s $240 less in stock and $10 more in cash.");
   });
   test("says nothing when there's nothing odd to explain", () => {
