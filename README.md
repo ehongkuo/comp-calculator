@@ -11,7 +11,6 @@ You need [Node](https://nodejs.org) 24 or newer.
 ```sh
 git config core.hooksPath .githooks                  # once, turns on the personal data check
 npm install                                          # once
-npx playwright install --only-shell chromium         # once, the browser the checks use
 npm run dev                                          # opens the app at the address it prints
 ```
 
@@ -28,7 +27,12 @@ Git ignores that file. The public site has no lookup and no key. [More about it]
 
 ## Check it
 
-`npm run check` runs everything below, in order, and stops at the first problem. Pull requests run the same command.
+[App checks](.github/workflows/checks.yml) runs `npm run check` on pull requests. Open **Checks → App checks**
+on the PR to follow the run and inspect failures. This includes the share price tests with simulated responses.
+No Twelve Data key is needed.
+
+To reproduce the checks locally, install Chromium once with `npx playwright install --only-shell chromium`,
+then run `npm run check`. It runs the steps below in order and stops at the first problem.
 
 | Check | Command |
 |---|---|
