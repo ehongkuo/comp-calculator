@@ -58,11 +58,16 @@ The browser tests include hard limits on a first visit. For an optional evaluati
 
 On a same-repository UI pull request, look for the **Screenshots** comment and the **PR screenshots** job
 summary in App checks. The bot updates one comment per PR and leaves the description alone. Select an image
-to enlarge it. The images show the proposed UI with fictional data. Stock lookup simulates browser pairing.
+to enlarge it. **Before** shows the PR base and **After** shows the proposed merge. Both use the same fictional examples,
+including simulated browser pairing for stock lookup. Expand identical views to see the shared image.
+If a base scenario cannot run, the comment labels that capture unavailable.
 
 [The selector](scripts/pr-screenshots.mjs) matches changed paths to up to four Playwright scenes at 375px and
 1280px. It uses the opening and a filled calculator for unfamiliar UI paths and skips documentation-only changes.
-When adding a screen, capture it with fictional data in a browser test and add its path and scene to the selector.
+CI reuses the proposed screenshots and reruns only the selected scenarios on an isolated build of the base.
+It compares PNG bytes separately for each viewport and stores identical pairs once.
+When adding a screen, capture it with fictional data in a browser test, add its path and scene to the selector,
+and map the scene to its test title in [the base capture script](scripts/before-screenshots.mjs).
 Only select examples suitable for a public preview. No images are committed.
 
 App checks retains `pr-screenshots` for 14 days, including on forks without preview access. Failure captures

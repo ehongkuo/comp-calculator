@@ -11,7 +11,7 @@ jobs:
       selected: ${{ steps.select.outputs.selected }}
       archive_id: ${{ steps.images.outputs.artifact-id }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,6 +25,11 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: node --test scripts/pr-screenshots.test.mjs
       - run: npm run check
+      - name: Capture the same examples on the PR base
+        if: ${{ !cancelled() && hashFiles('screenshots/**/*.png') != '' }}
+        timeout-minutes: 4
+        continue-on-error: true
+        run: node scripts/before-screenshots.mjs
       - name: Select screenshots from changed files
         id: select
         if: ${{ !cancelled() }}
@@ -153,21 +158,36 @@ jobs:
             if (/^\d+$/.test(ARCHIVE_ID)) {
               lines.push(` · [Download PNGs](${run}/artifacts/${ARCHIVE_ID})`);
             }
-            const images = IMAGES.split(",").filter(name => /^[a-z0-9-]+-(phone|desktop)\.png$/.test(name));
+            const images = IMAGES.split(",").map(entry =>
+              /^([a-z0-9-]+)-(phone|desktop)\.png:(changed|same|missing)$/.exec(entry)
+            ).filter(Boolean);
             const ready = /^https:\/\/[a-f0-9]{8}-comp-calculator\.sidequestapps\.workers\.dev$/.test(PREVIEW);
             if (ready && ARCHIVE_ID && images.length) {
-              lines.push("", "Playwright examples with fictional data. Select an image to enlarge it.");
+              const base = context.payload.pull_request.base.sha.slice(0, 7);
+              lines.push("", `**Before** uses base \`${base}\`. **After** includes this PR. Both use the same fictional examples.`);
               const labels = { "1-paired": "Paired browser", "2-matches": "Company matches",
                 "3-filled": "Price filled in", "0-unpaired": "Unpaired browser" };
-              const scenes = new Set(images.map(name => name.replace(/-(phone|desktop)\.png$/, "")));
-              for (const scene of scenes) {
+              const picture = (name, alt) => {
+                const url = PREVIEW + "/pr-screenshots/" + name;
+                return `[![${alt}](${url})](${url})`;
+              };
+              for (const scene of new Set(images.map(match => match[1]))) {
                 const label = labels[scene] || scene.replaceAll("-", " ");
-                lines.push("", "### " + label, "", "Phone | Desktop", "--- | ---");
-                lines.push(["phone", "desktop"].map(device => {
+                const views = images.filter(match => match[1] === scene);
+                lines.push("", "### " + label);
+                for (const [, , device, status] of views) {
                   const name = scene + "-" + device + ".png";
-                  const url = PREVIEW + "/pr-screenshots/" + name;
-                  return images.includes(name) ? `[![${label} on ${device}](${url})](${url})` : "Unavailable";
-                }).join(" | "));
+                  const title = device === "phone" ? "Phone" : "Desktop";
+                  const alt = label + " on " + device;
+                  const after = picture(name, alt + " after");
+                  if (status === "same") {
+                    lines.push("", "<details><summary>" + title + " · identical before and after</summary>",
+                      "", after, "", "</details>");
+                  } else {
+                    const before = status === "changed" ? picture("before-" + name, alt + " before") : "Base capture unavailable";
+                    lines.push("", `**${title}**`, "", "Before | After", "--- | ---", before + " | " + after);
+                  }
+                }
               }
             } else {
               lines.push("", SELECTED === "0" ? "No UI files changed." : "Inline images unavailable. See App checks for details.");

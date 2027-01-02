@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 
 // Match a PR's files to existing Playwright scenes. Only these synthetic examples go on the preview.
 const scenes = [
@@ -29,10 +29,19 @@ export function select(files) {
   return [...result].slice(0, 4);
 }
 
-if (import.meta.main) {
+export function selectedScenes() {
   // The pull_request checkout is a merge commit. Its first parent is the base.
   const files = execFileSync("git", ["diff", "--name-only", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" });
-  const selected = select(files.split("\0"));
+  return select(files.split("\0"));
+}
+
+export function compare(before, after) {
+  if (!before) return "missing";
+  return before.equals(after) ? "same" : "changed";
+}
+
+if (import.meta.main) {
+  const selected = selectedScenes();
   const names = [];
   mkdirSync("pr-screenshots", { recursive: true });
   for (const scene of selected) {
@@ -44,7 +53,10 @@ if (import.meta.main) {
       }
       const name = `${scene}-${device}.png`;
       copyFileSync("screenshots/" + source, "pr-screenshots/" + name);
-      names.push(name);
+      const base = "before-screenshots/" + source;
+      const status = compare(existsSync(base) ? readFileSync(base) : null, readFileSync("screenshots/" + source));
+      if (status === "changed") copyFileSync(base, "pr-screenshots/before-" + name);
+      names.push(name + ":" + status);
     }
   }
   appendFileSync(process.env.GITHUB_OUTPUT, `images=${names.join(",")}\nselected=${selected.length}\n`);
