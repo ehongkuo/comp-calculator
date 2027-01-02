@@ -10,7 +10,7 @@ test("lookup gets both pairing states and the full search flow", () => {
 
 test("mixed changes prioritize breadth and keep the gallery small", () => {
   assert.deepEqual(select(["src/lookup/device.ts", "src/flow/MonthColumns.tsx", "src/reading/read.ts"]),
-    ["1-paired", "reading-2-offer", "months", "home-4-full-job"]);
+    ["4-setup", "1-paired", "reading-2-offer", "months"]);
 });
 
 test("skip nonvisual changes and provide a fallback for new screens", () => {

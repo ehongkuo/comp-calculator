@@ -1,19 +1,42 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, test } from "@playwright/test";
+import worker from "../../src/lookup/device";
 import { begin } from "./begin";
 
-// Serve the actual device build with either HTML response and stand in for both Worker calls.
-for (const paired of [false, true]) {
+// Run real pairing and HTML delivery against the deployed build layout. Mock only the bindings and quotes.
+const origin = "https://comp-calculator.sidequestapps.workers.dev";
+async function calculator(paired: boolean | "pending") {
+  const env = {
+    ASSETS: { fetch: async () => new Response(readFileSync("dist-device/index.html", "utf8")) },
+    TWELVE_DATA_KEY: "mock-credential",
+    LOOKUP_LIMIT: { limit: async () => ({ success: true }) },
+  };
+  const approval = await worker.fetch(new Request(origin + "/?pair"), env);
+  const cookie = approval.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+  const code = (await approval.text()).match(/[a-f0-9]{64}/)?.[0] ?? "";
+  expect(code).toHaveLength(64);
+  const page = await worker.fetch(
+    new Request(origin, { headers: { cookie: paired ? cookie : "" } }),
+    {
+      ...env,
+      LOOKUP_DEVICE_SHA256: paired === "pending" ? "" : code,
+    },
+  );
+  expect(page.status).toBe(200);
+  return page.text();
+}
+
+for (const paired of [false, true, "pending"] as const) {
   test(`device build with pairing ${paired} keeps manual entry available`, async ({ page }) => {
     const calls: unknown[] = [];
-    const html = readFileSync("dist-device/index.html", "utf8");
+    const html = await calculator(paired);
     await page.route("**/*", (route) => {
       const request = route.request();
       const { pathname, search } = new URL(request.url());
       if (pathname === "/")
         return route.fulfill({
           contentType: "text/html",
-          body: paired ? html.replace("<head>", '<head><meta name="paired">') : html,
+          body: html,
         });
       if (/^\/assets\/[\w.-]+$/.test(pathname))
         return route.fulfill({ path: `dist-device${pathname}` });
@@ -41,7 +64,9 @@ for (const paired of [false, true]) {
         animations: "disabled",
       });
     };
-    if (paired) {
+    const setup = page.getByRole("link", { name: "Check stock lookup setup" });
+    if (paired === true) {
+      await expect(setup).toHaveCount(0);
       await capture("1-paired", lookup);
       await lookup.click();
       await page.getByLabel("Company name or ticker").fill("Example");
@@ -63,7 +88,17 @@ for (const paired of [false, true]) {
     } else {
       await expect(lookup).toHaveCount(0);
       await expect(price).toHaveValue("50");
-      await capture("0-unpaired", price);
+      if (paired === "pending") {
+        await capture("4-setup", price);
+        // Older base Workers omit the setup marker. The Worker unit test requires it on this PR.
+        if (html.includes('<meta name="lookup-setup">'))
+          await expect(setup).toHaveAttribute("href", "/?pair");
+        else await expect(setup).toHaveCount(0);
+      } else {
+        await expect(setup).toHaveCount(0);
+        await capture("0-unpaired", price);
+      }
+      expect(calls).toEqual([]);
     }
     await price.fill("55");
     await page.keyboard.press("Tab");

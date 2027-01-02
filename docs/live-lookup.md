@@ -35,6 +35,6 @@ Twelve Data. The calculator stores pay on this device. Signing out of Access doe
 
 ## Rollback
 
-Keep Access enabled. Restore the public build command `npm run build` and deploy command `npx wrangler deploy`.
+Keep Access enabled. Restore the static build command `npm run build:static` and deploy with `npx wrangler deploy --config wrangler.static.jsonc`.
 Rebuild main, confirm the public version has no lookup, and remove unused private runtime secrets before
 disabling Access if public access is intended. Never promote a PR preview as the private production build.

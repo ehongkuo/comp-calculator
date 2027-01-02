@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { selectedScenes } from "./pr-screenshots.mjs";
@@ -40,7 +40,8 @@ if (import.meta.main) {
     cpSync("tests/browser", join(cwd, "tests/browser"), { recursive: true });
     cpSync("playwright.config.ts", join(cwd, "playwright.config.ts"));
     run("npm", "ci", "--prefer-offline");
-    run("npm", "run", "build");
+    const { scripts } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+    run("npm", "run", scripts["build:static"] ? "build:static" : "build");
     if (scenes.some(scene => /^\d-/.test(scene))) run("npm", "run", "build:device");
     try {
       run("node_modules/.bin/playwright", "test", "--grep", titles.join("|"), "--retries=0");
