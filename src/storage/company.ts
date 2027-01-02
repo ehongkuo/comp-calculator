@@ -1,7 +1,7 @@
 import type { Close, Company } from "../lookup/server";
 import { payStore } from "./usePay";
 
-// The company a share price was looked up for, and what it closed at. Only for the lookup in `npm run dev`, so it's kept
+// The company a share price was looked up for, and what it closed at. Only for the private or local lookup, so it's kept
 // beside the record instead of in it: people's saved pay doesn't change for something the public site doesn't have.
 
 const KEY = "comp-calculator-company";

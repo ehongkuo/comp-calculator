@@ -1,7 +1,6 @@
 import type { Plugin } from "vite";
 
-// Runs inside `npm run dev`, on the owner's computer. It holds the Twelve Data key, so the browser never does.
-// Nothing here is part of a build. See the README beside this.
+// Shared by the private Worker and local development. Only route names and types are used by the UI.
 
 /** A company whose shares trade in the US, in dollars. */
 export type Company = { symbol: string; name: string; exchange: string; mic: string };
@@ -45,6 +44,7 @@ async function ask(
 ): Promise<{ body: Details } | { trouble: Trouble }> {
   const address = `${SERVICE}${path}?${new URLSearchParams(query)}`;
   const reply = await get(address, {
+    redirect: "error",
     headers: { Authorization: `apikey ${key}` },
     signal: AbortSignal.timeout(10_000),
   });
@@ -98,7 +98,11 @@ export async function latestClose(
   const { close, currency, datetime } = reply.body;
   const price = Math.round(Number(close) * 100) / 100;
   const date = text(datetime).slice(0, 10);
-  const isUsable = price > 0 && Number.isFinite(price) && /^\d{4}-\d\d-\d\d$/.test(date);
+  const isUsable =
+    price > 0 &&
+    Number.isFinite(price) &&
+    Number.isFinite(Date.parse(date)) &&
+    /^\d{4}-\d\d-\d\d$/.test(date);
   // Another currency would be read as dollars.
   return currency === "USD" && isUsable ? { price, date } : { trouble: "none" };
 }

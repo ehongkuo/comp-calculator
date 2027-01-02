@@ -18,3 +18,7 @@ offers/
 *.doc
 *.docx
 *.eml
+
+# Private Worker assets and Wrangler's local secret files
+dist-private/
+.dev.vars*
