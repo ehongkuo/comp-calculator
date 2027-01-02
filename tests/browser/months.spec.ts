@@ -89,6 +89,19 @@ test("says what a normal month brings, which bring more, and adds up to the year
   });
 });
 
+test("the month chart explains the January guess and lets you replace it", async ({ page }) => {
+  await withStockAndBonus(page);
+  await button(page, "Each month").click();
+  const chart = page.getByRole("region", { name: "Each month" });
+  await expect(chart.getByText("We assume the job starts in January.")).toBeVisible();
+  await chart.getByRole("button", { name: "Set start date" }).click();
+  await page.getByLabel("Date this job starts", { exact: true }).fill("2026-09-01");
+  await doneButton(page).click();
+  await expect(chart).toBeVisible();
+  await expect(chart).not.toContainText("We assume the job starts in January.");
+  await expect(page.getByText("Sep 1, 2026 to Aug 31, 2027.")).toBeVisible();
+});
+
 test("the month of the bonus and when stock arrives are guesses until they answer", async ({
   page,
 }) => {
