@@ -52,6 +52,21 @@ jobs:
           cmp wrangler.jsonc wrangler.device.jsonc
           npx --no-install wrangler deploy --dry-run
 
+      - name: Check planted fixture build (advisory)
+        continue-on-error: true
+        run: |
+          config=.claude/skills/first-visit/worse.config.mjs
+          if git diff --quiet HEAD^1 HEAD -- "$config" .github/workflows/checks.yml \
+            src/homepage/{Home.tsx,Opening.tsx,AddPay.tsx,words.ts} src/styles/home.css; then
+            echo "No fixture inputs changed."
+            exit 0
+          fi
+          # Only compile the fixture. The visitor evaluation stays manual.
+          npx --no-install vite build --config "$config" --outDir "$RUNNER_TEMP/planted" || {
+            echo "::warning file=$config::The planted fixture no longer builds. Check its source markers."
+            exit 1
+          }
+
   unit:
     name: Unit tests
     needs: plan
