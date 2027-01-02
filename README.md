@@ -58,6 +58,23 @@ live by itself, a few minutes later. Cloudflare builds `main` and serves `dist/`
   from the menu beside an earlier version. The next merge goes live over it, so revert the bad change on `main` too.
 - **Keep the Worker's name.** It's part of the address, and the pay people save stays with the address.
 
+### Pull request previews
+
+For a pull request from a branch in this repository, open **View deployment** on the PR or follow **Open Cloudflare
+preview** in the Cloudflare Actions run summary. Each update gets its own Worker version URL. Fork and Dependabot
+pull requests skip the upload because they lack access to the deployment credentials.
+
+The [Cloudflare workflow](.github/workflows/cloudflare.yml) builds the site and runs `wrangler versions upload`
+for previews. On a push to `main`, its production job follows the Cloudflare Workers Builds check for that commit
+and links to the live site on success. Workers Builds handles the production deployment.
+
+To set up previews, enable **Preview URLs** under **Settings → Domains & Routes** on the existing Worker.
+In **GitHub → Settings → Secrets and variables → Actions**, add the repository secret `CLOUDFLARE_API_TOKEN`
+using a Cloudflare token with Workers Scripts Edit permission scoped to the hosting account. Add
+`CLOUDFLARE_ACCOUNT_ID` as a repository variable or secret. Rerun the preview job after setup.
+
+### Production
+
 The connection is in the Worker's settings on Cloudflare, under **Build**:
 
 | Setting | Value |
