@@ -93,6 +93,26 @@ test("anyone can calculate but only a browser approved in Cloudflare can use loo
   expect(limit).not.toHaveBeenCalled();
 });
 
+test("pairing explains missing bindings only to the approved browser without using credits", async () => {
+  const { cookie, bindings } = await pair();
+  const status = async (config: DeviceBindings) => (await visit(cookie, config, "/?pair")).text();
+  expect(await status(env)).toContain("Save this browser");
+  expect(await status({ ...bindings, TWELVE_DATA_KEY: " " })).toContain("TWELVE_DATA_KEY");
+  const withoutLimit = { ...bindings };
+  delete withoutLimit.LOOKUP_LIMIT;
+  expect(await status(withoutLimit)).toContain("LOOKUP_LIMIT");
+  const page = await (await visit(cookie, withoutLimit)).text();
+  expect(page).not.toContain("paired");
+  expect(page).toContain("lookup-setup");
+  expect(await (await visit(cookie, env)).text()).toContain("lookup-setup");
+  expect(await (await visit("", bindings)).text()).not.toContain("lookup-setup");
+  const ready = await status(bindings);
+  expect(ready).toContain("Look up the price");
+  expect(ready).not.toContain("mock-credential");
+  expect(provider).not.toHaveBeenCalled();
+  expect(limit).not.toHaveBeenCalled();
+});
+
 test("a successful close is reused only after authorization and only for the same listing", async () => {
   const { cookie, bindings } = await pair();
   provider.mockImplementation(async () => Response.json(close));

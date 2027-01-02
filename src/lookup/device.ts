@@ -29,19 +29,29 @@ function device(request: Request) {
 }
 
 // Anyone can request a browser ID. Only the owner can approve its hash in Cloudflare.
-async function pair(request: Request) {
+async function pair(request: Request, env: DeviceBindings) {
   const token = device(request) ?? hex(crypto.getRandomValues(new Uint8Array(32)));
-  return new Response(
-    `Approve this browser by saving the following code as LOOKUP_DEVICE_SHA256 in Cloudflare.\n\n${await fingerprint(token)}\n\nReturn to the calculator after saving.\n`,
-    {
-      headers: {
-        ...noStore,
-        "Content-Type": "text/plain; charset=utf-8",
-        "X-Content-Type-Options": "nosniff",
-        "Set-Cookie": `${cookie}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`,
-      },
+  const code = await fingerprint(token);
+  const approved = code === env.LOOKUP_DEVICE_SHA256?.trim();
+  let message =
+    "Save this browser’s code as LOOKUP_DEVICE_SHA256 in Cloudflare, then reload this page.";
+  if (approved) {
+    if (!env.TWELVE_DATA_KEY?.trim())
+      message = "Browser approved. Add the TWELVE_DATA_KEY runtime secret in Cloudflare.";
+    else if (!env.LOOKUP_LIMIT)
+      message = "Browser approved. Redeploy the device Worker with the LOOKUP_LIMIT binding.";
+    else
+      message =
+        "Browser approved. Return to the calculator and choose Add stock → Shares → Look up the price.";
+  }
+  return new Response(`${message}\n\nBrowser code (keep private)\n${code}\n`, {
+    headers: {
+      ...noStore,
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Set-Cookie": `${cookie}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`,
     },
-  );
+  });
 }
 
 async function authorized(request: Request, env: DeviceBindings) {
@@ -93,14 +103,15 @@ export default {
       }
       if (request.method !== "GET" && request.method !== "HEAD") return unavailable(405);
       if (url.pathname !== "/") return env.ASSETS.fetch(request);
-      if (url.search === "?pair" && request.method === "GET") return await pair(request);
+      if (url.search === "?pair" && request.method === "GET") return await pair(request, env);
 
       // Only the UI depends on this marker. Both API calls independently check the cookie.
       const page = await env.ASSETS.fetch(new Request(origin));
       const html = await page.text();
       const paired =
         env.TWELVE_DATA_KEY?.trim() && env.LOOKUP_LIMIT && (await authorized(request, env));
-      const content = paired ? html.replace("<head>", '<head><meta name="paired">') : html;
+      const marker = paired ? "paired" : device(request) ? "lookup-setup" : null;
+      const content = marker ? html.replace("<head>", `<head><meta name="${marker}">`) : html;
       return new Response(request.method === "HEAD" ? null : content, {
         status: page.status,
         headers: { ...noStore, "Content-Type": "text/html; charset=utf-8" },

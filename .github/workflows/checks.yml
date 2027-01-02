@@ -25,6 +25,10 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: node --test scripts/pr-screenshots.test.mjs
       - run: npm run check
+      - name: Check the default Worker bundle and legacy device config
+        run: |
+          cmp wrangler.jsonc wrangler.device.jsonc
+          npx --no-install wrangler deploy --dry-run
       - name: Capture the same examples on the PR base
         if: ${{ !cancelled() && hashFiles('screenshots/**/*.png') != '' }}
         timeout-minutes: 4
@@ -69,7 +73,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run build
+      - run: npm run build:static
       - run: npm run --silent check:monarch | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
 
@@ -97,7 +101,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:private
-      - run: npm run build
+      - run: npm run build:static
       - name: Include selected examples only in the PR preview
         if: needs.check.outputs.archive_id != ''
         uses: actions/download-artifact@v8
@@ -115,7 +119,7 @@ jobs:
             echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository Actions settings. See Publish it in README.md."
             exit 1
           fi
-          npx --no-install wrangler versions upload --message "PR #${{ github.event.number }} ($GITHUB_SHA)"
+          npx --no-install wrangler versions upload --config wrangler.static.jsonc --message "PR #${{ github.event.number }} ($GITHUB_SHA)"
           url=$(jq -rs 'map(select(.type == "version-upload")) | last.preview_url // empty' "$WRANGLER_OUTPUT_FILE_PATH")
           if [[ ! "$url" =~ ^https://[a-f0-9]{8}-comp-calculator\.sidequestapps\.workers\.dev$ ]]; then
             echo "::error::Cloudflare returned no matching preview URL. Enable Preview URLs on the comp-calculator Worker."
@@ -166,7 +170,7 @@ jobs:
               const base = context.payload.pull_request.base.sha.slice(0, 7);
               lines.push("", `**Before** uses base \`${base}\`. **After** includes this PR. Both use the same fictional examples.`);
               const labels = { "1-paired": "Paired browser", "2-matches": "Company matches",
-                "3-filled": "Price filled in", "0-unpaired": "Unpaired browser" };
+                "3-filled": "Price filled in", "0-unpaired": "Unpaired browser", "4-setup": "Incomplete pairing" };
               const picture = (name, alt) => {
                 const url = PREVIEW + "/pr-screenshots/" + name;
                 return `[![${alt}](${url})](${url})`;

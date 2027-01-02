@@ -29,7 +29,7 @@ Put the key in a file called `.env.local` beside this one, and start `npm run de
 TWELVE_DATA_KEY=your-key
 ```
 
-Git ignores that file. The public build has no lookup and no key. [More about it](src/lookup/README.md).
+Git ignores that file. Static previews exclude lookup. The production key stays in the Worker. [More about it](src/lookup/README.md).
 
 ## Check it
 
@@ -77,7 +77,7 @@ available. If the preview fails, use the download link in App checks.
 ## Publish it
 
 The site is live at <https://comp-calculator.sidequestapps.workers.dev>, hosted by Cloudflare. Every merge to `main` goes
-live by itself, a few minutes later. Cloudflare builds `main` and serves `dist/`, as [wrangler.jsonc](wrangler.jsonc) says.
+live by itself, a few minutes later. Cloudflare serves `dist-device/` through the [paired Worker](wrangler.jsonc).
 
 - **Checks come before the merge.** `main` only takes pull requests that passed "App checks", "As easy to use as Monarch"
   and "No personal data". App and Monarch checks run only on pull requests. Update each branch from `main` and let
@@ -103,7 +103,7 @@ using a Cloudflare token with Workers Scripts Edit permission scoped to the host
 
 ### Production
 
-These are the public defaults in the Worker’s **Build** settings. For private use, follow the [live setup](docs/live-lookup.md).
+These defaults keep manual entry public. [Pair your browser](docs/device-lookup.md) to enable personal lookup.
 
 | Setting | Value |
 |---|---|

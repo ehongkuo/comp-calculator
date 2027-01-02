@@ -15,7 +15,7 @@ The company is remembered by [`company.ts`](../storage/README.md).
 ## Rules
 
 - **No public lookup.** The device Worker checks the approved browser cookie on each lookup. The private
-  Worker checks a signed Cloudflare Access token and the owner's email on every request. The default static
+  Worker checks a signed Cloudflare Access token and the owner's email on every request. The static preview
   build excludes lookup entirely.
 - **Keep the key on the server.** The Worker reads a runtime secret. The local Vite plugin reads a local key
   and only handles same-origin GET requests over loopback, even with `--host`.
