@@ -16,8 +16,9 @@ npm run dev                                          # opens the app at the addr
 
 ### Look up a share price
 
-For a personal site behind Cloudflare Access, follow the [private deployment guide](docs/private-lookup.md).
-It uses a separate Worker and hostname. The public deployment and its previews stay unchanged.
+For owner-only access at the existing URL, see [protect the live calculator](docs/live-lookup.md).
+This requires sign-in for the whole site once enabled. The [separate Worker](docs/private-lookup.md) remains
+an option for keeping the original site public.
 
 With a key from [Twelve Data](https://twelvedata.com), `npm run dev` can fill in a share price from a company's name.
 Put the key in a file called `.env.local` beside this one, and start `npm run dev` again:
@@ -26,7 +27,7 @@ Put the key in a file called `.env.local` beside this one, and start `npm run de
 TWELVE_DATA_KEY=your-key
 ```
 
-Git ignores that file. The public site has no lookup and no key. [More about it](src/lookup/README.md).
+Git ignores that file. The public build has no lookup and no key. [More about it](src/lookup/README.md).
 
 ## Check it
 
@@ -82,7 +83,7 @@ using a Cloudflare token with Workers Scripts Edit permission scoped to the host
 
 ### Production
 
-The connection is in the Worker's settings on Cloudflare, under **Build**:
+These are the public defaults in the Worker’s **Build** settings. For private use, follow the [live setup](docs/live-lookup.md).
 
 | Setting | Value |
 |---|---|
