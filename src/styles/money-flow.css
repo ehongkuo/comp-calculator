@@ -1,4 +1,3 @@
-/* The sample sits on the page, inside a dashed line. The person's own numbers get a solid panel. */
 .money-flow {
   container-type: inline-size;
   --edge: var(--space-32);
@@ -10,12 +9,6 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   background: var(--back);
-}
-
-.money-flow[data-sample] {
-  --back: var(--color-page);
-  border-color: var(--color-text-quiet);
-  border-style: dashed;
 }
 
 .money-flow :where(h2, h3, p, ul, fieldset) {
@@ -131,10 +124,6 @@
   --line: 1.3em;
 }
 
-.money-flow[data-sample] .flow-totals {
-  margin-top: var(--above, var(--space-8));
-}
-
 /* Side by side, with a line across the panel below them. */
 @container (min-width: 35rem) {
   .flow-totals {
@@ -155,7 +144,7 @@
     grid-column: auto;
   }
 
-  .money-flow:not([data-sample]) .flow-totals {
+  .money-flow .flow-totals {
     margin-inline: calc(-1 * var(--edge));
     padding: 0 var(--edge) var(--space-16);
     border-bottom: 1px solid var(--color-line);
@@ -171,11 +160,11 @@
 
 /* Between these widths some words need a second line. Room for it keeps the flow still as they change. */
 @container (min-width: 35rem) and (max-width: 48rem) {
-  .money-flow:not([data-sample]) .flow-story {
+  .money-flow .flow-story {
     min-height: calc(2 * 1.25 * var(--text-25) + var(--space-4) + 1.5 * var(--text-16));
   }
 
-  .money-flow:not([data-sample]) .flow-totals {
+  .money-flow .flow-totals {
     --line: 2.6em;
   }
 }

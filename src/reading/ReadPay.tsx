@@ -2,7 +2,7 @@ import { type ComponentType, useState } from "react";
 import { usePay } from "../storage/usePay";
 
 /**
- * The way in: one small link below the flow, off the first screen, which can't hold any more (first-visit.spec.ts).
+ * The way in: one small link, under the opening questions and then below the flow.
  * Everything behind it loads when it's pressed, so the first load stays as it was.
  */
 export function ReadPay({ onAdded }: { onAdded: () => void }) {
@@ -45,10 +45,12 @@ export function ReadPay({ onAdded }: { onAdded: () => void }) {
             if (!count && !isTyping) return;
             // What they came to see, or where to type, is at the top.
             scrollTo({ top: 0, behavior: "instant" });
-            // Without a salary the page still shows the sample, so that's what to answer next.
+            // Without a salary and state the page still asks for them, so that's what to answer next.
             const next = isTyping || !document.querySelector("[data-own]");
-            const field = document.querySelector<HTMLElement>(".basics input, [data-edit=salary]");
-            if (next) field?.focus();
+            const place = next
+              ? ".opening input, .basics input, [data-edit=salary]"
+              : "#money-flow-title";
+            document.querySelector<HTMLElement>(place)?.focus({ preventScroll: true });
           }}
         />
       )}

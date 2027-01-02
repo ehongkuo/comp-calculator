@@ -114,11 +114,6 @@ export const joined = (items: string[]) => new Intl.ListFormat("en-US").format([
 export const rulesText = ({ taxYear, isCalendar }: Year) =>
   `${taxYear} taxes${isCalendar ? "" : " for a full year"}`;
 
-export function sampleTitle(job: Job) {
-  const salary = job.pay.find((p) => p.kind === "salary")?.yearly.value ?? 0;
-  return `Sample: a ${dollars(salary)} job in ${stateName(job.places[0]?.state.value ?? "")}`;
-}
-
 export function problemText(problem: Problem, job: Job): string {
   if (problem.kind === "unsupportedState")
     return `We don’t have ${stateName(problem.state)}’s tax rules yet. Enter its tax rate to see your numbers.`;

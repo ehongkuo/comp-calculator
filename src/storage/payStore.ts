@@ -1,5 +1,5 @@
 import type { PayRecord } from "../model/pay";
-import { emptyRecord, SAMPLE_JOB_ID } from "../model/start";
+import { emptyRecord } from "../model/start";
 import { isPayRecord } from "./check";
 import { UPGRADES, type Upgrade, upgrade, VERSION } from "./upgrades";
 
@@ -106,8 +106,6 @@ export function createPayStore({
       refresh();
       const record = change(state.record);
       if (record === state.record) return;
-      if (record.jobs.some((job) => job.id === SAMPLE_JOB_ID))
-        throw new Error("The sample job can't be saved as the person's own");
       if (!isValid(record)) throw new Error("That change doesn't match the data model");
 
       let { problem } = state;

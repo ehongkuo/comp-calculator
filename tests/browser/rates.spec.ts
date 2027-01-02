@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin } from "./begin";
 import { openCell } from "./cells";
 
 // The rates and official pages behind a result, on the built site. Every number is made up.
@@ -11,8 +12,7 @@ const dollars = (text: string) => Number(text.replace("−", "-").replace(/[^\d-
 
 const open = async (page: Page, state: string) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption(state);
+  await begin(page, "150000", state);
   await rates(page).locator("summary").click();
   // They load now, not with the page.
   await expect(tax(page, "Payroll taxes")).toBeVisible();
@@ -79,7 +79,7 @@ test("they load only when opened, and losing the connection says so", async ({ p
   const scripts: string[] = [];
   page.on("request", (r) => scripts.push(r.url()));
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
+  await begin(page);
   await page.waitForLoadState("networkidle");
   expect(scripts.filter((url) => url.includes("/Rates-"))).toEqual([]);
   await context.setOffline(true);
@@ -103,8 +103,7 @@ test("a slow load says so, and doesn't push away what they've moved on to", asyn
     await route.continue();
   });
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await rates(page).locator("summary").focus();
   await page.keyboard.press("Enter");
   await expect(rates(page).getByRole("status")).toHaveText("Loading the rates…");

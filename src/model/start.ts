@@ -25,6 +25,3 @@ export function emptyRecord(): PayRecord {
     jobs: [],
   };
 }
-
-/** The id of the sample job. Storage refuses to save a job with this id. */
-export const SAMPLE_JOB_ID = "sample";

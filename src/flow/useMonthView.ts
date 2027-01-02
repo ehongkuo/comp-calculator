@@ -1,24 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { whenIdle } from "../whenIdle";
+import { useCallback, useState } from "react";
 
 type MonthView = typeof import("./monthView");
 let ready: MonthView | null = null;
 
-/**
- * The month by month view. Like the questions, it loads once the page is idle, before most people have typed anything,
- * so nothing is requested once their pay is in the page. `load` is for opening it sooner, or trying again.
- */
+/** The page calls this once it's idle, before most people have typed anything, so nothing is requested after that. */
+export const loadMonthView = async () => {
+  ready ??= await import("./monthView");
+};
+
+/** The month by month view. `load` is for opening it, which is at once when it's already here, or trying again. */
 export function useMonthView() {
   const [byMonth, setByMonth] = useState(ready);
   const load = useCallback(async () => {
     try {
-      ready ??= await import("./monthView");
+      await loadMonthView();
       setByMonth(ready);
       return true;
     } catch {
       return false;
     }
   }, []);
-  useEffect(() => (ready ? undefined : whenIdle(load)), [load]);
   return { byMonth, load };
 }

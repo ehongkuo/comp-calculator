@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { TAX_YEAR } from "../../src/math/fromPay";
+import { begin } from "./begin";
 import { openCell } from "./cells";
 
-/** The unbuilt app with the sample's numbers as someone's own job. The sample itself has no controls. */
+/** The unbuilt app with a made-up job. */
 const FULL_JOB = "http://127.0.0.1:4318/tests/browser/money-flow.html#full-job";
 
 const picture = (page: Page, name: string) =>
@@ -79,19 +80,7 @@ async function readAmounts(page: Page) {
   return { drawn, rows };
 }
 
-test.describe("the sample", () => {
-  test("is labeled, and never saved", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: /^Sample: a \$180,000 job/ })).toBeVisible();
-    await expect(
-      page.getByText("Made-up numbers for an average month of year 1, at $50 a share."),
-    ).toBeVisible();
-    await part(page, "Salary").click();
-    await expect(page.getByRole("button", { name: "Yearly" })).toHaveCount(0);
-    await expect(page.getByRole("slider")).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.length)).toBe(0);
-  });
-
+test.describe("a full job", () => {
   test("shows the same amounts in the picture and the table, and they add up", async ({ page }) => {
     await page.goto(FULL_JOB);
     await page.getByText("See these numbers as a table").click();
@@ -119,7 +108,7 @@ test.describe("the sample", () => {
   });
 
   test("marks California's tax as a guess and says why", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     await expect(total(page, "Taxes")).toContainText("estimate");
     await openCell(page, "taxes");
     await expect(part(page, "State income tax")).not.toContainText("estimate");
@@ -131,7 +120,7 @@ test.describe("the sample", () => {
 
   test("opens a cell on phones, by touch and by keyboard", async ({ page }) => {
     test.skip(!isPhone(page), "Wider screens show everything at once");
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     const cells = flow(page).locator("[aria-expanded]");
     expect(await cells.count()).toBeGreaterThan(3);
     await expect(flow(page).locator('[aria-expanded="true"]'), "closed at first").toHaveCount(0);
@@ -170,7 +159,7 @@ test.describe("the sample", () => {
 
   test("traces a part, by mouse and by keyboard", async ({ page }) => {
     test.skip(isPhone(page), "Phones have cells instead");
-    await page.goto("/");
+    await page.goto(FULL_JOB);
     await part(page, "Stock you keep").click();
     await expect(part(page, "Stock you keep")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText("What’s left after some shares are sold").first()).toBeVisible();
@@ -291,6 +280,8 @@ test("still fits with text twice the size", async ({ page }) => {
     await route.fulfill({ response, body });
   });
   await page.goto("/");
+  await expectSound(page);
+  await begin(page, "180000");
   await expect(flow(page)).toBeVisible();
   expect(await flow(page).evaluate((e) => getComputedStyle(e).fontSize)).toBe("32px");
   await picture(page, "large-text");
@@ -301,6 +292,8 @@ test("at 200% zoom", async ({ page }) => {
   test.skip(isPhone(page), "Zooming a 1280px window gives 640px");
   await page.setViewportSize({ width: 640, height: 400 });
   await page.goto("/");
+  await expectSound(page);
+  await begin(page, "180000");
   await picture(page, "zoomed");
   await expectSound(page);
 });

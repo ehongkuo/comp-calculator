@@ -5,9 +5,11 @@ import { AddPay } from "./AddPay";
 import { canRemove, type Form, forgetYears, has, remove, type StateAnswers } from "./answers";
 import { ABOUT, doneText, removeText } from "./editorWords";
 import { finishTyping, Questions } from "./Fields";
+import { NO_NEXT_MATCH } from "./matchAndPlan";
 import { questionsIn } from "./questions";
 import { Split } from "./Split";
-import { useAnswers } from "./useAnswers";
+import { type Asking, useAnswers } from "./useAnswers";
+import { Waits } from "./Waits";
 import { NAMES } from "./words";
 import { Years } from "./Years";
 
@@ -66,13 +68,16 @@ export function Editor(props: {
       >
         {form && (
           <Questions
-            form={form}
             ask={(...all) => questionsIn(form, ...all)}
             Split={Split}
             Years={Years}
+            Waits={Waits}
             asking={asking}
             attempt={attempt}
           />
+        )}
+        {form === "match" && (
+          <SecondStep isOpen={asking.answers.isNextMatchOpen} onChange={asking.change} />
         )}
         <div className="editor-actions">
           <button type="submit" className="home-main">
@@ -107,5 +112,28 @@ export function Editor(props: {
         <AddPay answers={saved} except={form} onAdd={(next) => isFinished() && onAdd(next)} />
       )}
     </section>
+  );
+}
+
+/** Some matches change after the first few percent. The questions about that wait until they're asked for. */
+function SecondStep(props: { isOpen: boolean; onChange: Asking["change"] }) {
+  const { isOpen, onChange } = props;
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="home-link field-more"
+      onClick={() => {
+        flushSync(() => onChange(isOpen ? NO_NEXT_MATCH : { isNextMatchOpen: true }));
+        // The new questions are above the button, so go to the first of them.
+        if (!isOpen)
+          button.current?.parentElement
+            ?.querySelectorAll<HTMLInputElement>('input[type="text"]')[2]
+            ?.focus();
+      }}
+    >
+      {isOpen ? "Remove second step" : "Add a second step"}
+    </button>
   );
 }

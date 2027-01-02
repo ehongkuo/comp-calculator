@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { begin, salaryQuestion } from "./begin";
 import { choose, openCell } from "./cells";
 
 // Answers are never lost, misread or hidden. Every number is made up.
@@ -28,8 +29,7 @@ const piece = async (page: Page, kind: string) =>
 
 const start = async (page: Page, salary = "150000", state = "CA") => {
   await page.goto("/");
-  await field(page, "Yearly salary").fill(salary);
-  await field(page, "State you work in").selectOption(state);
+  await begin(page, salary, state);
 };
 /** The button that adds a kind of pay: one of those on screen, or one behind "More". */
 const offer = async (page: Page, name: string) => {
@@ -114,12 +114,11 @@ test("clearing forgets typed tax rates and unfinished text", async ({ page }) =>
     await button(page, "Yes, clear it").click();
   };
   await clear();
-  await field(page, "Yearly salary").fill("150000");
-  await state.selectOption("OR");
+  await begin(page, "150000", "OR");
   await expect(rate).toHaveValue("");
   await field(page, "Yearly salary").fill("180x000");
   await clear();
-  await expect(field(page, "Yearly salary")).toHaveValue("");
+  await expect(salaryQuestion(page)).toHaveValue("");
   await expect(page.getByText("Enter a number, like")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
@@ -284,7 +283,8 @@ test("a number that could be read two ways is questioned", async ({ page }) => {
 });
 
 test("a salary can be erased and typed again without losing the field", async ({ page }) => {
-  await start(page);
+  // New York has one more question, so the first two stay open beside the picture.
+  await start(page, "150000", "NY");
   const salary = field(page, "Yearly salary");
   await salary.click();
   await salary.fill("");
@@ -1170,8 +1170,7 @@ test.describe("two typed share prices", () => {
   });
   test("stay the headline when a state's tax is added", async ({ page }) => {
     const cost = /^At \$45 a share, you keep \$([\d,]+) less a month than at \$80$/;
-    await page.goto("/");
-    await field(page, "Yearly salary").fill("150000");
+    await start(page, "150000", "NJ");
     await add(page, "Stock", STOCK, "200000");
     await page.locator("[data-type-price]").click();
     await field(page, "Share price today").fill("45");
@@ -1219,8 +1218,7 @@ test.describe("two typed share prices", () => {
     await button(page, "Undo").click();
     await expect.poll(width).toBeCloseTo(tried, 0);
     await button(page, "Start over").click();
-    await field(page, "Yearly salary").fill("150000");
-    await field(page, "State you work in").selectOption("CA");
+    await begin(page);
     await add(page, "Stock", STOCK, "200000");
     await salaryBar(page);
     const again = await width();
@@ -1406,8 +1404,10 @@ test("money from savings isn't pay", async ({ page }) => {
 test("an amount too small to show is worded the same in the totals and the flow", async ({
   page,
 }) => {
-  await start(page, "100", "TX");
-  await field(page, "Yearly salary").blur();
+  await start(page, "150000", "TX");
+  await choose(page, "salary");
+  await field(page, "Yearly salary").fill("100");
+  await doneButton(page).click();
   await expect(part(page, "taxes")).toContainText("Under $10");
   await expect(total(page, "Taxes")).toContainText("Under $10");
 });
@@ -1441,26 +1441,6 @@ test("an erased 401(k) percent asks for a number, even with an after-tax amount"
   await expect(editor(page)).toHaveCount(0);
   const { choices } = (await saved(page)).person;
   expect([choices.percent401k?.value, choices.afterTax401kYearly?.value]).toEqual([0, 5000]);
-});
-
-test("a first salary being corrected never brings the sample back", async ({ page }) => {
-  await page.goto("/");
-  await field(page, "State you work in").selectOption("CA");
-  const salary = field(page, "Yearly salary");
-  const sample = page.getByRole("heading", { name: /^Sample:/ });
-  await salary.pressSequentially("140000");
-  await expect(sample).toHaveCount(0);
-  await salary.press("x");
-  await expect(sample).toHaveCount(0);
-  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
-  // Deleting some of it isn't a smaller salary. The last whole one stays the answer.
-  for (let i = 0; i < 4; i++) await salary.press("Backspace");
-  await expect(salary).toHaveValue("140");
-  await expect(sample).toHaveCount(0);
-  expect(await piece(page, "salary")).toMatchObject({ yearly: { value: 140000 } });
-  await page.reload();
-  await expect(sample).toHaveCount(0);
-  await expect(part(page, "salary")).toContainText("$11,670");
 });
 
 test("closing without an amount keeps none of the other choices", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Job, PayRecord } from "../model/pay";
-import { emptyRecord, SAMPLE_JOB_ID } from "../model/start";
+import { emptyRecord } from "../model/start";
 import { isPayRecord } from "./check";
 import { createPayStore, KEY } from "./payStore";
 import { UPGRADES, VERSION } from "./upgrades";
@@ -234,13 +234,6 @@ test.each([
   b.failWrites = error;
   store.get().undo?.();
   expect(store.get()).toEqual({ record, hasData: true, problem });
-});
-
-test("never saves the sample as the person's own", () => {
-  const b = browser(saved());
-  const sample = { ...job, id: SAMPLE_JOB_ID };
-  expect(() => b.open().update((r) => ({ ...r, jobs: [...r.jobs, sample] }))).toThrow(/sample/);
-  expect(b.text()).toBe(saved());
 });
 
 test("refuses a change that wouldn't load again", () => {

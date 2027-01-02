@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin, salaryQuestion, stateQuestion } from "./begin";
 
 // "Start over" and its undo, on the built site. Every number is made up.
 
@@ -11,9 +12,7 @@ const doneButton = (page: Page) =>
   page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`);
 const answers = (page: Page) => page.locator(".answers li");
-const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: / });
-const salary = (page: Page) => page.getByLabel("Yearly salary");
-const cleared = (page: Page) => page.getByText("Your numbers are cleared.");
+const cleared = (page: Page) => page.locator("header").getByText("Your numbers are cleared.");
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem("comp-calculator"));
 const picture = (page: Page, name: string, fullPage = false) =>
   page.screenshot({
@@ -33,8 +32,7 @@ const expectAccessible = async (page: Page) => {
 /** A salary, a state and stock, with a share price they tried. */
 const enter = async (page: Page) => {
   await page.goto("/");
-  await salary(page).fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await button(page, "Add stock").click();
   await page.getByLabel("Stock grant, total over 4 years", { exact: true }).fill("200000");
   await doneButton(page).click();
@@ -43,7 +41,7 @@ const enter = async (page: Page) => {
 
 test("one press returns to the first screen, and undo brings everything back", async ({ page }) => {
   await page.goto("/");
-  await expect(sample(page)).toBeVisible();
+  await expect(salaryQuestion(page)).toBeVisible();
   await expect(button(page, "Start over")).toHaveCount(0);
   await enter(page);
   const before = {
@@ -59,10 +57,11 @@ test("one press returns to the first screen, and undo brings everything back", a
   await picture(page, "1-entered", true);
 
   await button(page, "Start over").click();
-  await expect(sample(page)).toBeVisible();
-  await expect(salary(page)).toHaveValue("");
-  await expect(page.getByLabel("State you work in")).toHaveValue("");
-  await expect(cleared(page)).toBeFocused();
+  await expect(salaryQuestion(page)).toBeFocused();
+  await expect(salaryQuestion(page)).toHaveValue("");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Your numbers are cleared." }),
+  ).toBeAttached();
   await expect(cleared(page)).toBeInViewport({ ratio: 1 });
   await expect(button(page, "Undo")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -70,8 +69,8 @@ test("one press returns to the first screen, and undo brings everything back", a
   await picture(page, "2-cleared");
   await expectAccessible(page);
 
-  // By keyboard, from where focus went.
-  await page.keyboard.press("Tab");
+  // By keyboard. It's just before the question.
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(answers(page)).toHaveText(before.answers);
   await expect(page.locator("#money-flow-title")).toHaveText(before.title ?? "");
@@ -88,8 +87,7 @@ test("one press returns to the first screen, and undo brings everything back", a
 test("undo brings back both steps of a 401(k) match", async ({ page }) => {
   const box = (name: string) => page.getByLabel(name, { exact: true });
   await page.goto("/");
-  await salary(page).fill("100000");
-  await page.getByLabel("State you work in").selectOption("TX");
+  await begin(page, "100000", "TX");
   await more(page).click();
   await button(page, "Add 401(k)").click();
   await box("Share of salary you put in").fill("5");
@@ -112,7 +110,7 @@ test("undo brings back both steps of a 401(k) match", async ({ page }) => {
   const before = await saved(page);
 
   await button(page, "Start over").click();
-  await expect(sample(page)).toBeVisible();
+  await expect(salaryQuestion(page)).toBeVisible();
   await button(page, "Undo").click();
   expect(await saved(page)).toBe(before);
   await expect(part(page, "match")).toContainText("$4,000");
@@ -147,7 +145,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   expect(before.editing).toHaveLength(isPhone ? 1 : 0);
 
   await button(page, "Start over").click();
-  await expect(sample(page)).toBeVisible();
+  await expect(salaryQuestion(page)).toBeVisible();
   await expect(page.locator("details[open]")).toHaveCount(0);
   await button(page, "Undo").click();
   await expect.poll(look).toEqual(before);
@@ -162,7 +160,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
   const month = await look();
   expect(month.controls).not.toBe(before.controls);
   await button(page, "Start over").click();
-  await expect(sample(page)).toBeVisible();
+  await expect(salaryQuestion(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Each month" })).toHaveCount(0);
   await button(page, "Undo").click();
   await expect.poll(look).toEqual(month);
@@ -170,8 +168,7 @@ test("undo brings back how they were looking at it", async ({ page }) => {
 
   // A new start doesn't take the old view with it.
   await button(page, "Start over").click();
-  await salary(page).fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await expect(page.locator("details[open]")).toHaveCount(0);
   expect((await look()).controls).not.toBe(month.controls);
   await expect(page.getByRole("region", { name: "Each month" })).toHaveCount(0);
@@ -180,48 +177,34 @@ test("undo brings back how they were looking at it", async ({ page }) => {
 /** Everything back as `enter` left it. */
 const expectUndone = async (page: Page) => {
   await expect(answers(page).first()).toContainText("$150,000");
-  await expect(sample(page)).toHaveCount(0);
+  await expect(page.locator(".opening")).toHaveCount(0);
   await expect(cleared(page)).toHaveCount(0);
 };
 
-test("half a number doesn't end the undo, by keyboard or by tap, and a whole one does", async ({
-  page,
-}) => {
+test("typing doesn't end the undo, by keyboard or by tap, and an answer does", async ({ page }) => {
   await enter(page);
   const before = await saved(page);
   await button(page, "Start over").click();
-  await salary(page).pressSequentially("12");
+  await salaryQuestion(page).pressSequentially("12");
   await button(page, "Undo").click();
   await expectUndone(page);
 
   await button(page, "Start over").click();
-  await salary(page).pressSequentially("12");
-  await page.keyboard.press("Tab");
-  await expect(page.getByLabel("State you work in")).toBeFocused();
-  await expect(cleared(page)).toBeVisible();
+  await salaryQuestion(page).pressSequentially("12");
+  await expect(cleared(page)).toBeAttached();
   await picture(page, "5-half-typed");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
   await expect(button(page, "Undo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expectUndone(page);
   expect(await saved(page)).toBe(before);
 
   await button(page, "Start over").click();
-  await salary(page).fill("90000");
+  await salaryQuestion(page).fill("90000");
+  await page.keyboard.press("Enter");
+  await expect(stateQuestion(page)).toBeFocused();
   await expect(button(page, "Undo")).toHaveCount(0);
   await expect(cleared(page)).toHaveCount(0);
-  await expect(page.locator("#money-flow-title")).toContainText("you’d keep");
-});
-
-test("choosing only a state doesn't end the undo", async ({ page }) => {
-  await enter(page);
-  const before = await saved(page);
-  await button(page, "Start over").click();
-  await page.getByLabel("State you work in").selectOption("TX");
-  await button(page, "Undo").click();
-  await expectUndone(page);
-  await expect(answers(page).nth(1)).toContainText("California");
-  expect(await saved(page)).toBe(before);
 });
 
 /** Adds a filing status and nothing else, which is saved without a job. */
@@ -246,18 +229,6 @@ test("undo goes when something is saved without a job", async ({ page }) => {
   await expect(cleared(page)).toHaveCount(0);
 });
 
-test("undo goes once it's used, with nothing but a filing status", async ({ page }) => {
-  await page.goto("/");
-  await pasteFiling(page);
-  const before = await saved(page);
-  await button(page, "Start over").click();
-  expect(await saved(page)).toBeNull();
-  await button(page, "Undo").click();
-  await expect(cleared(page)).toHaveCount(0);
-  await expect(button(page, "Start over")).toBeVisible();
-  expect(await saved(page)).toBe(before);
-});
-
 test("it fits on a narrow phone, and works with questions open", async ({ page }) => {
   await enter(page);
   await page.setViewportSize({ width: 320, height: 640 });
@@ -265,7 +236,7 @@ test("it fits on a narrow phone, and works with questions open", async ({ page }
   await expect(page.locator(".editor")).toBeVisible();
   await button(page, "Start over").click();
   await expect(page.locator(".editor")).toHaveCount(0);
-  await expect(cleared(page)).toBeFocused();
+  await expect(salaryQuestion(page)).toBeFocused();
   await button(page, "Undo").click();
   // The questions come back too, with focus in them.
   await expect(page.locator("#editor-title")).toBeFocused();
@@ -276,24 +247,11 @@ test("it fits on a narrow phone, and works with questions open", async ({ page }
   await picture(page, "narrow");
 });
 
-test("it waits until they go past the first two answers", async ({ page }) => {
+test("it waits until they go past the opening questions", async ({ page }) => {
   await page.goto("/");
-  await salary(page).fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   await expect(button(page, "Start over")).toHaveCount(0);
   await page.reload();
-  await expect(button(page, "Start over")).toBeVisible();
-});
-
-test("a salary alone can be started over on the next visit", async ({ page }) => {
-  await page.goto("/");
-  await salary(page).fill("150000");
-  await expect(button(page, "Start over")).toHaveCount(0);
-  await page.reload();
-  await button(page, "Start over").click();
-  await expect(sample(page)).toBeVisible();
-  await button(page, "Undo").click();
-  await expect(salary(page)).toHaveValue("150,000");
   await expect(button(page, "Start over")).toBeVisible();
 });
 
@@ -301,7 +259,7 @@ test("a refresh after starting over leaves nothing behind", async ({ page }) => 
   await enter(page);
   await button(page, "Start over").click();
   await page.reload();
-  await expect(sample(page)).toBeVisible();
+  await expect(salaryQuestion(page)).toBeVisible();
   await expect(button(page, "Undo")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
@@ -312,7 +270,8 @@ test("undo never replaces what another tab has entered since", async ({ page, co
   await expect(button(page, "Undo")).toBeVisible();
   const other = await context.newPage();
   await other.goto("/");
-  await salary(other).fill("90000");
+  await salaryQuestion(other).fill("90000");
+  await other.keyboard.press("Enter");
   await expect(button(page, "Undo")).toHaveCount(0);
-  await expect(salary(page)).toHaveValue("90,000");
+  await expect(page.getByRole("button", { name: /^\$90,000 a year/ })).toBeVisible();
 });

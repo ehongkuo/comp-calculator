@@ -8,19 +8,17 @@ const root = resolve(import.meta.dirname, "../../..");
 const PLANTED = [
   // It no longer says what it's for.
   ["homepage/Home.tsx", "See where your pay goes", "Welcome to your compensation hub"],
-  ["homepage/Home.tsx", "Follow every dollar of a job you have or one you’re considering.", "Smarter insight into total rewards."],
-  // Someone else's numbers aren't labeled as a sample.
-  ["flow/words.ts", "`Sample: a ${dollars(salary)} job in", "`Overview: ${dollars(salary)},"],
-  ["flow/MoneyFlow.tsx", "Made-up numbers for year 1, per month, at", "Year 1, per month, at"],
-  ["flow/MoneyFlow.tsx", "a share. Enter a\n          salary and state to see yours.", "a share."],
+  // The opening questions don't say what they're for.
+  ["homepage/Opening.tsx", "What’s your yearly base salary?", "Base comp"],
+  ["homepage/Opening.tsx", "Working from home? Use the state you’re in.", "Tax nexus applies."],
   // Jargon in place of plain words.
   ["homepage/AddPay.tsx", "What else do you get?", "Configure components"],
-  ["homepage/words.ts", 'bonus: { name: "Bonus"', 'bonus: { name: "Variable comp"'],
-  ["homepage/words.ts", 'stock: { name: "Stock"', 'stock: { name: "RSU / LTI"'],
-  ["homepage/words.ts", 'name: "Sign-on cash"', 'name: "Non-recurring"'],
-  ["homepage/words.ts", 'name: "401(k)"', 'name: "Elective deferral"'],
+  ["homepage/words.ts", 'bonus: "Bonus"', 'bonus: "Variable comp"'],
+  ["homepage/words.ts", 'stock: "Stock"', 'stock: "RSU / LTI"'],
+  ["homepage/words.ts", 'signOn: "Sign-on cash"', 'signOn: "Non-recurring"'],
+  ["homepage/words.ts", 'k401: "401(k)"', 'k401: "Elective deferral"'],
   // The result is off the first screen.
-  ["styles/home.css", ".home-side {\n  position: sticky;", ".home-result { margin-top: 56rem; }\n\n.home-side {\n  position: sticky;"],
+  ["styles/home.css", ".home-side {\n  display: grid;", ".home-result { margin-top: 56rem; }\n\n.home-side {\n  display: grid;"],
 ];
 
 const planted = () => {

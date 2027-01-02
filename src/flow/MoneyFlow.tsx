@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { Problem } from "../math/fromPay";
 import type { Job, Person } from "../model/pay";
-import { SAMPLE_JOB_ID } from "../model/start";
 import "../styles/money-flow.css";
 import { Bars } from "./Bars";
 import { Cells } from "./Cells";
@@ -55,9 +54,7 @@ import {
   otherGuesses,
   per,
   priceRange,
-  priceText,
   problemText,
-  sampleTitle,
   type Topic,
 } from "./words";
 import { YearDates } from "./YearDates";
@@ -255,8 +252,6 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     drawnLast.current = { base, picture };
   });
 
-  const isSample = job.id === SAMPLE_JOB_ID;
-  const whose = isSample ? "this" : "your";
   const shown = amounts(flow, period);
   const selected = chosenPart && isShown(flow.parts[chosenPart]) ? chosenPart : null;
   const isTraced = !edit && selected != null;
@@ -328,7 +323,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
   /** Cells are all that fits on phones. Wider screens can choose bars. */
   const isBars = isPhone || choseBars;
   const explain = useExplain(selected ?? (isPhone ? view.cells.join(" ") : null));
-  const explained = { job, year: { ...year, flow }, shown, period, person, whose } as const;
+  const explained = { job, year: { ...year, flow }, shown, period, person } as const;
   const about = selected ? (explain?.(selected, explained) ?? "One moment…") : null;
   const title = selected && label(selected, flow);
   const onAbout = edit?.onAbout;
@@ -380,74 +375,66 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
     </div>
   );
   const headline = (
-    <div key="story" className="flow-story">
-      <h2 id="money-flow-title">{isSample ? sampleTitle(job) : story.title}</h2>
-      <p className="money-flow-quiet">
-        {isSample
-          ? `Made-up numbers for an average month of year 1, at ${priceText(year.prices, 0)} a share.`
-          : story.text}
-      </p>
+    <div className="flow-story">
+      <h2 id="money-flow-title" tabIndex={-1}>
+        {story.title}
+      </h2>
+      <p className="money-flow-quiet">{story.text}</p>
     </div>
   );
   const totals = (
     <Totals
-      key="totals"
       flow={flow}
       shown={shown}
       period={period}
       month={month}
       marks={estimated}
       missing={missing}
-      note={isSample ? null : story.note}
+      note={story.note}
     />
   );
   return (
     <section
       className="money-flow"
-      data-sample={isSample || undefined}
-      data-stock={(hasStock && !isSample) || undefined}
+      data-stock={hasStock || undefined}
       aria-labelledby="money-flow-title"
     >
-      {/* The label comes first, so nobody takes the sample for their own pay. */}
-      {isSample ? [headline, totals] : [totals, headline]}
-      {!isSample && (
-        <div className="money-flow-controls">
-          {years.length > 1 && (
-            <YearSwitch
-              years={years}
-              at={at}
-              // A calendar year and three periods don't fit in one row on the narrowest desktops.
-              compact={isPhone || (isCrowded && !!base[0]?.isCalendar && hasMonths)}
-              onChange={(next) => {
-                animate();
-                look({ year: next + first });
-              }}
-            />
-          )}
-          {size && !isPhone && (
-            <ChartSwitch isBars={isBars} onChange={(choseBars) => look({ choseBars })} />
-          )}
-          <PeriodSwitch
-            period={period}
-            hasMonths={hasMonths}
-            onChange={async (next) => {
-              const choice = ++chosen.current;
-              const isLoaded = next !== "oneMonth" || byMonth != null || (await load());
-              if (choice !== chosen.current) return;
-              setFailed(!isLoaded);
-              if (!isLoaded) return;
-              stop();
-              look({ period: next });
+      {totals}
+      {headline}
+      <div className="money-flow-controls">
+        {years.length > 1 && (
+          <YearSwitch
+            years={years}
+            at={at}
+            // A calendar year and three periods don't fit in one row on the narrowest desktops.
+            compact={isPhone || (isCrowded && !!base[0]?.isCalendar && hasMonths)}
+            onChange={(next) => {
+              animate();
+              look({ year: next + first });
             }}
           />
-        </div>
-      )}
+        )}
+        {size && !isPhone && (
+          <ChartSwitch isBars={isBars} onChange={(choseBars) => look({ choseBars })} />
+        )}
+        <PeriodSwitch
+          period={period}
+          hasMonths={hasMonths}
+          onChange={async (next) => {
+            const choice = ++chosen.current;
+            const isLoaded = next !== "oneMonth" || byMonth != null || (await load());
+            if (choice !== chosen.current) return;
+            setFailed(!isLoaded);
+            if (!isLoaded) return;
+            stop();
+            look({ period: next });
+          }}
+        />
+      </div>
       <div role="status">
         {hasFailed && "That didn’t load. Check your connection and try again."}
       </div>
-      {!isSample && (
-        <YearDates job={job} year={year} number={at + first} grantEnds={grantEndsAfter(base)} />
-      )}
+      <YearDates job={job} year={year} number={at + first} grantEnds={grantEndsAfter(base)} />
       {picked != null && months && byMonth && size && (
         <byMonth.Months
           months={months}
@@ -465,7 +452,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
         {/* The slider sits below the bars and above the diagram. The picture is what moves, so the slider
             keeps keyboard focus when a turned or resized screen switches between them. */}
         {isPhone && drawing}
-        {hasStock && !isSample && (
+        {hasStock && (
           <SharePrice
             prices={year.prices}
             change={price}
@@ -496,11 +483,9 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
           }}
         />
       ) : (
-        !isSample && (
-          <p className="money-flow-quiet">
-            We assumed {new Intl.ListFormat("en-US").format(guessed.map((g) => g.text))}.
-          </p>
-        )
+        <p className="money-flow-quiet">
+          We assumed {new Intl.ListFormat("en-US").format(guessed.map((g) => g.text))}.
+        </p>
       )}
       {limit && <p className="money-flow-quiet">{limit}</p>}
       <RatesSection year={year} {...section("rates")} />
@@ -520,7 +505,7 @@ function Picture(props: Props & { named: Job; base: Year[]; missing: NoStateTax 
       >
         {({ notes }) => (
           <ul>
-            {(edit || isSample) && <li>{otherGuesses(guessed)}</li>}
+            {edit && <li>{otherGuesses(guessed)}</li>}
             {missing && <li>State tax isn’t in these numbers yet.</li>}
             {[...((months && byMonth?.monthNotes(job, year)) ?? []), ...notes(job, year)].map(
               (n) => (
