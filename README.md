@@ -16,6 +16,8 @@ npm run dev                                          # opens the app at the addr
 
 ### Look up a share price
 
+For a public calculator with personal stock lookup and no login, [pair your browser](docs/device-lookup.md).
+
 For owner-only access at the existing URL, see [protect the live calculator](docs/live-lookup.md).
 This requires sign-in for the whole site once enabled. The [separate Worker](docs/private-lookup.md) remains
 an option for keeping the original site public.
@@ -46,6 +48,7 @@ then run `npm run check`. It runs the steps below in order and stops at the firs
 | Unit tests | `npm run check:unit` |
 | Build | `npm run build` |
 | As easy to use as Monarch Money, on the built site | `npm run check:monarch` |
+| Paired browser build | `npm run build:device` |
 | Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
 
 The browser tests include hard limits on a first visit. For an optional evaluation with AI visitors, manually invoke

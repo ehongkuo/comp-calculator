@@ -57,7 +57,7 @@ function request(path: string, token: string, body?: unknown, from = origin) {
 const search = { search: "Example" };
 const quote = { symbol: "EXMP", mic: "XNAS" };
 
-test("only the private build includes the UI, without starting the dev plugin", () => {
+test("the private build includes the UI without starting the dev plugin", () => {
   const result = config({ command: "build", mode: "private" });
   expect(result.define?.["import.meta.env.PRICE_LOOKUP"]).toBe("true");
   expect(result.build?.outDir).toBe("dist-private");
