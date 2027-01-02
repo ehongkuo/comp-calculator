@@ -122,6 +122,15 @@ export async function answer(
   }
 }
 
+// Even when Vite is shared on the network, only this computer can use the key.
+export function isLocalLookup(method?: string, address?: string, site?: string | string[]) {
+  return (
+    method === "GET" &&
+    site === "same-origin" &&
+    (address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1")
+  );
+}
+
 /** Adds the lookup to `npm run dev`. */
 export const priceLookup = (key: string): Plugin => ({
   name: "price-lookup",
@@ -132,7 +141,9 @@ export const priceLookup = (key: string): Plugin => ({
       if (!path.startsWith("/local/")) return next();
       // Another site open in the same browser can't use up the lookups.
       const from = request.headers["sec-fetch-site"];
-      const found = from && from !== "same-origin" ? null : await answer(path, key);
+      const found = isLocalLookup(request.method, request.socket.remoteAddress, from)
+        ? await answer(path, key)
+        : null;
       response.statusCode = found ? 200 : 404;
       response.setHeader("Content-Type", "application/json");
       response.setHeader("Cache-Control", "no-store");

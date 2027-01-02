@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import config from "../../vite.config";
-import { answer, COMPANIES, PRICE } from "./server";
+import { answer, COMPANIES, isLocalLookup, PRICE } from "./server";
 
 // Every company and price here is made up. Each reply is shaped like a real one from Twelve Data, seen January 1, 2027.
+
+test("only same-origin GET requests from this computer can use the key", () => {
+  for (const address of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+    expect(isLocalLookup("GET", address, "same-origin")).toBe(true);
+  }
+  for (const address of ["192.0.2.1", "::ffff:192.0.2.1", undefined]) {
+    expect(isLocalLookup("GET", address, "same-origin")).toBe(false);
+  }
+  expect(isLocalLookup("POST", "::1", "same-origin")).toBe(false);
+  expect(isLocalLookup("GET", "::1")).toBe(false);
+  expect(isLocalLookup("GET", "::1", "cross-site")).toBe(false);
+});
 
 const KEY = "made-up-key";
 const SEARCH = `${COMPANIES}?search=example`;
