@@ -35,6 +35,10 @@ export function selectedScenes() {
   return select(files.split("\0"));
 }
 
+export function screenshotPath(scene, device, width) {
+  return /^\d-/.test(scene) ? `device-lookup/${device}-${scene}.png` : `${scene}-${width}px.png`;
+}
+
 export function compare(before, after) {
   if (!before) return "missing";
   return before.equals(after) ? "same" : "changed";
@@ -46,7 +50,7 @@ if (import.meta.main) {
   mkdirSync("pr-screenshots", { recursive: true });
   for (const scene of selected) {
     for (const [device, width] of [["phone", 375], ["desktop", 1280]]) {
-      const source = /^\d-/.test(scene) ? `device-lookup/${device}-${scene}.png` : `${scene}-${width}px.png`;
+      const source = screenshotPath(scene, device, width);
       if (!existsSync("screenshots/" + source)) {
         console.warn(`::warning::Missing screenshot for ${scene} on ${device}`);
         continue;

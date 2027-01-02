@@ -3,41 +3,205 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: app-checks-pr-${{ github.event.number }}
+  cancel-in-progress: true
+
 jobs:
-  check:
-    name: App checks
-    outputs:
-      images: ${{ steps.select.outputs.images }}
-      selected: ${{ steps.select.outputs.selected }}
-      archive_id: ${{ steps.images.outputs.artifact-id }}
+  plan:
+    name: Scope and privacy
     runs-on: ubuntu-latest
-    timeout-minutes: 19
+    timeout-minutes: 3
+    outputs:
+      instructions: ${{ steps.plan.outputs.instructions }}
+      pictures: ${{ steps.plan.outputs.pictures }}
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          package-manager-cache: false
+      - run: node scripts/check-private.mjs --all
+      - run: node --test scripts/ci-plan.test.mjs scripts/pr-screenshots.test.mjs
+      - id: plan
+        run: node scripts/ci-plan.mjs
+
+  validation:
+    name: Types, lint and Worker bundle
+    needs: plan
+    if: needs.plan.outputs.instructions != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: node --test scripts/pr-screenshots.test.mjs
-      - run: npm run check
+      - run: npm run check:types
+      - run: npm run check:lint
+      - run: npm run build:device
       - name: Check the default Worker bundle and legacy device config
         run: |
           cmp wrangler.jsonc wrangler.device.jsonc
           npx --no-install wrangler deploy --dry-run
-      - name: Capture the same examples on the PR base
-        if: ${{ !cancelled() && hashFiles('screenshots/**/*.png') != '' }}
+
+  unit:
+    name: Unit tests
+    needs: plan
+    if: needs.plan.outputs.instructions != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - run: npm run check:unit
+
+  monarch:
+    name: As easy to use as Monarch
+    needs: plan
+    if: needs.plan.outputs.instructions != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - &chromium
+        run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build:static
+      - run: npm run --silent check:monarch | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  browser:
+    name: Browser ${{ matrix.shard }}/4
+    needs: plan
+    if: needs.plan.outputs.instructions != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - *chromium
+      - run: npm run build
+      - name: Run both viewports across balanced test shards
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser.json
+        run: npm run check:browser -- --fully-parallel --workers=2 --shard=${{ matrix.shard }}/4 --reporter=dot,json
+      - name: Report slow files, skips and retries
+        if: ${{ !cancelled() }}
+        run: |
+          if test -f "$RUNNER_TEMP/browser.json"; then
+            node scripts/browser-summary.mjs "$RUNNER_TEMP/browser.json"
+          fi
+      - name: Stage selected examples
+        if: ${{ !cancelled() && needs.plan.outputs.pictures == 'true' }}
+        run: node scripts/stage-screenshots.mjs screenshots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('review-inputs/**/*.png') != '' }}
+        with:
+          name: review-inputs-${{ matrix.shard }}
+          path: review-inputs/
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+      - name: Save failure screenshots separately
+        if: ${{ failure() && hashFiles('test-results/**/test-failed-*.png') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-failures-${{ matrix.shard }}
+          path: test-results/**/test-failed-*.png
+          overwrite: true
+          retention-days: 7
+
+  baseline:
+    name: Before screenshots
+    needs: plan
+    if: needs.plan.outputs.pictures == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - *chromium
+      - name: Capture available examples on the PR base
         timeout-minutes: 4
         continue-on-error: true
         run: node scripts/before-screenshots.mjs
-      - name: Select screenshots from changed files
+      - run: node scripts/stage-screenshots.mjs before-screenshots
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('review-inputs/**/*.png') != ''
+        with:
+          name: review-inputs-base
+          path: review-inputs/
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+
+  # Keep the branch protection name stable and reject unexpected skips or failures.
+  check:
+    name: App checks
+    needs: [plan, validation, unit, monarch, browser, baseline]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.select.outputs.images }}
+      selected: ${{ steps.select.outputs.selected }}
+      archive_id: ${{ steps.images.outputs.artifact-id }}
+    steps:
+      - name: Require every applicable check
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const jobs = JSON.parse(process.env.RESULTS);
+            const { instructions, pictures } = jobs.plan.outputs;
+            for (const [name, job] of Object.entries(jobs)) {
+              const skip = name === "baseline" ? pictures !== "true" : name !== "plan" && instructions === "true";
+              console.log(name, job.result);
+              if (job.result !== (skip ? "skipped" : "success")) process.exitCode = 1;
+            }
+          '
+      - uses: actions/checkout@v7
+        if: ${{ !cancelled() && needs.plan.outputs.pictures == 'true' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() && needs.plan.outputs.pictures == 'true' }}
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() && needs.plan.outputs.pictures == 'true' }}
+        with:
+          pattern: review-inputs-*
+          merge-multiple: true
+      - name: Compare the selected examples
         id: select
         if: ${{ !cancelled() }}
-        run: node scripts/pr-screenshots.mjs
+        env:
+          PICTURES: ${{ needs.plan.outputs.pictures }}
+        run: |
+          if [[ "$PICTURES" == true ]]; then
+            node scripts/pr-screenshots.mjs
+          else
+            echo "selected=0" >> "$GITHUB_OUTPUT"
+          fi
       - name: Save review images
         id: images
         if: ${{ !cancelled() && steps.select.outputs.images != '' }}
@@ -45,44 +209,21 @@ jobs:
         with:
           name: pr-screenshots
           path: pr-screenshots/*.png
+          overwrite: true
           retention-days: 14
           compression-level: 0
-      - name: Save failure screenshots separately
-        if: ${{ failure() && hashFiles('test-results/**/test-failed-*.png') != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: browser-failures
-          path: test-results/**/test-failed-*.png
-          retention-days: 7
       - name: Link screenshots in App checks
         if: ${{ !cancelled() && steps.images.outputs.artifact-url }}
         env:
           LINK: ${{ steps.images.outputs.artifact-url }}
         run: echo "### [Download selected phone and desktop screenshots]($LINK)" >> "$GITHUB_STEP_SUMMARY"
 
-  # Its own job, so a pull request shows it by name, with the comparison on the run's summary page.
-  monarch:
-    name: As easy to use as Monarch
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run build:static
-      - run: npm run --silent check:monarch | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
-
   preview:
     name: Cloudflare preview
-    needs: check
+    needs: [plan, check]
     outputs:
       url: ${{ steps.upload.outputs.url }}
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.instructions != 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -130,8 +271,8 @@ jobs:
 
   review:
     name: PR screenshots
-    needs: [check, preview]
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    needs: [plan, check, preview]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.instructions != 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
