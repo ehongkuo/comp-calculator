@@ -169,8 +169,8 @@ jobs:
             if (ready && ARCHIVE_ID && images.length) {
               const base = context.payload.pull_request.base.sha.slice(0, 7);
               lines.push("", `**Before** uses base \`${base}\`. **After** includes this PR. Both use the same fictional examples.`);
-              const labels = { "1-paired": "Paired browser", "2-matches": "Company matches",
-                "3-filled": "Price filled in", "0-unpaired": "Unpaired browser", "4-setup": "Incomplete pairing" };
+              const labels = { "1-picker": "Stock lookup", "2-matches": "Company matches",
+                "3-filled": "Price filled in" };
               const picture = (name, alt) => {
                 const url = PREVIEW + "/pr-screenshots/" + name;
                 return `[![${alt}](${url})](${url})`;

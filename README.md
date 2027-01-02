@@ -16,7 +16,7 @@ npm run dev                                          # opens the app at the addr
 
 ### Look up a share price
 
-For a public calculator with personal stock lookup and no login, [pair your browser](docs/device-lookup.md).
+On the [live calculator](https://comp-calculator.sidequestapps.workers.dev/), choose **Add stock → Shares → Look up the price**. Search by name or ticker. [How public lookup works](docs/device-lookup.md).
 
 For owner-only access at the existing URL, see [protect the live calculator](docs/live-lookup.md).
 This requires sign-in for the whole site once enabled. The [separate Worker](docs/private-lookup.md) remains
@@ -48,7 +48,7 @@ then run `npm run check`. It runs the steps below in order and stops at the firs
 | Unit tests | `npm run check:unit` |
 | Build | `npm run build` |
 | As easy to use as Monarch Money, on the built site | `npm run check:monarch` |
-| Paired browser build | `npm run build:device` |
+| Production lookup build | `npm run build:device` |
 | Accessibility, layout and screenshots, on the built site | `npm run check:browser` |
 
 The browser tests include hard limits on a first visit. For an optional evaluation with AI visitors, manually invoke
@@ -59,7 +59,7 @@ The browser tests include hard limits on a first visit. For an optional evaluati
 On a same-repository UI pull request, look for the **Screenshots** comment and the **PR screenshots** job
 summary in App checks. The bot updates one comment per PR and leaves the description alone. Select an image
 to enlarge it. **Before** shows the PR base and **After** shows the proposed merge. Both use the same fictional examples,
-including simulated browser pairing for stock lookup. Expand identical views to see the shared image.
+including simulated stock quotes. Expand identical views to see the shared image.
 If a base scenario cannot run, the comment labels that capture unavailable.
 
 [The selector](scripts/pr-screenshots.mjs) matches changed paths to up to four Playwright scenes at 375px and
@@ -77,7 +77,7 @@ available. If the preview fails, use the download link in App checks.
 ## Publish it
 
 The site is live at <https://comp-calculator.sidequestapps.workers.dev>, hosted by Cloudflare. Every merge to `main` goes
-live by itself, a few minutes later. Cloudflare serves `dist-device/` through the [paired Worker](wrangler.jsonc).
+live by itself, a few minutes later. Cloudflare serves `dist-device/` through the [production Worker](wrangler.jsonc).
 
 - **Checks come before the merge.** `main` only takes pull requests that passed "App checks", "As easy to use as Monarch"
   and "No personal data". App and Monarch checks run only on pull requests. Update each branch from `main` and let
@@ -103,7 +103,7 @@ using a Cloudflare token with Workers Scripts Edit permission scoped to the host
 
 ### Production
 
-These defaults keep manual entry public. [Pair your browser](docs/device-lookup.md) to enable personal lookup.
+These defaults enable public lookup and manual entry. Set the [runtime secret](docs/device-lookup.md) in Cloudflare.
 
 | Setting | Value |
 |---|---|
@@ -127,7 +127,7 @@ If the app starts to send, load or save anything new, or the host changes, updat
 | `src/homepage/` | The [home page](src/homepage/README.md): the questions, and what they change |
 | `src/flow/` | The [money flow](src/flow/README.md): the diagram, the bars and their controls |
 | `src/reading/` | [Reading a paystub or offer letter](src/reading/README.md), in the browser |
-| `src/lookup/` | [Looking up a share price](src/lookup/README.md), local or private only |
+| `src/lookup/` | [Looking up a share price](src/lookup/README.md), on the live site and in development |
 | `src/storage/` | [Saved data](src/storage/README.md), and upgrades from older versions |
 | `tests/monarch/` | [What makes Monarch Money easy to use](tests/monarch/principles.mjs), as marks the app is held to |
 | `tests/browser/` | Tests that open the page. Unit tests sit beside the code they test |

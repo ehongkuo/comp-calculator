@@ -1,4 +1,4 @@
-// Public calculator with lookup restricted to one paired browser.
+// Public calculator with public share price lookup.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "comp-calculator",

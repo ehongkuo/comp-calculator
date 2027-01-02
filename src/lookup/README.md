@@ -1,7 +1,7 @@
 # Looking up a share price
 
 Fills in the latest closing share price from a company's name or ticker. It's a trial to see whether that's worth having, from
-[issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It runs locally, on the [private Worker](../../docs/private-lookup.md), or in a [paired browser](../../docs/device-lookup.md).
+[issue 89](https://github.com/ehongkuo/comp-calculator/issues/89). It runs locally, on the [private Worker](../../docs/private-lookup.md), or on the [public calculator](../../docs/device-lookup.md).
 
 | File              | Does                                                                 |
 | ----------------- | -------------------------------------------------------------------- |
@@ -14,7 +14,7 @@ The company is remembered by [`company.ts`](../storage/README.md).
 
 ## Rules
 
-- **No public lookup.** The device Worker checks the approved browser cookie on each lookup. The private
+- **Public lookup.** The production Worker shares a rate limit and price cache across visitors. The optional private
   Worker checks a signed Cloudflare Access token and the owner's email on every request. The static preview
   build excludes lookup entirely.
 - **Keep the key on the server.** The Worker reads a runtime secret. The local Vite plugin reads a local key

@@ -40,14 +40,9 @@ type Props = {
   attempt?: number;
 };
 
-// Only offer recovery to browsers that have already started pairing.
-const needsSetup =
-  import.meta.env.MODE === "device" && document.querySelector("meta[name=lookup-setup]");
-const canLookUp = import.meta.env.MODE !== "device" || document.querySelector("meta[name=paired]");
-const PriceLookup =
-  import.meta.env.PRICE_LOOKUP && canLookUp
-    ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
-    : null;
+const PriceLookup = import.meta.env.PRICE_LOOKUP
+  ? lazy(() => import("../lookup/PriceLookup").then((all) => ({ default: all.PriceLookup })))
+  : null;
 
 /** A group of questions in one column, each with its label above it. */
 export function Questions({ ask, Split, Years, Waits, asking, attempt = 0 }: Props) {
@@ -108,18 +103,7 @@ export function Questions({ ask, Split, Years, Waits, asking, attempt = 0 }: Pro
         }
       />
     );
-    if (!import.meta.env.PRICE_LOOKUP || q.id !== "price") return field;
-    if (!PriceLookup) {
-      if (!needsSetup) return field;
-      return (
-        <Fragment key={q.id}>
-          {field}
-          <a className="home-link" href="/?pair" target="_blank" rel="noreferrer">
-            Check stock lookup setup
-          </a>
-        </Fragment>
-      );
-    }
+    if (!PriceLookup || q.id !== "price") return field;
     return (
       <Fragment key={q.id}>
         {field}
