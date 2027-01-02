@@ -1,6 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import config from "../../vite.config";
+import live from "./live";
 import { COMPANIES, PRICE } from "./server";
 import worker, { type Bindings } from "./worker";
 
@@ -62,6 +63,29 @@ test("only the private build includes the UI, without starting the dev plugin", 
   expect(result.build?.outDir).toBe("dist-private");
   expect(JSON.stringify(result.plugins)).not.toContain("price-lookup");
   expect(config({ command: "build", mode: "production" }).build?.outDir).toBe("dist");
+});
+
+test("the live root requires the owner and previews cannot serve the private app", async () => {
+  const root = "https://comp-calculator.sidequestapps.workers.dev";
+  const preview = "https://example-comp-calculator.sidequestapps.workers.dev";
+  const headers = { "Cf-Access-Jwt-Assertion": owner };
+  for (const path of ["/", "/assets/app.js", COMPANIES, PRICE]) {
+    expect((await live.fetch(new Request(root + path), env)).status).toBe(403);
+    expect((await live.fetch(new Request(preview + path, { headers }), env)).status).toBe(404);
+  }
+  expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+
+  const page = await live.fetch(new Request(root, { headers }), env);
+  expect(await page.text()).toBe("private page");
+  provider.mockResolvedValueOnce(Response.json({ data: [] }));
+  const req = new Request(root + COMPANIES, {
+    method: "POST",
+    headers: { ...headers, Origin: root, "Content-Type": "application/json" },
+    body: JSON.stringify(search),
+  });
+  expect(await (await live.fetch(req, env)).json()).toEqual({ companies: [] });
+  expect(provider).toHaveBeenCalledTimes(1);
 });
 
 test("an email header alone, forged tokens and other identities cannot reach assets or prices", async () => {

@@ -1,0 +1,16 @@
+// Opt-in production configuration for the existing workers.dev URL.
+// Enable Cloudflare Access for the entire hostname before switching builds.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "comp-calculator",
+  "main": "src/lookup/live.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "./dist-private",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}
