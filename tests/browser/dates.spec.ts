@@ -4,6 +4,7 @@ import { calculatePay, cashFlow } from "../../src/math/compensation";
 import { fromPay, fromPayTaxYear } from "../../src/math/fromPay";
 import { monthsInto } from "../../src/math/places";
 import type { PayRecord } from "../../src/model/pay";
+import { begin } from "./begin";
 import { choose, openCell } from "./cells";
 
 // Start dates, moves and pay from an earlier job, entered the way a person would. Every number is made up.
@@ -37,8 +38,7 @@ const offer = async (page: Page, name: string) => {
 };
 const enterJob = async (page: Page, state = "CA", rate?: string) => {
   await page.goto("/");
-  await field(page, "Yearly salary").fill("180000");
-  await field(page, "State you work in").selectOption(state);
+  await begin(page, "180000", state);
   if (rate) await field(page, "Your state income tax rate").fill(rate);
   await button(page, "Add stock").click();
   await field(page, "Stock grant, total over 4 years").fill("200000");
@@ -515,8 +515,7 @@ test("questions about dates that can't load say so, and trying again opens them"
   const QUESTIONS = /\/editors-[^/]*\.js$/;
   await page.route(QUESTIONS, (route) => route.abort());
   await page.goto("/");
-  await field(page, "Yearly salary").fill("180000");
-  await field(page, "State you work in").selectOption("CA");
+  await begin(page, "180000", "CA");
   await offer(page, "Start date");
   await expect(page.getByRole("heading", { name: "That didn’t load" })).toBeInViewport();
   await expect(field(page, "Date this job starts")).toHaveCount(0);

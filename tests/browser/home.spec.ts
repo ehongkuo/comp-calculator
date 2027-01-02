@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin, salaryQuestion, stateQuestion } from "./begin";
 import { choose, openCell } from "./cells";
 
 // The home page, used the way a person would. Every number is made up.
@@ -14,7 +15,6 @@ const more = (page: Page) => page.locator("[data-more]");
 const doneButton = (page: Page) =>
   page.locator(".editor").getByRole("button", { name: /^(Done with |Close$)/ });
 const editor = (page: Page) => page.locator(".editor");
-const sample = (page: Page) => page.getByRole("heading", { name: /^Sample: a \$180,000 job/ });
 const title = (page: Page) =>
   page.getByRole("heading", { name: /you’d keep \$\d+ of your next \$1,000$/i });
 const total = (page: Page, name: string) => page.locator(".flow-totals > div", { hasText: name });
@@ -28,8 +28,7 @@ const picture = (page: Page, name: string, fullPage = false) =>
 
 const start = async (page: Page, salary = "150000", state = "CA") => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill(salary);
-  await page.getByLabel("State you work in").selectOption(state);
+  await begin(page, salary, state);
 };
 /** The button that adds a kind of pay: one of those on screen, or one behind "More". */
 const offer = async (page: Page, name: string) => {
@@ -115,31 +114,28 @@ test("from arriving to a full job in 10 interactions, counting every tap", async
     await action;
   };
   await page.goto("/");
-  await expect(sample(page)).toBeVisible();
-  // The sample's picture is on the first screen, not below it.
-  const top = (await part(page, "Take-home cash").boundingBox())?.y ?? Number.NaN;
-  expect(top).toBeLessThan((page.viewportSize()?.height ?? 0) - 100);
+  await expect(salaryQuestion(page)).toBeFocused();
+  await expect(page.locator(".money-flow")).toHaveCount(0);
   await picture(page, "1-arriving");
   await expectSound(page);
 
-  // The sample goes all at once, and none of it is kept.
-  await did(page.getByLabel("Yearly salary").fill("150000"));
-  await expect(title(page)).toContainText("Before state tax, you’d keep");
-  await expect(total(page, "Taxes")).toContainText("no state tax yet");
-  await openCell(page, "taxes");
-  await expect(part(page, "State income tax")).toHaveCount(0);
+  // Going on is part of filling it in, as DESIGN.md counts them.
+  await did(salaryQuestion(page).fill("150k"));
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".money-flow")).toHaveCount(0);
   await expectSound(page);
-  await did(page.getByLabel("State you work in").selectOption("CA"));
+  await did(page.getByRole("option", { name: "California" }).click());
   await expect(title(page)).toHaveText(/^You’d keep/);
-  await expect(total(page, "Taxes")).not.toContainText("no state tax yet");
+  // The picture is on the first screen, not below it.
+  const top = (await part(page, "Take-home cash").boundingBox())?.y ?? Number.NaN;
+  expect(top).toBeLessThan((page.viewportSize()?.height ?? 0) - 100);
+  await openCell(page, "taxes");
   await expect(part(page, "State income tax")).toBeVisible();
-  await expect(sample(page)).toHaveCount(0);
   await expect(part(page, "Salary")).toContainText("$12,500");
   for (const gone of ["Bonus", "Stock vesting", "401(k)"])
     await expect(part(page, gone)).toHaveCount(0);
   const { jobs, person } = await saved(page);
   expect(jobs).toHaveLength(1);
-  expect(jobs[0].id).not.toBe("sample");
   expect(jobs[0].pay.map((p: { kind: string }) => p.kind)).toEqual(["salary"]);
   expect(person.choices.percent401k).toEqual({ value: 0, source: "assumed" });
   await picture(page, "2-two-answers");
@@ -171,7 +167,6 @@ test("from arriving to a full job in 10 interactions, counting every tap", async
 
   await page.reload();
   await expect(part(page, "Stock vesting")).toContainText("$1,000");
-  await expect(sample(page)).toHaveCount(0);
   await expect(page.locator(".answers")).toContainText("$240,000");
   await expect(page.locator(".answers")).toContainText("12%");
 });
@@ -181,7 +176,7 @@ test("after finishing a section, the next kinds of pay are there without another
 }) => {
   await start(page);
   const next = page.getByRole("region", { name: "What to look at next" });
-  await expect(next.getByRole("button")).toHaveText(["Add stock", "Add something else"]);
+  await expect(next.getByRole("button")).toHaveText(["Add stock", "Bonus", "401(k)", "More"]);
   await button(page, "Add stock").click();
   await page.getByLabel(STOCK, { exact: true }).fill("200000");
   await button(page, "Done with stock").click();
@@ -209,22 +204,6 @@ test("after finishing a section, the next kinds of pay are there without another
   await expectSound(page);
   await add(page, "Bonus", "Yearly bonus", "10");
   await expect(next.getByRole("button")).toHaveText(["Try 30% lower", "401(k)", "Sign-on", "More"]);
-});
-
-test("a state chosen first waits for the salary", async ({ page }) => {
-  await page.goto("/");
-  await page.getByLabel("State you work in").selectOption("TX");
-  await expect(sample(page)).toBeVisible();
-  const salary = page.getByLabel("Yearly salary");
-  await salary.pressSequentially("840");
-  await expect(sample(page), "a half-typed salary").toBeVisible();
-  await salary.fill("");
-  await salary.pressSequentially("84000");
-  await expect(title(page)).toBeVisible();
-  await expect(salary).toBeFocused();
-  await expect(salary).toHaveValue("84000");
-  await salary.blur();
-  await expect(salary).toHaveValue("84,000");
 });
 
 test.describe("changing answers", () => {
@@ -346,19 +325,17 @@ test.describe("changing answers", () => {
     await expect(part(page, "Stock vesting")).toContainText("$7,500");
   });
 
-  test("clearing brings the sample back, and nothing stays saved", async ({ page }) => {
+  test("clearing brings the first question back, and nothing stays saved", async ({ page }) => {
     await button(page, "Clear my data").click();
     await expect(page.getByText("Clear everything you entered?")).toBeFocused();
     await picture(page, "clearing", true);
     await expectSound(page);
     await button(page, "Yes, clear it").click();
-    await expect(sample(page)).toBeVisible();
     await expect(page.getByText("Your data is cleared.")).toBeFocused();
-    await expect(page.getByLabel("Yearly salary")).toHaveValue("");
-    await expect(page.getByLabel("State you work in")).toHaveValue("");
+    await expect(salaryQuestion(page)).toHaveValue("");
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
     await page.reload();
-    await expect(sample(page)).toBeVisible();
+    await expect(salaryQuestion(page)).toBeVisible();
   });
 });
 
@@ -373,7 +350,11 @@ test("the whole path works by keyboard", async ({ page }) => {
         const boxes = [e, e.parentElement, e.nextElementSibling].filter((b) => b != null);
         return [
           e.getAttribute("aria-label") ?? labels[0]?.textContent ?? e.textContent,
-          boxes.some((b) => getComputedStyle(b).outlineStyle === "solid"),
+          // Past the end of the page, Tab starts over from nowhere.
+          e === document.body ||
+            boxes.some((b) => getComputedStyle(b).outlineStyle === "solid") ||
+            // The line under an opening answer shows it instead (opening.spec.ts).
+            e.matches(".opening-line input"),
         ] as const;
       });
       expect(ring, `focus shows on ${text}`).toBe(true);
@@ -382,12 +363,14 @@ test("the whole path works by keyboard", async ({ page }) => {
     throw new Error(`Tab never reached ${name}`);
   };
   // The page draws itself just after it loads, and Tab has nowhere to go until then.
-  await expect(page.getByLabel("Yearly salary")).toBeVisible();
-  await tabTo("Yearly salary");
+  await expect(salaryQuestion(page)).toBeFocused();
   await page.keyboard.type("150k");
-  await tabTo("State you work in");
-  await page.keyboard.type("Cali");
-  await expect(title(page)).toBeVisible();
+  await tabTo("Continue");
+  await page.keyboard.press("Enter");
+  await expect(stateQuestion(page)).toBeFocused();
+  await page.keyboard.type("cali");
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toBeFocused();
   await tabTo("Add stock");
   await page.keyboard.press("Enter");
   // The questions load once the page is idle, which can come after this on a slow computer.
@@ -462,17 +445,6 @@ test.describe("hard cases", () => {
     await expectSound(page);
   });
 
-  test("no salary", async ({ page }) => {
-    await page.goto("/");
-    await page.getByLabel("State you work in").selectOption("CA");
-    await page.getByLabel("Yearly salary").fill("0");
-    await page.getByLabel("Yearly salary").blur();
-    await expect(page.getByText("Enter a yearly salary above $0.")).toBeVisible();
-    await expect(sample(page)).toBeVisible();
-    await picture(page, "hard-no-salary");
-    await expectSound(page);
-  });
-
   test("a state without rules asks for a rate, and leaves its tax out until then", async ({
     page,
   }) => {
@@ -480,7 +452,6 @@ test.describe("hard cases", () => {
     await expect(title(page)).toContainText("Before state tax, you’d keep");
     await expect(page.getByText("Enter Oregon’s rate to add its tax.")).toBeVisible();
     await expect(total(page, "Taxes")).toContainText("no state tax yet");
-    await expect(sample(page)).toHaveCount(0);
     await openCell(page, "taxes");
     await expect(part(page, "State income tax")).toHaveCount(0);
     await picture(page, "hard-state-needs-rate");
@@ -606,10 +577,9 @@ test("the picture keeps up with typing", async ({ page }) => {
   expect(slowest).toBeLessThan(100);
 });
 
-test("motion ends on the right numbers, and never mixes in the sample", async ({ page }) => {
+test("motion ends on the right numbers, and never shows others on the way", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  await page.getByLabel("State you work in").selectOption("CA");
   await page.evaluate(() => {
     const seen = new Set<string>();
     Object.assign(window, { seen });
@@ -618,7 +588,7 @@ test("motion ends on the right numbers, and never mixes in the sample", async ({
       if (salary) seen.add(salary);
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
-  await page.getByLabel("Yearly salary").fill("150000");
+  await begin(page);
   await expect(title(page)).toBeVisible();
   await page.waitForTimeout(400);
   const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);

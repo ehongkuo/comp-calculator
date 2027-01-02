@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { begin, salaryQuestion, stateQuestion } from "./begin";
 import { build, grid, letter, pdf, stream } from "./makePdf";
 
 // Reading a paystub or an offer letter. Every person, company and amount is invented, and every file is made here.
@@ -333,9 +334,6 @@ test("a letter that fills in more than six answers shows them all, or says how m
   await button(page, "Add 7 values").click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(result(page)).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Yearly salary" })).toHaveValue("120,000");
-  // The first result keeps the salary and state open. The list is there from the next visit.
-  await page.reload();
   const rows = page.locator(".answers li");
   const more = page.getByRole("button", { name: /^Show \d+ more$/ });
   if ((page.viewportSize()?.width ?? 0) > 1000) {
@@ -357,35 +355,33 @@ test("a letter that fills in more than six answers shows them all, or says how m
   await picture(page, "9-full-all");
 });
 
-test("a document with no state shows a result before state tax, and asks for the state", async ({
+test("a document with no state leads to that question, then shows everything it said", async ({
   page,
 }) => {
   await page.goto("/");
   await paste(page, "Base salary: $170,000\nTarget bonus: 10%", "Yearly salary", "Yearly bonus");
-  await expect(result(page)).toHaveText(/^Before state tax/);
-  await expect(page.getByRole("textbox", { name: "Yearly salary" })).toHaveValue("170,000");
-  const state = page.getByLabel("State you work in");
-  await expect(state).toBeInViewport();
-  await expect(state).toHaveValue("");
-  await expect(next(page).getByRole("heading")).toHaveCount(0);
+  await expect(stateQuestion(page)).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "$170,000 a year. Change your salary" }),
+  ).toBeVisible();
   await picture(page, "6-no-state");
-  await state.selectOption("CA");
+  await page.getByRole("option", { name: "California" }).click();
   await expect(result(page)).toHaveText(/^You’d keep/);
-  await expect(next(page).getByRole("heading")).toHaveText("What happens when stock arrives?");
+  await expect(page.locator(".answers")).toContainText("10%");
 });
 
-test("a document with no salary keeps the sample, with what it did say filled in", async ({
+test("a document with no salary leads to that question, and keeps the state it gave", async ({
   page,
 }) => {
   await page.goto("/");
   await paste(page, "Location: Austin, TX", "State you work in");
-  await expect(page.getByRole("heading", { name: /^Sample: / })).toBeInViewport();
-  await expect(page.getByLabel("State you work in")).toHaveValue("TX");
   // They're told what's missing, and put where they can add it.
   await expect(page.getByText("Added 1 value to your pay. Enter your salary")).toBeAttached();
-  await expect(page.getByLabel("Yearly salary")).toBeFocused();
-  await page.getByLabel("Yearly salary").fill("150000");
+  await expect(salaryQuestion(page)).toBeFocused();
+  await page.keyboard.type("150");
+  await page.keyboard.press("Enter");
   await expect(result(page)).toHaveText(/^You’d keep/);
+  await expect(page.locator(".answers")).toContainText("Texas");
 });
 
 test("when nothing is sure enough, it says why and leads to typing it in", async ({ page }) => {
@@ -398,8 +394,8 @@ test("when nothing is sure enough, it says why and leads to typing it in", async
   await picture(page, "7-type-it");
   await button(page, "Type it in").click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByLabel("Yearly salary")).toBeFocused();
-  await expect(page.getByLabel("Yearly salary")).toBeInViewport();
+  await expect(salaryQuestion(page)).toBeFocused();
+  await expect(salaryQuestion(page)).toBeInViewport();
 });
 
 test("a letter full of numbers is read at once", async ({ page }) => {
@@ -436,8 +432,7 @@ test("reading that never ends is stopped, and the page keeps working", async ({ 
 
 test("adding from a document puts the headline back to all their pay", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   const before = await result(page).textContent();
   await paste(page, "RSUs: $90,000\nThe RSUs vest over four years.", "Stock grant");
   await button(page, "Try 30% lower").click();
@@ -682,8 +677,7 @@ test("asks for the years and then a price when the grant is in shares", async ({
 
 test("pasted text works by keyboard, and says what it would replace", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
   const before = await saved(page);
   await button(page, WAY_IN).focus();
   await page.keyboard.press("Enter");
@@ -808,14 +802,14 @@ const MOST_SCRIPT_KB = 400;
 /** Everything fetched once the page is idle, together: the questions, their dates, the explanations and the months. */
 const MOST_LATER_KB = 40;
 
-test("the way in is there before and after a result, and never on the first screen", async ({
-  page,
-}) => {
+test("the way in is on both opening questions, and below a result", async ({ page }) => {
   await page.goto("/");
-  await expect(button(page, WAY_IN)).toBeVisible();
-  await expect(button(page, WAY_IN)).not.toBeInViewport();
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await expect(button(page, WAY_IN)).toBeInViewport({ ratio: 1 });
+  await salaryQuestion(page).fill("150000");
+  await page.keyboard.press("Enter");
+  await expect(stateQuestion(page)).toBeVisible();
+  await expect(button(page, WAY_IN)).toBeInViewport({ ratio: 1 });
+  await page.getByRole("option", { name: "California" }).click();
   await expect(button(page, WAY_IN)).toBeVisible();
   await expect(button(page, WAY_IN)).not.toBeInViewport();
 });

@@ -84,8 +84,10 @@ export async function measure(page, story, url = "/", change = undefined) {
         .fill(fields[i + 1]);
     await page.getByRole("button", { name: /^Done with / }).click();
   };
-  await page.getByLabel("Yearly salary").fill(story.salary);
-  await page.getByLabel("State you work in").selectOption(story.state);
+  await page.getByLabel("What’s your yearly base salary?").fill(story.salary);
+  await page.keyboard.press("Enter");
+  await page.getByLabel("What state do you work in?").fill(story.state);
+  await page.keyboard.press("Enter");
   if (story.rate) await page.getByLabel("Your state income tax rate").fill(story.rate);
   for (const [piece, ...fields] of story.adds) await add(piece, ...fields);
   await page.evaluate(() => document.fonts.ready);

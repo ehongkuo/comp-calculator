@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin } from "./begin";
 
 // What loads after the first screen, on the built site: when, and what happens when it can't. Every number is made up.
 
@@ -14,8 +15,7 @@ const failed = (page: Page) => page.getByRole("heading", { name: "That didn’t 
 const LATER = /\/(editors|explain|monthView)-[^/]*\.js$/;
 
 const answer = async (page: Page) => {
-  await page.getByLabel("Yearly salary").fill("150000");
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page);
 };
 
 const enter = async (page: Page) => {
@@ -320,10 +320,11 @@ test("questions that arrive late don't take focus from what they've moved on to"
   await expect(elsewhere).toBeFocused();
 });
 
-test("the sample explains a part once it's tapped", async ({ page }) => {
+test("a cell on phones explains what's in it once it's tapped", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 600, "Wider screens have no cells");
   const said = page.locator(".money-flow").getByText("Paid in cash through the year.").first();
   await page.route(LATER, (route) => route.abort());
-  await page.goto("/");
+  await enter(page);
   await part(page, "salary").click();
   const sorry = page.locator(".money-flow").getByText("That didn’t load.").first();
   await expect(sorry).toBeVisible();
@@ -334,7 +335,8 @@ test("the sample explains a part once it's tapped", async ({ page }) => {
   await expect(sorry).toHaveCount(0);
 });
 
-test("the sample says so while an explanation is on its way", async ({ page }) => {
+test("a cell says so while an explanation is on its way", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 600, "Wider screens have no cells");
   let release = () => {};
   const held = new Promise<void>((go) => {
     release = go;
@@ -343,7 +345,7 @@ test("the sample says so while an explanation is on its way", async ({ page }) =
     await held;
     await route.continue();
   });
-  await page.goto("/");
+  await enter(page);
   await part(page, "salary").click();
   const flow = page.locator(".money-flow");
   await expect(flow.getByText("One moment…").first()).toBeVisible();

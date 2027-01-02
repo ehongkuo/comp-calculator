@@ -2,3 +2,4 @@
 // import from here or from questions.ts, dates.ts and Split.tsx only in files that load with it.
 export { DatesEditor } from "./DatesEditor";
 export { Editor } from "./Editor";
+export { MovesAfter } from "./MovesAfter";

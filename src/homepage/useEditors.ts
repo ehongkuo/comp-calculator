@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadExplain } from "../flow/useExplain";
+import { loadMonthView } from "../flow/useMonthView";
 import { whenIdle } from "../whenIdle";
 
 type Editors = typeof import("./editors");
@@ -15,6 +16,8 @@ export function useEditors(isOpen: boolean) {
   const [hasFailed, setFailed] = useState(false);
   const load = useCallback(async () => {
     setFailed(false);
+    // Opening it tries again.
+    loadMonthView().catch(() => {});
     try {
       const [loaded] = await Promise.all([import("./editors"), loadExplain()]);
       ready = loaded;

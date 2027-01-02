@@ -1,7 +1,7 @@
 import type { Job, Person, Step, Value } from "../model/pay";
-import { emptyRecord, SAMPLE_JOB_ID } from "../model/start";
+import { emptyRecord } from "../model/start";
 
-// A made-up job to look at before someone enters their own. It's never saved: storage refuses this id.
+// A made-up job with every main kind of pay, for the tests. Visitors never see it.
 
 const set = <T>(value: T): Value<T> => ({ value, source: "typed" });
 const { person } = emptyRecord();
@@ -11,7 +11,7 @@ const overFourYears: Step[] = [40, 30, 20, 10].flatMap((percent, year) =>
   [3, 6, 9, 12].map((month) => ({ monthsAfterStart: 12 * year + month, percent: percent / 4 })),
 );
 
-export const samplePerson: Person = {
+export const madeUpPerson: Person = {
   ...person,
   filing: set("single"),
   age: set(30),
@@ -23,8 +23,8 @@ export const samplePerson: Person = {
   },
 };
 
-export const sampleJob: Job = {
-  id: SAMPLE_JOB_ID,
+export const madeUpJob: Job = {
+  id: "job",
   type: set("offer"),
   start: null,
   places: [
@@ -43,10 +43,10 @@ export const sampleJob: Job = {
   ],
   sharePrice: set(50),
   pay: [
-    { kind: "salary", id: "sample-salary", yearly: set(180000), start: null },
+    { kind: "salary", id: "salary", yearly: set(180000), start: null },
     {
       kind: "bonus",
-      id: "sample-bonus",
+      id: "bonus",
       amount: set({ unit: "percent", amount: 10 }),
       paidInMonth: null,
     },
@@ -54,7 +54,7 @@ export const sampleJob: Job = {
       kind: "stockGrant",
       everyMonths: null,
       cliffMonths: null,
-      id: "sample-grant",
+      id: "grant",
       total: set({ unit: "dollars", amount: 200000 }),
       grantPrice: set(50),
       start: null,

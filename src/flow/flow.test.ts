@@ -29,8 +29,8 @@ import {
   yearCount,
 } from "./flow";
 import { layout } from "./layout";
+import { madeUpJob, madeUpPerson } from "./madeUpJob";
 import { atTaxTime, toMonths } from "./months";
-import { sampleJob, samplePerson } from "./sample";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -875,9 +875,9 @@ test("parts never overlap, however small", () => {
   }
 });
 
-test("the sample is worth showing: four years, every main part, no guesses", () => {
-  const result = flowYears(samplePerson, sampleJob);
-  if (!result.ok) throw new Error("the sample has a problem");
+test("the made-up job has four years and every main part", () => {
+  const result = flowYears(madeUpPerson, madeUpJob);
+  if (!result.ok) throw new Error("the made-up job has a problem");
   expect(result.years).toHaveLength(4);
   const parts = result.years[0]?.flow.parts;
   expect(Math.round(parts?.salary ?? 0)).toBe(180000);

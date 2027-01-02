@@ -8,10 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
 import { fillsSoFar } from "../lookup/fills";
-import type { Answers, Form } from "./answers";
-import { NO_NEXT_MATCH } from "./matchAndPlan";
+import type { Answers } from "./answers";
 import type { SplitProps } from "./Split";
 import {
   type ChoiceQuestion,
@@ -25,16 +23,18 @@ import {
   showIn,
 } from "./typed";
 import type { Asking } from "./useAnswers";
+import type { WaitsProps } from "./Waits";
 import type { YearsProps } from "./Years";
 
 type Props = {
-  form: Form | "basics";
   /** What the group asks right now. `opened` is the answers when it opened. */
   ask: (answers: Answers, saved: Answers, opened: Answers) => Question[];
   /** Asks for each year's percent. Only the groups that load later need it. */
   Split?: ComponentType<SplitProps>;
   /** Asks for a number of years inside a label. Loads later too. */
   Years?: ComponentType<YearsProps>;
+  /** Stands in for a question waiting its turn. Loads later too. */
+  Waits?: ComponentType<WaitsProps>;
   asking: Asking;
   /** Goes up each time they press Done, which shows what still needs fixing. */
   attempt?: number;
@@ -46,25 +46,17 @@ const PriceLookup = import.meta.env.PRICE_LOOKUP
   : null;
 
 /** A group of questions in one column, each with its label above it. */
-export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Props) {
+export function Questions({ ask, Split, Years, Waits, asking, attempt = 0 }: Props) {
   const { answers, saved, change } = asking;
   const [opened] = useState(saved);
   const questions = ask(answers, saved, opened);
   const [turn, setTurn] = useState<Question["id"] | null>(null);
   const turns = questions.filter((q) => q.kind === "choice" && q.turn);
   const waiting = turns.filter((q, i) => (turn ? q.id !== turn : i > 0));
-  const fields = questions.map((q) => {
+  return questions.map((q) => {
     if (q.kind === "state")
-      return (
-        <StateField
-          key={q.id}
-          q={q}
-          value={answers[q.id]}
-          isNext={form === "basics" && saved.salary != null}
-          onChange={change}
-        />
-      );
-    if (q.kind === "choice" && waiting.includes(q))
+      return <StateField key={q.id} q={q} value={answers[q.id]} onChange={change} />;
+    if (q.kind === "choice" && Waits && waiting.includes(q))
       return <Waits key={q.id} q={q} value={answers[q.id]} onAsk={() => setTurn(q.id)} />;
     if (q.kind === "choice")
       return (
@@ -122,69 +114,6 @@ export function Questions({ form, ask, Split, Years, asking, attempt = 0 }: Prop
       </Fragment>
     );
   });
-  return form === "match" ? (
-    <>
-      {fields}
-      <SecondStep isOpen={answers.isNextMatchOpen} onChange={change} />
-    </>
-  ) : (
-    fields
-  );
-}
-
-/** A question waiting its turn: what it's set to, and a button that asks it in place of the other. */
-function Waits(props: { q: ChoiceQuestion; value: string | null; onAsk: () => void }) {
-  const { q, value, onAsk } = props;
-  const field = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const chosen = value != null && q.options.find((o) => o.value === value)?.name;
-  return (
-    <div className="field-waits" ref={field}>
-      <button
-        type="button"
-        className="home-link"
-        aria-describedby={id}
-        onClick={() => {
-          const before = field.current?.previousElementSibling;
-          const after = field.current?.nextElementSibling;
-          flushSync(onAsk);
-          // The button is gone, so go to the question that took its place.
-          const asked = before?.isConnected
-            ? before.nextElementSibling
-            : after?.previousElementSibling;
-          asked?.querySelector<HTMLInputElement>(":checked")?.focus();
-        }}
-      >
-        {q.turn}
-      </button>
-      <p className="field-hint" id={id}>
-        {chosen || q.hint}
-      </p>
-    </div>
-  );
-}
-
-/** Some matches change after the first few percent. The questions about that wait until they're asked for. */
-function SecondStep(props: { isOpen: boolean; onChange: Asking["change"] }) {
-  const { isOpen, onChange } = props;
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    <button
-      ref={button}
-      type="button"
-      className="home-link field-more"
-      onClick={() => {
-        flushSync(() => onChange(isOpen ? NO_NEXT_MATCH : { isNextMatchOpen: true }));
-        // The new questions are above the button, so go to the first of them.
-        if (!isOpen)
-          button.current?.parentElement
-            ?.querySelectorAll<HTMLInputElement>('input[type="text"]')[2]
-            ?.focus();
-      }}
-    >
-      {isOpen ? "Remove second step" : "Add a second step"}
-    </button>
-  );
 }
 
 export function Field(props: {
@@ -193,12 +122,11 @@ export function Field(props: {
   /** Stands in for the label when there's more to it than words. */
   above?: ReactNode;
   bad?: boolean;
-  isNext?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="field" data-next={props.isNext || undefined}>
+    <div className="field">
       {props.above ?? <label htmlFor={props.id}>{props.label}</label>}
       <div className="field-box" data-bad={props.bad || undefined}>
         {props.children}
@@ -232,14 +160,13 @@ function NumberField(props: {
   above?: ((id: string) => ReactNode) | undefined;
 }) {
   const { q, value, attempt } = props;
-  const { change, start, erase, undo } = props.asking;
+  const { change, start, undo } = props.asking;
   const id = useId();
   /** What they're typing. Null once it's saved, so the field shows the answer itself. */
   const [typed, setTyped] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
   const [seen, setSeen] = useState(attempt);
   const isTyping = useRef(false);
-  const isErasing = useRef(false);
   if (seen !== attempt) {
     setSeen(attempt);
     setLeft(true);
@@ -261,7 +188,6 @@ function NumberField(props: {
   };
   const finish = () => {
     isTyping.current = false;
-    isErasing.current = false;
     if (typed == null || error) return;
     save(typed, true);
     setTyped(null);
@@ -305,9 +231,6 @@ function NumberField(props: {
         onChange={(e) => {
           if (!isTyping.current) start();
           isTyping.current = true;
-          const isShorter = e.target.value.length < text.length;
-          if (isShorter && !isErasing.current) erase(q.id);
-          isErasing.current = isShorter;
           setTyped(e.target.value);
           setLeft(false);
           save(e.target.value, false);
@@ -402,21 +325,13 @@ export function ChoiceField(props: {
   );
 }
 
-function StateField(props: {
-  q: StateQuestion;
-  value: string | null;
-  /** There's a salary, so this is what to answer next. */
-  isNext: boolean;
-  onChange: Asking["change"];
-}) {
+function StateField(props: { q: StateQuestion; value: string | null; onChange: Asking["change"] }) {
   const id = useId();
-  const isNext = props.isNext && !props.value;
-  const hint = isNext ? "Next: see what your state takes." : props.q.hint;
+  const { hint } = props.q;
   return (
     <Field
       id={id}
       label={props.q.label}
-      isNext={isNext}
       below={
         hint && (
           <p className="field-hint" id={`${id}-hint`}>

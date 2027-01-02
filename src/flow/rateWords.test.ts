@@ -4,8 +4,8 @@ import { sourcesFor } from "../math/officialSources";
 import type { Job, Person, Place, Value } from "../model/pay";
 import { emptyRecord } from "../model/start";
 import { flowYears, type Year } from "./flow";
+import { madeUpJob, madeUpPerson } from "./madeUpJob";
 import { billText, billTitle, lineText } from "./rateWords";
-import { sampleJob, samplePerson } from "./sample";
 
 // Every number here is made up.
 const typed = <T>(value: T): Value<T> => ({ value, source: "typed" });
@@ -82,7 +82,7 @@ test("the rates add up to the taxes in the flow, in every year around a move", (
 });
 
 test("says what each rate applies to, and when figures aren't final", () => {
-  const [year] = yearsOf(samplePerson, sampleJob) as [Year];
+  const [year] = yearsOf(madeUpPerson, madeUpJob) as [Year];
   const [federal] = said(year, "federal");
   // $180,000, 10% bonus and $80,000 of stock, less 10% of salary into a 401(k).
   expect(federal?.[0]).toBe("Federal income tax");

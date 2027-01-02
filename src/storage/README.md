@@ -14,7 +14,6 @@ The only code that reads or writes the browser's storage. It keeps one record, s
 ## Rules
 
 - **Only inputs are saved.** Calculate results from the record each time.
-- **The sample stays out.** Give it the id `SAMPLE_JOB_ID` and keep it in its own code. Saving it is an error.
 - **Never overwrite what we can't read.** Damaged data, or data from a newer version, stays as it is until the person
   clears it. `problem` says why saving is off.
 - **A clear can be undone only if the screen asked for that,** and says how much can be entered before it can't. The copy is

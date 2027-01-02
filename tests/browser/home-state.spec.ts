@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin } from "./begin";
 import { choose } from "./cells";
 
 // Living in one state and working in another, the way a person would say so. Every number is made up.
@@ -22,8 +23,7 @@ const picture = (page: Page, name: string, fullPage = false) =>
   });
 const start = async (page: Page, state: string) => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill("180000");
-  await page.getByLabel("State you work in").selectOption(state);
+  await begin(page, "180000", state);
 };
 const expectAccessible = async (page: Page) =>
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

@@ -56,7 +56,6 @@ const say = (id: PartId, year: Year, who = person) =>
     shown: amounts(year.flow, "month"),
     period: "month",
     person: who,
-    whose: "your",
   });
 const assumedIn = (year: Year, what: Job, who = person) =>
   guesses(who, what, year)

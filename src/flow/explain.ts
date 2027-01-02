@@ -65,7 +65,7 @@ function payrollText({ payrollStates }: Year): string {
  * amount is already in sight, and leaves out the first. */
 export function explain(
   id: PartId,
-  { job, year, shown, period, person, whose }: Explained,
+  { job, year, shown, period, person }: Explained,
   isShort = false,
 ): string {
   const { flow, places, taxYear } = year;
@@ -134,7 +134,7 @@ export function explain(
       why[tax] = "What the employer takes out, which can be more or less than the tax due.";
   if (isShort) return why[id];
   const part = share(id, flow);
-  const ofPay = part ? `, ${part} of ${whose} ${pool(flow)}` : "";
+  const ofPay = part ? `, ${part} of your ${pool(flow)}` : "";
   return `${amount(shown[id], period)} ${per(period)}${ofPay}. ${why[id]}`;
 }
 export type Explained = {
@@ -143,5 +143,4 @@ export type Explained = {
   shown: Amounts;
   period: Period;
   person: Person;
-  whose: "your" | "this";
 };

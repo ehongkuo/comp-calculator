@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { begin } from "./begin";
 
 // The year month by month, on the built site. Every number is made up.
 
@@ -15,8 +16,7 @@ const dollars = (text = "") => Number(text.replace(/[^\d]/g, "")) * (text.includ
 
 const enter = async (page: Page, salary = "180000") => {
   await page.goto("/");
-  await page.getByLabel("Yearly salary").fill(salary);
-  await page.getByLabel("State you work in").selectOption("CA");
+  await begin(page, salary, "CA");
 };
 const add = async (page: Page, id: string, label: string, value: string) => {
   const offered = page.locator(`[data-add="${id}"]`).first();
