@@ -8,7 +8,12 @@ const lookupUrl = "http://127.0.0.1:4320";
 export default defineConfig({
   testDir: "tests/browser",
   forbidOnly: true,
-  use: { baseURL: url, browserName: "chromium", reducedMotion: "reduce" },
+  use: {
+    baseURL: url,
+    browserName: "chromium",
+    reducedMotion: "reduce",
+    screenshot: "only-on-failure",
+  },
   projects: [
     { name: "phone", use: { viewport: { width: 375, height: 812 } } },
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },

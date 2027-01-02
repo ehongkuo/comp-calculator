@@ -1,6 +1,5 @@
 name: Cloudflare
 on:
-  pull_request:
   push:
     branches: [main]
 
@@ -8,48 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  preview:
-    name: Cloudflare preview
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency:
-      group: cloudflare-preview-${{ github.event.number }}
-      cancel-in-progress: true
-    environment:
-      name: preview-${{ github.event.number }}
-      url: ${{ steps.upload.outputs.url }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check:private
-      - run: npm run build
-      - name: Upload preview version
-        id: upload
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/version.jsonl
-        run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
-            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository Actions settings. See Publish it in README.md."
-            exit 1
-          fi
-          npx --no-install wrangler versions upload --message "PR #${{ github.event.number }} ($GITHUB_SHA)"
-          url=$(jq -rs 'map(select(.type == "version-upload")) | last.preview_url // empty' "$WRANGLER_OUTPUT_FILE_PATH")
-          if [[ ! "$url" =~ ^https://[a-f0-9]{8}-comp-calculator\.sidequestapps\.workers\.dev$ ]]; then
-            echo "::error::Cloudflare returned no matching preview URL. Enable Preview URLs on the comp-calculator Worker."
-            exit 1
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### [Open Cloudflare preview]($url)" >> "$GITHUB_STEP_SUMMARY"
-
   production:
     name: Cloudflare production deployment
     if: github.event_name == 'push'

@@ -6,30 +6,56 @@ permissions:
 jobs:
   check:
     name: App checks
+    outputs:
+      images: ${{ steps.select.outputs.images }}
+      selected: ${{ steps.select.outputs.selected }}
+      archive_id: ${{ steps.images.outputs.artifact-id }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
+      - run: node --test scripts/pr-screenshots.test.mjs
       - run: npm run check
-      # Not zipped, so each one opens in the browser from the run's summary page.
-      - name: Phone screenshot
-        if: ${{ !cancelled() && hashFiles('screenshots/phone-375px.png') != '' }}
+      - name: Capture the same examples on the PR base
+        if: ${{ !cancelled() && hashFiles('screenshots/**/*.png') != '' }}
+        timeout-minutes: 4
+        continue-on-error: true
+        run: node scripts/before-screenshots.mjs
+      - name: Select screenshots from changed files
+        id: select
+        if: ${{ !cancelled() }}
+        run: node scripts/pr-screenshots.mjs
+      - name: Save review images
+        id: images
+        if: ${{ !cancelled() && steps.select.outputs.images != '' }}
         uses: actions/upload-artifact@v7
         with:
-          path: screenshots/phone-375px.png
-          archive: false
-      - name: Desktop screenshot
-        if: ${{ !cancelled() && hashFiles('screenshots/desktop-1280px.png') != '' }}
+          name: pr-screenshots
+          path: pr-screenshots/*.png
+          retention-days: 14
+          compression-level: 0
+      - name: Save failure screenshots separately
+        if: ${{ failure() && hashFiles('test-results/**/test-failed-*.png') != '' }}
         uses: actions/upload-artifact@v7
         with:
-          path: screenshots/desktop-1280px.png
-          archive: false
+          name: browser-failures
+          path: test-results/**/test-failed-*.png
+          retention-days: 7
+      - name: Link screenshots in App checks
+        if: ${{ !cancelled() && steps.images.outputs.artifact-url }}
+        env:
+          LINK: ${{ steps.images.outputs.artifact-url }}
+        run: echo "### [Download selected phone and desktop screenshots]($LINK)" >> "$GITHUB_STEP_SUMMARY"
+
   # Its own job, so a pull request shows it by name, with the comparison on the run's summary page.
   monarch:
     name: As easy to use as Monarch
@@ -46,3 +72,130 @@ jobs:
       - run: npm run build
       - run: npm run --silent check:monarch | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+
+  preview:
+    name: Cloudflare preview
+    needs: check
+    outputs:
+      url: ${{ steps.upload.outputs.url }}
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: cloudflare-preview-${{ github.event.number }}
+      cancel-in-progress: true
+    environment:
+      name: preview-${{ github.event.number }}
+      url: ${{ steps.upload.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:private
+      - run: npm run build
+      - name: Include selected examples only in the PR preview
+        if: needs.check.outputs.archive_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: pr-screenshots
+          path: dist/pr-screenshots
+      - name: Upload preview version
+        id: upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/version.jsonl
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository Actions settings. See Publish it in README.md."
+            exit 1
+          fi
+          npx --no-install wrangler versions upload --message "PR #${{ github.event.number }} ($GITHUB_SHA)"
+          url=$(jq -rs 'map(select(.type == "version-upload")) | last.preview_url // empty' "$WRANGLER_OUTPUT_FILE_PATH")
+          if [[ ! "$url" =~ ^https://[a-f0-9]{8}-comp-calculator\.sidequestapps\.workers\.dev$ ]]; then
+            echo "::error::Cloudflare returned no matching preview URL. Enable Preview URLs on the comp-calculator Worker."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### [Open Cloudflare preview]($url)" >> "$GITHUB_STEP_SUMMARY"
+
+  review:
+    name: PR screenshots
+    needs: [check, preview]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: review-images-${{ github.event.number }}
+    steps:
+      # No checkout, artifact download or execution of PR code in this job.
+      - uses: actions/github-script@v8
+        env:
+          PREVIEW: ${{ needs.preview.outputs.url }}
+          IMAGES: ${{ needs.check.outputs.images }}
+          SELECTED: ${{ needs.check.outputs.selected }}
+          ARCHIVE_ID: ${{ needs.check.outputs.archive_id }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { number, head } = context.payload.pull_request;
+            const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (current.head.sha !== head.sha || (current.state !== "open" && !current.merged)) return;
+            const marker = "<!-- calculator-review-images -->";
+            const target = { owner, repo, issue_number: number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
+            const previous = comments.find(c => c.user.login === "github-actions[bot]" && c.body.startsWith(marker));
+            const { PREVIEW, IMAGES, SELECTED, ARCHIVE_ID } = process.env;
+            if (!previous && SELECTED === "0") return;
+            const run = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
+            const lines = [marker, "## Screenshots for " + head.sha.slice(0, 7), "", `[App checks](${run})`];
+            if (/^\d+$/.test(ARCHIVE_ID)) {
+              lines.push(` · [Download PNGs](${run}/artifacts/${ARCHIVE_ID})`);
+            }
+            const images = IMAGES.split(",").map(entry =>
+              /^([a-z0-9-]+)-(phone|desktop)\.png:(changed|same|missing)$/.exec(entry)
+            ).filter(Boolean);
+            const ready = /^https:\/\/[a-f0-9]{8}-comp-calculator\.sidequestapps\.workers\.dev$/.test(PREVIEW);
+            if (ready && ARCHIVE_ID && images.length) {
+              const base = context.payload.pull_request.base.sha.slice(0, 7);
+              lines.push("", `**Before** uses base \`${base}\`. **After** includes this PR. Both use the same fictional examples.`);
+              const labels = { "1-paired": "Paired browser", "2-matches": "Company matches",
+                "3-filled": "Price filled in", "0-unpaired": "Unpaired browser" };
+              const picture = (name, alt) => {
+                const url = PREVIEW + "/pr-screenshots/" + name;
+                return `[![${alt}](${url})](${url})`;
+              };
+              for (const scene of new Set(images.map(match => match[1]))) {
+                const label = labels[scene] || scene.replaceAll("-", " ");
+                const views = images.filter(match => match[1] === scene);
+                lines.push("", "### " + label);
+                for (const [, , device, status] of views) {
+                  const name = scene + "-" + device + ".png";
+                  const title = device === "phone" ? "Phone" : "Desktop";
+                  const alt = label + " on " + device;
+                  const after = picture(name, alt + " after");
+                  if (status === "same") {
+                    lines.push("", "<details><summary>" + title + " · identical before and after</summary>",
+                      "", after, "", "</details>");
+                  } else {
+                    const before = status === "changed" ? picture("before-" + name, alt + " before") : "Base capture unavailable";
+                    lines.push("", `**${title}**`, "", "Before | After", "--- | ---", before + " | " + after);
+                  }
+                }
+              }
+            } else {
+              lines.push("", SELECTED === "0" ? "No UI files changed." : "Inline images unavailable. See App checks for details.");
+            }
+            const body = lines.join("\n");
+            await core.summary.addRaw(body).write();
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...target, body });
+            }
