@@ -22,7 +22,7 @@ type Note = keyof typeof NOTES;
 
 if (import.meta.env.MODE === "device")
   NOTES.Privacy =
-    "Your pay stays on this device, and Cloudflare processes connection details and uses a cookie if you pair this browser. For stock lookups, Cloudflare sends only the search or ticker and exchange to Twelve Data and can cache closing prices for up to 24 hours.";
+    "Your pay stays on this device, and Cloudflare processes connection details. For stock lookups, Cloudflare sends only the search or ticker and exchange to Twelve Data and can cache closing prices for up to 24 hours.";
 else if (import.meta.env.PRICE_LOOKUP && import.meta.env.PROD)
   NOTES.Privacy =
     "Your pay stays on this device, and Cloudflare uses sign-in cookies and processes your email and connection details to protect this site. When you look up a company, Cloudflare sends your search or the chosen ticker and exchange to Twelve Data.";

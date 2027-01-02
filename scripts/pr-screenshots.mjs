@@ -3,8 +3,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } fro
 
 // Match a PR's files to existing Playwright scenes. Only these synthetic examples go on the preview.
 const scenes = [
-  [/src\/lookup\/device\.ts$|^wrangler(?:\.device)?\.jsonc$/, "4-setup"],
-  [/lookup|homepage\/Fields\.|storage\/company\./i, "1-paired", "2-matches", "3-filled", "0-unpaired"],
+  [/lookup|^wrangler(?:\.device)?\.jsonc$|homepage\/Fields\.|storage\/company\./i, "1-picker", "2-matches", "3-filled"],
   [/reading|makePdf/i, "reading-2-offer", "reading-review"],
   [/month|cliff/i, "months", "cliff-shares"],
   [/rates?|src\/math\//i, "rates-open", "home-4-full-job"],

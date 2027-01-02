@@ -7,7 +7,7 @@ import { selectedScenes } from "./pr-screenshots.mjs";
 // Restrict the base run to the tests that take the selected pictures, using the
 // same PR scenarios even when the base has no screenshot instructions yet.
 const cases = [
-  [/^\d-/, "device build with pairing"],
+  [/^\d-/, "public stock lookup"],
   [/^home-[1234]-/, "from arriving to a full job"],
   [/^home-5-/, "tapping a part opens its questions"],
   [/^reading-2-/, "reads an offer letter"],

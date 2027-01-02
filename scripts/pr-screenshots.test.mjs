@@ -3,14 +3,14 @@ import test from "node:test";
 import { scenarios } from "./before-screenshots.mjs";
 import { compare, select } from "./pr-screenshots.mjs";
 
-test("lookup gets both pairing states and the full search flow", () => {
+test("lookup shows the public search flow", () => {
   assert.deepEqual(select(["tests/browser/device-lookup.spec.ts", "src/styles/lookup.css"]),
-    ["1-paired", "2-matches", "3-filled", "0-unpaired"]);
+    ["1-picker", "2-matches", "3-filled"]);
 });
 
 test("mixed changes prioritize breadth and keep the gallery small", () => {
   assert.deepEqual(select(["src/lookup/device.ts", "src/flow/MonthColumns.tsx", "src/reading/read.ts"]),
-    ["4-setup", "1-paired", "reading-2-offer", "months"]);
+    ["1-picker", "reading-2-offer", "months", "home-4-full-job"]);
 });
 
 test("skip nonvisual changes and provide a fallback for new screens", () => {
@@ -19,7 +19,7 @@ test("skip nonvisual changes and provide a fallback for new screens", () => {
 });
 
 test("only request the relevant base scenarios once", () => {
-  assert.deepEqual(scenarios(select(["src/lookup/device.ts"])), ["device build with pairing"]);
+  assert.deepEqual(scenarios(select(["src/lookup/device.ts"])), ["public stock lookup"]);
   assert.deepEqual(scenarios(select(["README.md"])), []);
   assert.equal(scenarios(select(["src/NewScreen.tsx"])).length, 1);
 });
